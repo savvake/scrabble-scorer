@@ -1,0 +1,1027 @@
+import crypto from 'crypto';
+import type Database from 'better-sqlite3';
+import {
+  adjustScoreCommand,
+  beginEndingCommand,
+  cancelEndingCommand,
+  exchangeCommand,
+  finalizeCommand,
+  foldEvents,
+  hostSetRackCommand,
+  passCommand,
+  pauseCommand,
+  playMoveCommand,
+  projectGameStateForViewer,
+  resumeCommand,
+  setLeftoversCommand,
+  setRackCommand,
+  skipTurnCommand,
+  startGameCommand,
+  undoCommand,
+} from '../engine/index.ts';
+import {BUILTIN_ENGLISH_SET} from '../engine/tileset.ts';
+import {validateName} from '../engine/text.ts';
+import type {
+  GameEvent,
+  GameSettings,
+  GameState,
+  LobbySettings,
+  Member,
+  MemberId,
+  PlayerInfo,
+} from '../engine/types.ts';
+import type {AckResponse, ProtocolErrorCode} from '../protocol/errors.ts';
+import type {ClientIntent} from '../protocol/intents.ts';
+import type {CreateRoomAckData, JoinRoomAckData, RoomStateSnapshot} from '../protocol/state.ts';
+import {SlidingWindowLimiter} from './rateLimit.ts';
+import {hashSecret, TileSetService} from './tilesets.ts';
+
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const PLAYER_COLORS = ['#0F5132', '#1D4ED8', '#B45309', '#7C3AED'];
+const MAX_PLAYERS_PER_ROOM = 4;
+const MAX_SPECTATORS_PER_ROOM = 20;
+
+interface InternalMember extends Member {
+  tokenHash: string;
+}
+
+interface RoomRecord {
+  code: string;
+  createdAt: number;
+  updatedAt: number;
+  version: number;
+  lobbySettings: LobbySettings;
+  members: InternalMember[];
+  events: GameEvent[];
+  game: GameState | null;
+  recentIntents: Map<string, AckResponse>;
+}
+
+export interface SocketSession {
+  roomCode: string | null;
+  memberId: MemberId | null;
+  ip: string;
+}
+
+export interface IntentDispatchResult {
+  ack: AckResponse;
+  broadcastRoomCode?: string;
+  kickedMember?: {roomCode: string; memberId: MemberId};
+  sessionUpdate?: {roomCode: string; memberId: MemberId};
+}
+
+export interface RoomManagerOptions {
+  maxRooms?: number;
+  roomTtlHours?: number;
+  skipRateLimit?: boolean;
+}
+
+function generateRoomCode(): string {
+  const bytes = crypto.randomBytes(5);
+  let code = '';
+  for (let i = 0; i < 5; i++) {
+    code += ROOM_CODE_ALPHABET[bytes[i] % ROOM_CODE_ALPHABET.length];
+  }
+  return code;
+}
+
+function generateSessionToken(): string {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+function err(code: ProtocolErrorCode, message: string, details?: string): AckResponse {
+  return details ? {ok: false, code, message, details} : {ok: false, code, message};
+}
+
+function ok<T = Record<string, unknown>>(data?: T): AckResponse<T> {
+  return data !== undefined ? {ok: true, data} : {ok: true};
+}
+
+export class RoomManager {
+  private db: Database.Database;
+  private tileSetService: TileSetService;
+  private rooms = new Map<string, RoomRecord>();
+  private maxRooms: number;
+  private roomTtlMs: number;
+  private skipRateLimit: boolean;
+  private createLimiter = new SlidingWindowLimiter();
+  private recentGlobalIntents = new Map<string, IntentDispatchResult>();
+
+  constructor(
+    db: Database.Database,
+    tileSetService: TileSetService,
+    options: RoomManagerOptions = {},
+  ) {
+    this.db = db;
+    this.tileSetService = tileSetService;
+    this.maxRooms = options.maxRooms ?? 200;
+    this.roomTtlMs = (options.roomTtlHours ?? 24) * 3600_000;
+    this.skipRateLimit = Boolean(options.skipRateLimit);
+  }
+
+  pruneExpiredRooms(nowMs = Date.now()): string[] {
+    const cutoff = nowMs - this.roomTtlMs;
+    const rows = this.db
+      .prepare('SELECT code, updated_at FROM rooms WHERE updated_at < ?')
+      .all(cutoff) as {code: string; updated_at: number}[];
+
+    const removed: string[] = [];
+    for (const r of rows) {
+      const cached = this.rooms.get(r.code);
+      if (cached && cached.members.some((m) => m.connected)) {
+        continue;
+      }
+      this.db.prepare('DELETE FROM rooms WHERE code = ?').run(r.code);
+      this.rooms.delete(r.code);
+      removed.push(r.code);
+    }
+    return removed;
+  }
+
+  private getRoom(codeRaw: string): RoomRecord | null {
+    const code = codeRaw.trim().toUpperCase();
+    if (!code) return null;
+    const cached = this.rooms.get(code);
+    if (cached) return cached;
+
+    // Lazy load from SQLite
+    const roomRow = this.db
+      .prepare(
+        'SELECT code, created_at, updated_at, settings_json, version FROM rooms WHERE code = ?',
+      )
+      .get(code) as
+      | {
+          code: string;
+          created_at: number;
+          updated_at: number;
+          settings_json: string;
+          version: number;
+        }
+      | undefined;
+
+    if (!roomRow) return null;
+
+    const memberRows = this.db
+      .prepare('SELECT member_id, token_hash, name, role, is_host FROM members WHERE room_code = ?')
+      .all(code) as {
+      member_id: string;
+      token_hash: string;
+      name: string;
+      role: 'player' | 'spectator';
+      is_host: number;
+    }[];
+
+    const eventRows = this.db
+      .prepare('SELECT json FROM events WHERE room_code = ? ORDER BY seq ASC')
+      .all(code) as {json: string}[];
+
+    const events = eventRows.map((r) => JSON.parse(r.json) as GameEvent);
+    const game = foldEvents(events);
+    const lobbySettings = JSON.parse(roomRow.settings_json) as LobbySettings;
+
+    const room: RoomRecord = {
+      code: roomRow.code,
+      createdAt: roomRow.created_at,
+      updatedAt: roomRow.updated_at,
+      version: roomRow.version,
+      lobbySettings,
+      members: memberRows.map((m) => ({
+        id: m.member_id,
+        tokenHash: m.token_hash,
+        name: m.name,
+        role: m.role,
+        isHost: Boolean(m.is_host),
+        connected: false,
+      })),
+      events,
+      game,
+      recentIntents: new Map(),
+    };
+
+    this.rooms.set(code, room);
+    return room;
+  }
+
+  private defaultLobbySettings(): LobbySettings {
+    const builtIn =
+      this.tileSetService.getRawTileSet(BUILTIN_ENGLISH_SET.id) ?? BUILTIN_ENGLISH_SET;
+    return {
+      tileSet: builtIn,
+      timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+      turnOrder: [],
+      distributionMode: 'off',
+    };
+  }
+
+  private countLiveRooms(): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS cnt FROM rooms').get() as {cnt: number};
+    return row.cnt;
+  }
+
+  private persistRoomMeta(
+    room: RoomRecord,
+    nextVersion: number,
+    nextUpdatedAt: number,
+    nextSettings: LobbySettings,
+  ): void {
+    this.db
+      .prepare('UPDATE rooms SET updated_at = ?, version = ?, settings_json = ? WHERE code = ?')
+      .run(nextUpdatedAt, nextVersion, JSON.stringify(nextSettings), room.code);
+  }
+
+  private touchRoom(room: RoomRecord, nowMs: number, nextSettings = room.lobbySettings): void {
+    const nextVersion = room.version + 1;
+    this.persistRoomMeta(room, nextVersion, nowMs, nextSettings);
+    room.lobbySettings = nextSettings;
+    room.version = nextVersion;
+    room.updatedAt = nowMs;
+  }
+
+  private appendEvent(room: RoomRecord, event: GameEvent, nowMs: number): void {
+    const nextEvents = [...room.events, event];
+    const nextGame = foldEvents(nextEvents);
+    const nextVersion = room.version + 1;
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare('INSERT INTO events (room_code, seq, json) VALUES (?, ?, ?)')
+        .run(room.code, event.seq, JSON.stringify(event));
+      this.persistRoomMeta(room, nextVersion, nowMs, room.lobbySettings);
+    });
+    tx();
+    room.events = nextEvents;
+    room.game = nextGame;
+    room.version = nextVersion;
+    room.updatedAt = nowMs;
+  }
+
+  getSnapshotForMember(
+    roomCode: string,
+    memberId: MemberId,
+    nowMs = Date.now(),
+  ): RoomStateSnapshot | null {
+    const room = this.getRoom(roomCode);
+    if (!room) return null;
+    const me = room.members.find((m) => m.id === memberId);
+    if (!me) return null;
+
+    const viewerPlayerId =
+      me.role === 'player'
+        ? (room.game?.players.find((p) => p.memberId === me.id)?.id ?? me.id)
+        : undefined;
+    const projectedGame = room.game
+      ? projectGameStateForViewer(room.game, me.role, viewerPlayerId)
+      : null;
+
+    return {
+      version: room.version,
+      serverNowMs: nowMs,
+      roomCode: room.code,
+      me: {
+        memberId: me.id,
+        role: me.role,
+        isHost: me.isHost,
+      },
+      members: room.members.map(({tokenHash: _th, ...rest}) => rest),
+      game: projectedGame,
+      lobbySettings: room.lobbySettings,
+    };
+  }
+
+  getConnectedMemberIds(roomCode: string): MemberId[] {
+    const room = this.getRoom(roomCode);
+    if (!room) return [];
+    return room.members.filter((m) => m.connected).map((m) => m.id);
+  }
+
+  markDisconnected(roomCode: string, memberId: MemberId, nowMs = Date.now()): boolean {
+    const room = this.getRoom(roomCode);
+    if (!room) return false;
+    const member = room.members.find((m) => m.id === memberId);
+    if (!member) return false;
+    this.touchRoom(room, nowMs);
+    member.connected = false;
+    return true;
+  }
+
+  private cacheGlobalIntent(
+    clientIntentId: string | undefined,
+    result: IntentDispatchResult,
+  ): void {
+    if (!clientIntentId || !result.ack.ok) return;
+    this.recentGlobalIntents.set(clientIntentId, result);
+    if (this.recentGlobalIntents.size > 500) {
+      const firstKey = this.recentGlobalIntents.keys().next().value;
+      if (firstKey) this.recentGlobalIntents.delete(firstKey);
+    }
+  }
+
+  handleIntent(
+    session: SocketSession,
+    intent: ClientIntent,
+    nowMs = Date.now(),
+  ): IntentDispatchResult {
+    // Session-establishing intents first (with clientIntentId deduplication for CREATE_ROOM / JOIN_ROOM)
+    if (intent.type === 'CREATE_ROOM') {
+      if (intent.clientIntentId) {
+        const cached = this.recentGlobalIntents.get(intent.clientIntentId);
+        if (cached) return cached;
+      }
+      const res = this.handleCreateRoom(session, intent, nowMs);
+      this.cacheGlobalIntent(intent.clientIntentId, res);
+      return res;
+    }
+    if (intent.type === 'JOIN_ROOM') {
+      if (intent.clientIntentId) {
+        const cached = this.recentGlobalIntents.get(intent.clientIntentId);
+        if (cached) return cached;
+      }
+      const res = this.handleJoinRoom(intent, nowMs);
+      this.cacheGlobalIntent(intent.clientIntentId, res);
+      return res;
+    }
+    if (intent.type === 'RESUME_SESSION') {
+      return this.handleResumeSession(session, intent, nowMs);
+    }
+
+    if (!session.roomCode || !session.memberId) {
+      return {ack: err('FORBIDDEN', 'You must join a room first.')};
+    }
+
+    const room = this.getRoom(session.roomCode);
+    if (!room) {
+      return {ack: err('ROOM_NOT_FOUND', 'Room no longer exists.')};
+    }
+
+    const actor = room.members.find((m) => m.id === session.memberId);
+    if (!actor) {
+      return {ack: err('FORBIDDEN', 'You are not a member of this room.')};
+    }
+
+    // Resend-safe intent deduplication
+    if (intent.clientIntentId) {
+      const cached = room.recentIntents.get(intent.clientIntentId);
+      if (cached) {
+        return {ack: cached};
+      }
+    }
+
+    const result = this.dispatchRoomIntent(room, actor, intent, nowMs);
+
+    if (intent.clientIntentId && result.ack.ok) {
+      room.recentIntents.set(intent.clientIntentId, result.ack);
+      if (room.recentIntents.size > 100) {
+        const firstKey = room.recentIntents.keys().next().value;
+        if (firstKey) room.recentIntents.delete(firstKey);
+      }
+    }
+
+    return result;
+  }
+
+  private handleCreateRoom(
+    session: SocketSession,
+    intent: Extract<ClientIntent, {type: 'CREATE_ROOM'}>,
+    nowMs: number,
+  ): IntentDispatchResult {
+    if (!this.skipRateLimit) {
+      if (!this.createLimiter.check(`create:${session.ip}`, 5, 60_000, nowMs)) {
+        return {ack: err('RATE_LIMITED', 'Too many rooms created. Please wait a minute.')};
+      }
+    }
+
+    const nameCheck = validateName(intent.name, 1, 24);
+    if (!nameCheck.ok) {
+      return {ack: err('BAD_REQUEST', nameCheck.error)};
+    }
+
+    this.pruneExpiredRooms(nowMs);
+    if (this.countLiveRooms() >= this.maxRooms) {
+      return {ack: err('ROOM_FULL', 'Maximum number of live rooms reached.')};
+    }
+
+    let code = generateRoomCode();
+    let attempts = 0;
+    while (this.getRoom(code) !== null && attempts < 20) {
+      code = generateRoomCode();
+      attempts++;
+    }
+
+    const memberId = crypto.randomUUID();
+    const sessionToken = generateSessionToken();
+    const tokenHash = hashSecret(sessionToken);
+    const role: 'player' | 'spectator' = intent.playing ? 'player' : 'spectator';
+
+    const lobbySettings = this.defaultLobbySettings();
+    if (role === 'player') {
+      lobbySettings.turnOrder = [memberId];
+    }
+
+    const member: InternalMember = {
+      id: memberId,
+      tokenHash,
+      name: nameCheck.name,
+      role,
+      isHost: true,
+      connected: true,
+    };
+
+    const room: RoomRecord = {
+      code,
+      createdAt: nowMs,
+      updatedAt: nowMs,
+      version: 1,
+      lobbySettings,
+      members: [member],
+      events: [],
+      game: null,
+      recentIntents: new Map(),
+    };
+
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(
+          'INSERT INTO rooms (code, created_at, updated_at, settings_json, version) VALUES (?, ?, ?, ?, 1)',
+        )
+        .run(code, nowMs, nowMs, JSON.stringify(lobbySettings));
+      this.db
+        .prepare(
+          'INSERT INTO members (room_code, member_id, token_hash, name, role, is_host) VALUES (?, ?, ?, ?, ?, 1)',
+        )
+        .run(code, memberId, tokenHash, member.name, member.role);
+    });
+    tx();
+
+    this.rooms.set(code, room);
+
+    const data: CreateRoomAckData = {roomCode: code, sessionToken, memberId};
+    return {
+      ack: ok(data),
+      broadcastRoomCode: code,
+      sessionUpdate: {roomCode: code, memberId},
+    };
+  }
+
+  private handleJoinRoom(
+    intent: Extract<ClientIntent, {type: 'JOIN_ROOM'}>,
+    nowMs: number,
+  ): IntentDispatchResult {
+    const room = this.getRoom(intent.code);
+    if (!room) {
+      return {ack: err('ROOM_NOT_FOUND', 'Room code not found.')};
+    }
+
+    const nameCheck = validateName(intent.name, 1, 24);
+    if (!nameCheck.ok) {
+      return {ack: err('BAD_REQUEST', nameCheck.error)};
+    }
+
+    const lower = nameCheck.name.toLowerCase();
+    if (room.members.some((m) => m.name.toLowerCase() === lower)) {
+      return {
+        ack: err('NAME_TAKEN', `The name "${nameCheck.name}" is already taken in this room.`),
+      };
+    }
+
+    // Late joiners during a game join as spectators
+    const role: 'player' | 'spectator' = room.game !== null ? 'spectator' : intent.role;
+    if (room.game !== null && intent.role === 'player') {
+      return {
+        ack: err('WRONG_PHASE', 'Game already in progress. Join as a spectator instead.'),
+      };
+    }
+
+    if (role === 'player') {
+      const playerCount = room.members.filter((m) => m.role === 'player').length;
+      if (playerCount >= MAX_PLAYERS_PER_ROOM) {
+        return {ack: err('ROOM_FULL', 'Room already has 4 players.')};
+      }
+    } else {
+      const specCount = room.members.filter((m) => m.role === 'spectator').length;
+      if (specCount >= MAX_SPECTATORS_PER_ROOM) {
+        return {ack: err('ROOM_FULL', 'Room spectator limit reached (20).')};
+      }
+    }
+
+    const memberId = crypto.randomUUID();
+    const sessionToken = generateSessionToken();
+    const tokenHash = hashSecret(sessionToken);
+
+    const member: InternalMember = {
+      id: memberId,
+      tokenHash,
+      name: nameCheck.name,
+      role,
+      isHost: false,
+      connected: true,
+    };
+
+    const nextTurnOrder =
+      role === 'player'
+        ? [...room.lobbySettings.turnOrder, memberId]
+        : room.lobbySettings.turnOrder;
+    const nextSettings: LobbySettings = {
+      ...room.lobbySettings,
+      turnOrder: nextTurnOrder,
+    };
+    const nextVersion = room.version + 1;
+
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(
+          'INSERT INTO members (room_code, member_id, token_hash, name, role, is_host) VALUES (?, ?, ?, ?, ?, 0)',
+        )
+        .run(room.code, memberId, tokenHash, member.name, member.role);
+      this.persistRoomMeta(room, nextVersion, nowMs, nextSettings);
+    });
+    tx();
+
+    room.members.push(member);
+    room.lobbySettings = nextSettings;
+    room.version = nextVersion;
+    room.updatedAt = nowMs;
+
+    const data: JoinRoomAckData = {roomCode: room.code, sessionToken, memberId};
+    return {
+      ack: ok(data),
+      broadcastRoomCode: room.code,
+      sessionUpdate: {roomCode: room.code, memberId},
+    };
+  }
+
+  private handleResumeSession(
+    session: SocketSession,
+    intent: Extract<ClientIntent, {type: 'RESUME_SESSION'}>,
+    nowMs: number,
+  ): IntentDispatchResult {
+    const room = this.getRoom(intent.code);
+    if (!room) {
+      return {ack: err('ROOM_NOT_FOUND', 'Room no longer exists.')};
+    }
+    const tokenHash = hashSecret(intent.sessionToken);
+    const member = room.members.find((m) => m.tokenHash === tokenHash);
+    if (!member) {
+      return {ack: err('FORBIDDEN', 'Invalid or expired session token.')};
+    }
+
+    // Idempotent if this exact socket already holds the active session
+    if (session.roomCode === room.code && session.memberId === member.id && member.connected) {
+      return {
+        ack: ok({roomCode: room.code, memberId: member.id}),
+        sessionUpdate: {roomCode: room.code, memberId: member.id},
+      };
+    }
+
+    this.touchRoom(room, nowMs);
+    member.connected = true;
+
+    return {
+      ack: ok({roomCode: room.code, memberId: member.id}),
+      broadcastRoomCode: room.code,
+      sessionUpdate: {roomCode: room.code, memberId: member.id},
+    };
+  }
+
+  private dispatchRoomIntent(
+    room: RoomRecord,
+    actor: InternalMember,
+    intent: ClientIntent,
+    nowMs: number,
+  ): IntentDispatchResult {
+    switch (intent.type) {
+      case 'UPDATE_SETTINGS': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can change settings.')};
+        if (room.game !== null)
+          return {ack: err('WRONG_PHASE', 'Cannot change settings after game starts.')};
+        if (
+          (intent.timer.mode === 'chess' || intent.timer.mode === 'fixed') &&
+          intent.timer.seconds < 1
+        ) {
+          return {ack: err('BAD_REQUEST', 'Timer seconds must be at least 1 for timed modes.')};
+        }
+        const ts = this.tileSetService.getRawTileSet(intent.tileSetId);
+        if (!ts) return {ack: err('BAD_REQUEST', 'Selected tile set not found in library.')};
+        const nextDistributionMode =
+          intent.distributionMode ?? room.lobbySettings.distributionMode ?? 'off';
+        const nextSettings: LobbySettings = {
+          ...room.lobbySettings,
+          tileSet: ts,
+          timer: intent.timer,
+          scorelessTurnLimit: intent.scorelessTurnLimit,
+          distributionMode: nextDistributionMode,
+        };
+        this.touchRoom(room, nowMs, nextSettings);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'SET_MEMBER_ROLE': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can change member roles.')};
+        if (room.game !== null)
+          return {ack: err('WRONG_PHASE', 'Roles can only change in the lobby.')};
+        const target = room.members.find((m) => m.id === intent.memberId);
+        if (!target) return {ack: err('BAD_REQUEST', 'Member not found.')};
+        if (target.role === intent.role) return {ack: ok(), broadcastRoomCode: room.code};
+
+        if (intent.role === 'player') {
+          const count = room.members.filter((m) => m.role === 'player').length;
+          if (count >= MAX_PLAYERS_PER_ROOM) {
+            return {ack: err('ROOM_FULL', 'Maximum 4 players allowed.')};
+          }
+        } else {
+          const count = room.members.filter((m) => m.role === 'spectator').length;
+          if (count >= MAX_SPECTATORS_PER_ROOM) {
+            return {ack: err('ROOM_FULL', 'Maximum 20 spectators allowed.')};
+          }
+        }
+
+        const nextTurnOrder =
+          intent.role === 'player'
+            ? room.lobbySettings.turnOrder.includes(target.id)
+              ? room.lobbySettings.turnOrder
+              : [...room.lobbySettings.turnOrder, target.id]
+            : room.lobbySettings.turnOrder.filter((id) => id !== target.id);
+        const nextSettings: LobbySettings = {
+          ...room.lobbySettings,
+          turnOrder: nextTurnOrder,
+        };
+        const nextVersion = room.version + 1;
+
+        const tx = this.db.transaction(() => {
+          this.db
+            .prepare('UPDATE members SET role = ? WHERE room_code = ? AND member_id = ?')
+            .run(intent.role, room.code, target.id);
+          this.persistRoomMeta(room, nextVersion, nowMs, nextSettings);
+        });
+        tx();
+
+        target.role = intent.role;
+        room.lobbySettings = nextSettings;
+        room.version = nextVersion;
+        room.updatedAt = nowMs;
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'SET_TURN_ORDER': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can reorder turns.')};
+        if (room.game !== null)
+          return {ack: err('WRONG_PHASE', 'Turn order can only change in the lobby.')};
+        const currentPlayers = room.members.filter((m) => m.role === 'player').map((m) => m.id);
+        if (
+          intent.playerIds.length !== currentPlayers.length ||
+          new Set(intent.playerIds).size !== currentPlayers.length ||
+          !intent.playerIds.every((id) => currentPlayers.includes(id))
+        ) {
+          return {ack: err('BAD_REQUEST', 'Turn order must include every player exactly once.')};
+        }
+        const nextSettings: LobbySettings = {
+          ...room.lobbySettings,
+          turnOrder: [...intent.playerIds],
+        };
+        this.touchRoom(room, nowMs, nextSettings);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'START_GAME': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can start the game.')};
+        if (room.game !== null) return {ack: err('WRONG_PHASE', 'Game has already started.')};
+        const playersMembers = room.members.filter((m) => m.role === 'player');
+        if (playersMembers.length < 2) {
+          return {ack: err('NOT_ENOUGH_PLAYERS', 'At least 2 players are required to start.')};
+        }
+
+        const orderedIds = room.lobbySettings.turnOrder.filter((id) =>
+          playersMembers.some((m) => m.id === id),
+        );
+        for (const m of playersMembers) {
+          if (!orderedIds.includes(m.id)) orderedIds.push(m.id);
+        }
+
+        const players: PlayerInfo[] = orderedIds.map((id, idx) => {
+          const m = playersMembers.find((pm) => pm.id === id)!;
+          return {
+            id: m.id,
+            memberId: m.id,
+            name: m.name,
+            color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+          };
+        });
+
+        const distributionMode = room.lobbySettings.distributionMode ?? 'off';
+        const settings: GameSettings = {
+          tileSet: room.lobbySettings.tileSet,
+          timer: room.lobbySettings.timer,
+          scorelessTurnLimit: room.lobbySettings.scorelessTurnLimit,
+          distributionMode,
+        };
+
+        const startOutcome = startGameCommand(
+          settings,
+          players,
+          intent.firstPlayerIndex ?? 0,
+          nowMs,
+          (max) => crypto.randomInt(0, max),
+        );
+        if (!startOutcome.ok) {
+          return {ack: err(startOutcome.code, startOutcome.message)};
+        }
+        this.appendEvent(room, startOutcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'PLAY_MOVE': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (room.game.status !== 'in_progress') {
+          return {
+            ack: err('WRONG_PHASE', 'Moves can only be submitted while game is in progress.'),
+          };
+        }
+        const activePlayer = room.game.players[room.game.turnIndex];
+        if (!actor.isHost && (actor.role !== 'player' || actor.id !== activePlayer.memberId)) {
+          if (actor.role === 'player') {
+            return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
+          }
+          return {ack: err('FORBIDDEN', 'Spectators cannot submit moves.')};
+        }
+        const outcome = playMoveCommand(room.game, activePlayer.id, intent.tiles, actor.id, nowMs);
+        if (!outcome.ok) {
+          return {ack: err(outcome.code, outcome.message, outcome.details)};
+        }
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'PASS': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (room.game.status !== 'in_progress') {
+          return {ack: err('WRONG_PHASE', 'Cannot pass in this phase.')};
+        }
+        const activePlayer = room.game.players[room.game.turnIndex];
+        if (!actor.isHost && (actor.role !== 'player' || actor.id !== activePlayer.memberId)) {
+          if (actor.role === 'player') {
+            return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
+          }
+          return {ack: err('FORBIDDEN', 'Spectators cannot pass.')};
+        }
+        const outcome = passCommand(room.game, activePlayer.id, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message, outcome.details)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'EXCHANGE': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (room.game.status !== 'in_progress') {
+          return {ack: err('WRONG_PHASE', 'Cannot exchange in this phase.')};
+        }
+        const activePlayer = room.game.players[room.game.turnIndex];
+        if (!actor.isHost && (actor.role !== 'player' || actor.id !== activePlayer.memberId)) {
+          if (actor.role === 'player') {
+            return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
+          }
+          return {ack: err('FORBIDDEN', 'Spectators cannot exchange.')};
+        }
+        const outcome = exchangeCommand(
+          room.game,
+          activePlayer.id,
+          intent.tileCount,
+          actor.id,
+          nowMs,
+          intent.symbols,
+          (max) => crypto.randomInt(0, max),
+        );
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message, outcome.details)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'SET_RACK': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (actor.role !== 'player') {
+          return {ack: err('FORBIDDEN', 'Only players have a personal rack.')};
+        }
+        const player = room.game.players.find((p) => p.memberId === actor.id);
+        if (!player) {
+          return {ack: err('FORBIDDEN', 'You are not an active player in this game.')};
+        }
+        const outcome = setRackCommand(room.game, player.id, intent.symbols, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'HOST_SET_RACK': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can edit player racks.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = hostSetRackCommand(
+          room.game,
+          intent.playerId,
+          intent.symbols,
+          actor.id,
+          nowMs,
+        );
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'PAUSE': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can pause the game.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = pauseCommand(room.game, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'RESUME': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can resume the game.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = resumeCommand(room.game, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'UNDO': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can undo.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = undoCommand(room.game, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'SKIP_TURN': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can skip a turn.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = skipTurnCommand(room.game, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'ADJUST_SCORE': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can adjust scores.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = adjustScoreCommand(
+          room.game,
+          intent.playerId,
+          intent.delta,
+          intent.reason,
+          actor.id,
+          nowMs,
+        );
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'BEGIN_ENDING': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (intent.declaredBy) {
+          // Declaring "I'm out of tiles": allowed for that player or host
+          if (!actor.isHost && (actor.role !== 'player' || actor.id !== intent.declaredBy)) {
+            return {ack: err('FORBIDDEN', 'You can only declare out of tiles for yourself.')};
+          }
+        } else if (!actor.isHost) {
+          return {ack: err('FORBIDDEN', 'Only the host can end the game.')};
+        }
+        const outcome = beginEndingCommand(room.game, intent.declaredBy, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'CANCEL_ENDING': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can cancel ending.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = cancelEndingCommand(room.game, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'SET_LEFTOVERS': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (!actor.isHost && (actor.role !== 'player' || actor.id !== intent.playerId)) {
+          return {ack: err('FORBIDDEN', 'You can only set your own leftover tiles.')};
+        }
+        const outcome = setLeftoversCommand(
+          room.game,
+          intent.playerId,
+          intent.symbols,
+          actor.id,
+          nowMs,
+        );
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'FINALIZE': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can finalize scores.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = finalizeCommand(room.game, actor.id, nowMs);
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'KICK': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can kick members.')};
+        if (intent.memberId === actor.id)
+          return {ack: err('BAD_REQUEST', 'Host cannot kick themselves.')};
+        const target = room.members.find((m) => m.id === intent.memberId);
+        if (!target) return {ack: err('BAD_REQUEST', 'Member not found.')};
+        if (room.game !== null && room.game.status !== 'finished' && target.role === 'player') {
+          return {ack: err('WRONG_PHASE', 'Cannot kick an active player during a game.')};
+        }
+        const nextTurnOrder = room.lobbySettings.turnOrder.filter((id) => id !== intent.memberId);
+        const nextSettings: LobbySettings = {
+          ...room.lobbySettings,
+          turnOrder: nextTurnOrder,
+        };
+        const nextVersion = room.version + 1;
+
+        const tx = this.db.transaction(() => {
+          this.db
+            .prepare('DELETE FROM members WHERE room_code = ? AND member_id = ?')
+            .run(room.code, intent.memberId);
+          this.persistRoomMeta(room, nextVersion, nowMs, nextSettings);
+        });
+        tx();
+
+        room.members = room.members.filter((m) => m.id !== intent.memberId);
+        room.lobbySettings = nextSettings;
+        room.version = nextVersion;
+        room.updatedAt = nowMs;
+        return {
+          ack: ok(),
+          broadcastRoomCode: room.code,
+          kickedMember: {roomCode: room.code, memberId: intent.memberId},
+        };
+      }
+
+      case 'TRANSFER_HOST': {
+        if (!actor.isHost)
+          return {ack: err('FORBIDDEN', 'Only the host can transfer host rights.')};
+        if (intent.memberId === actor.id)
+          return {ack: err('BAD_REQUEST', 'You are already the host.')};
+        const target = room.members.find((m) => m.id === intent.memberId);
+        if (!target) return {ack: err('BAD_REQUEST', 'Member not found.')};
+        const nextVersion = room.version + 1;
+        const tx = this.db.transaction(() => {
+          this.db
+            .prepare('UPDATE members SET is_host = 0 WHERE room_code = ? AND member_id = ?')
+            .run(room.code, actor.id);
+          this.db
+            .prepare('UPDATE members SET is_host = 1 WHERE room_code = ? AND member_id = ?')
+            .run(room.code, target.id);
+          this.persistRoomMeta(room, nextVersion, nowMs, room.lobbySettings);
+        });
+        tx();
+        actor.isHost = false;
+        target.isHost = true;
+        room.version = nextVersion;
+        room.updatedAt = nowMs;
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'REMATCH': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can start a rematch.')};
+        if (!room.game || room.game.status !== 'finished') {
+          return {ack: err('WRONG_PHASE', 'Rematch is only available after a game finishes.')};
+        }
+        const prevSettings = room.game.settings;
+        const prevPlayers = room.game.players;
+        const startOutcome = startGameCommand(prevSettings, prevPlayers, 0, nowMs, (max) =>
+          crypto.randomInt(0, max),
+        );
+        if (!startOutcome.ok) {
+          return {ack: err(startOutcome.code, startOutcome.message)};
+        }
+        const startEv = startOutcome.event;
+        const nextEvents = [startEv];
+        const nextGame = foldEvents(nextEvents);
+        const nextVersion = room.version + 1;
+        const tx = this.db.transaction(() => {
+          this.db.prepare('DELETE FROM events WHERE room_code = ?').run(room.code);
+          this.db
+            .prepare('INSERT INTO events (room_code, seq, json) VALUES (?, ?, ?)')
+            .run(room.code, startEv.seq, JSON.stringify(startEv));
+          this.persistRoomMeta(room, nextVersion, nowMs, room.lobbySettings);
+        });
+        tx();
+        room.events = nextEvents;
+        room.game = nextGame;
+        room.recentIntents.clear();
+        room.version = nextVersion;
+        room.updatedAt = nowMs;
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      default:
+        return {ack: err('BAD_REQUEST', 'Unsupported intent.')};
+    }
+  }
+}

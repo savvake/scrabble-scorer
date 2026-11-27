@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Scrabble Score Keeper",
+  "short_name": "ScrabbleKeep",
+  "description": "Multi-device score keeper for physical Scrabble games with automatic word detection, timers, and multilingual RTL-ready tile sets.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0F5132",
+  "background_color": "#F8FAFC",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

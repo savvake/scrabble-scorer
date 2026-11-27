@@ -1,0 +1,68 @@
+# Progress
+## Current milestone: Letter Distribution Milestone 3 Complete (Pending Approval)
+- [x] M0  - [x] M1  - [x] M2  - [x] M3  - [x] M4  - [x] M5
+- [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
+
+## Session log
+### 2026-11-24  M0-M10
+- Done: Implemented pure engine (`src/engine/`), Zod protocol (`src/protocol/`), authoritative Socket.IO + Express + SQLite backend (`src/server/`, `server.ts`), and full multi-device + offline React UI (`src/web/`) with RTL/Unicode support, timers, tile set library/editor, endgame/results exports, and PWA manifest/icons.
+- Tests: 11 test files (engine layout, Unicode text, tilesets, golden E1-E14 + multipliers, timer math, endgame, reducer undo carry-over, multi-client Socket.IO protocol/permissions/rate limits, tile set REST ownership/409/restart, SQLite event-log persistence, and move entry UX).
+- Deviations: Single-workspace layout (`ENV-1`) and static `public/` PWA assets (`PWA-1`) logged in `DECISIONS.md`.
+
+### 2026-11-25  Full Validation Remediation (16 Findings)
+- Done:
+  - Fixed production Express 4 SPA fallback (`app.get('*', ...)`), removed stray root SQLite artifacts and updated `.gitignore`.
+  - Enforced `>= 1s` timer bounds for `chess`/`fixed` modes, rejected `ADJUST_SCORE` `delta: 0`, deduplicated `CREATE_ROOM`/`JOIN_ROOM` intents, eliminated duplicate `RESUME_SESSION` bursts and cross-room connect races, persisted SQLite transitions before committing in-memory room state, emitted `room_closed` on room expiry, and added stale-bucket pruning to `SlidingWindowLimiter`.
+  - Fixed Board `Enter` validity guard, Quick-Type IME composition handling, Zoom Board scaling (`w-[660px]`) + cursor centering, palette/preview pointer focus retention, overtime crimson banner + waiting copy, buffered numeric inputs, Lobby `TRANSFER_HOST` + non-host scoreless limit + host token-loss guidance, `HostControls` roster sync + finished-room kick + inline adjustment validation, Local Quick Play error surfacing, and TileSet Editor error handling/grapheme truncation/file reset/stable row IDs.
+  - Added ESLint + Prettier config, `AGENTS.md`, `README.md`, `Dockerfile`, `src/engine/demo.ts`, and eliminated `vite.config.ts` `__dirname` warning.
+- Tests: Expanded `tests/server/` and added `tests/web/components.test.tsx` (DOM, IME, focus, overtime, buffered inputs, tile set editor).
+- Deviations: Documented ESLint/Prettier/RTL (`QA-1`) and single-Node deployment (`OPS-1`) in `DECISIONS.md`.
+
+### 2026-11-26  Session Identity & Timer Banner + Big Board Member Details
+- Done: Left all server connection mechanics unchanged; integrated the local signed-in player banner (`name`, `id`, `role`, `status`) with the active turn/timer banner in `GameWorkspace.tsx` (visible across Play and Big Screen modes) and surfaced full player/spectator login details (`name`, `(You)`, `id`, `role`, `status`) in `Scoreboard.tsx` (`!compact` Big Screen mode), with centralized labels in `src/web/strings.ts`.
+- Tests: Added component regression test in `tests/web/components.test.tsx` covering the integrated login/timer banner and Big Screen Scoreboard details.
+- Deviations: None.
+
+### 2026-11-26  Fair-Play Move & Host Action Audit Logging
+- Done: Updated `MoveHistory.tsx`, `GameWorkspace.tsx` (Big Screen Last Move card), `ResultsView.tsx` (CSV audit export), and `src/web/strings.ts` so host overrides on another player's turn (`MOVE`, `PASS`, `EXCHANGE`, `BEGIN_ENDING`, `SET_LEFTOVERS`) explicitly display `Host override` and the acting host's name, and all host actions (`ADJUST`, `UNDO` with target summary, `SKIP_TURN`, `PAUSE`, `RESUME`, `BEGIN_ENDING`, `CANCEL_ENDING`, `SET_LEFTOVERS`, `FINALIZE`) are logged chronologically for fair-play review.
+- Tests: Added component regression test in `tests/web/components.test.tsx` verifying `MoveHistory`, Big Screen Last Move override attribution, and `ResultsView` CSV audit export.
+- Deviations: None.
+
+### 2026-11-26  Browser-Cached Custom Tile Sets & Auto-Restore
+- Done: Added validated `localStorage` custom tile-set cache (`src/web/tileSetCache.ts`, capped at 50 LRU entries, excluding built-in presets), preserved optional non-built-in UUIDs with `409` duplicate conflict handling on `POST /api/tilesets` (`src/server/tilesets.ts`), auto-cached creates/edits/views/room-lobby snapshots (`src/web/net/tilesetApi.ts`, `src/web/store/appStore.ts`), removed cache entries on explicit delete, added coalesced auto-restore on Library, Editor (`404` fallback), and Lobby load (`TileSetsScreen.tsx`, `LobbyScreen.tsx`), and surfaced cached custom sets + JSON import persistence in Single-Device Offline Play (`LocalGameScreen.tsx`).
+- Tests: Added deterministic UUID restore / `409` / built-in protection tests in `tests/server/tilesets.test.ts` and browser cache / auto-restore (`Library`, `Editor`, `Lobby`, `409`/`429`, `LocalGameScreen`) tests in `tests/web/components.test.tsx`.
+- Deviations: None.
+
+### 2026-11-26  Letter Distribution Milestone 1 (Engine Rack Ledger, Manual Pool Accounting & Privacy Projection)
+- Done: Added `DistributionMode` (`'off' | 'manual' | 'auto'`) to `GameSettings`, `LobbySettings`, `UPDATE_SETTINGS`, and `START`; implemented pure rack/pool accounting (`src/engine/rack.ts`), strict rack checks for `MOVE`/`EXCHANGE`, `SET_RACK` and `HOST_SET_RACK` commands and reducer handling, deterministic `UNDO` rack restoration, automatic endgame leftover population on `BEGIN_ENDING`, and server-side per-member `RoomStateSnapshot` privacy projection in `RoomManager.getSnapshotForMember` (players receive only `myRack`, `rackCounts`, `unseenCounts`, `bagTotal`, and redacted opponent rack/exchange events; spectators receive `allRacks`, `bagCounts`, and `bagTotal`). Zero UI changes in Milestone 1.
+- Tests: Added 8 unit/privacy tests in `tests/engine/rack.test.ts` plus multi-client Socket.IO privacy/permission/move/exchange/ending and SQLite persistence tests in `tests/server/protocol.test.ts` and `tests/server/persistence.test.ts`.
+- Deviations: Recorded `RACK-1` in `DECISIONS.md`.
+
+### 2026-11-26  SPEC v1.1 (§14) Alignment & Strict TDD Fixes (Milestone 1)
+- Status: Approved by user (exception recorded: Step 3 was written after its fix).
+- Done: Finalized `SPEC.md` §§14.1–14.6 and `DECISIONS.md` `RACK-2` (plus Spec-First Gate #1 in `AGENTS.md`). Implemented undoable `SET_RACK` and `HOST_SET_RACK` with strict LIFO room undo and multiset-delta replay (`src/engine/reducer.ts`), rejected `distributionMode: 'auto'` in `startGameCommand` (`src/engine/events.ts`) and `RoomManager` (`src/server/rooms.ts`), and validated `SET_LEFTOVERS` against the remaining unallocated pool with rack sync (`src/engine/events.ts`).
+- Surrender Label: Deferred to Milestone 2 (zero UI changes in Milestone 1).
+- Tests: Added TDD tests in `tests/engine/rack.test.ts` and `tests/server/protocol.test.ts`. All 77 tests pass.
+
+### 2026-11-27  Letter Distribution Milestone 2 (Personal Rack UI, Manual Typing, Big Screen Privacy, Host Override, Manual Exchange & Surrender UX)
+- Status: Complete and approved by user.
+- Done:
+  - Added Lobby `distributionMode` (`off` vs `manual`) selector and non-host readout (`src/web/screens/LobbyScreen.tsx`), preserving `'off'` as default and keeping `auto` hidden/deferred.
+  - Built/updated Personal `RackShelf` (`src/web/components/RackShelf.tsx`) with the **"Add Drawn Tiles"** bar (contiguous & delimited draw parsing via `parseRackInput`, compact quick-tap symbol grid with remaining-count hints, `>= 44x44px` tap targets, and inline pool-exhaustion warnings), point values, draft-slot staging + `Recall Draft`, tap-to-place + `?` blank-letter chooser, off-turn/paused edits (`SPEC.md` §14.2), and full-alphabet `TilePalette` replacement during `manual` play (`src/web/screens/GameWorkspace.tsx`).
+  - Updated `SpectatorRackPanel` (`src/web/components/SpectatorRackPanel.tsx`) to render open `allRacks` + tile-set-ordered **Remaining Letter Distribution Grid** (every letter + `?`, `E × N` counts, `Bag Total`, and text-marked `Out` exhausted letters) for Spectators and face-down tile-back counts + `Unseen Tiles Pool` for Players switching to Big Screen.
+  - Wired `HostControls` (`src/web/components/HostControls.tsx`, fixing missing `onOpenRackEdit` destructuring and enabling Undo for `SET_RACK`/`HOST_SET_RACK` per `SPEC.md` §14.6) and `HostRackEditModal` (`src/web/components/HostRackEditModal.tsx`).
+  - Fixed `LocalGameScreen.tsx` `onSetRack` active-player lookup (`localGame.turnIndex` instead of non-existent `currentTurnIndex`).
+  - Added rack-tile selection UI (capped at `bagTotal`) for manual `EXCHANGE` in `MovePreview.tsx` + `ConfirmDialog.tsx` + `RoomScreen.tsx` + `LocalGameScreen.tsx` + `appStore.ts`, while keeping `off` mode optional numeric count unchanged.
+  - Applied the approved **Surrender** UX (`"Surrender"`, `"Surrender?"`, remaining-tiles confirm copy, and `EndingView.tsx` remaining-tiles banner compatible with projected player views) plus `SET_RACK`/`HOST_SET_RACK` audit entries in `MoveHistory.tsx` and `ResultsView.tsx` CSV export (`SPEC.md` §14.5). Centralized UI strings in `src/web/strings.ts`.
+- Tests: Added 11 TDD UI tests in `tests/web/components.test.tsx` (all written failing-first before fixes), including 44×44px touch target verification, sorted distribution grid, exhausted-letter quick-tap/typing warnings, and `LocalGameScreen` `turnIndex` + `off`-mode preservation.
+- Deviations: None (`src/engine/` and `src/protocol/` unchanged).
+
+### 2026-11-27  Letter Distribution Milestone 3 (Auto Bag Mode — SPEC §15)
+- Status: Complete, pending user approval.
+- Done:
+  - Updated `SPEC.md` §14.1 & added approved §§15.1–15.7 (`DECISIONS.md` `RACK-3`) covering `crypto.randomInt` shuffle via injected pure `RngFn`, `START.bagOrder`, sequential initial deal in player order, `MOVE` automatic top-up (`MOVE.drawn`) with invariant `drawn == bag[0..drawn.length]`, `EXCHANGE` `bag.length >= rackSize` rule + reshuffle into `nextBagOrder`, empty bag + empty rack prompt (no auto-end), strict LIFO `UNDO` restoring exact racks + `bag` order, `SET_RACK`/`HOST_SET_RACK`/`SET_LEFTOVERS` `BAD_REQUEST` rejections, and online-lobby-only `'auto'` exposure.
+  - Engine (`src/engine/types.ts`, `src/engine/rack.ts`, `src/engine/events.ts`, `src/engine/reducer.ts`): added `buildShuffledBag`/`shuffleWithRng`, `START.bagOrder`, `MOVE.drawn`, `EXCHANGE.drawn`/`nextBagOrder`, sequential deal + replay reducer state (`bag`), strict secrecy projection (`projectGameStateForViewer` & `stripBagSecretsFromGame` stripping `.bag`, `bagOrder`, `nextBagOrder` for all roles and redacting opponent `MOVE.drawn`/`EXCHANGE.drawn`/`EXCHANGE.symbols` for players).
+  - Server (`src/server/rooms.ts`): enabled `'auto'` in `UPDATE_SETTINGS` and `REMATCH`, injected `crypto.randomInt` RNG callback into `startGameCommand` and `exchangeCommand`.
+  - Web UI (`src/web/strings.ts`, `LobbyScreen.tsx`, `RackShelf.tsx`, `MovePreview.tsx`, `HostControls.tsx`, `GameWorkspace.tsx`, `EndingView.tsx`, `ResultsView.tsx`): added `Auto Deal (Digital Bag)` in online Lobby only (keeping `LocalGameScreen` on `off`/`manual`), hid manual draw bar and `Edit Player Rack` in `'auto'` mode, enforced `bagTotal >= rackSize` in `MovePreview` exchange dialog, added empty-bag + empty-rack endgame prompt banner, made `EndingView` leftovers read-only in `'auto'`, and stripped `bag`/`bagOrder`/`nextBagOrder` in `ResultsView` JSON export.
+- Tests: Added failing-first tests in `tests/engine/rack.test.ts` (updated Step 4 `'auto'` acceptance + 3 new tests), `tests/server/protocol.test.ts` (updated auto mode socket test + `EXCHANGE < rackSize` test covering initial/reconnect/rematch privacy), and `tests/web/components.test.tsx` (2 new UI suites).
+- Deviations: None.

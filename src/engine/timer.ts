@@ -1,0 +1,107 @@
+import type {ClockState, PlayerId, PlayerInfo, TimerSettings} from './types.ts';
+
+export function createInitialClock(
+  players: PlayerInfo[],
+  timer: TimerSettings,
+  startedAtMs: number | null,
+): ClockState {
+  const banks: Record<PlayerId, number> = {};
+  for (const p of players) {
+    banks[p.id] = timer.mode === 'chess' ? timer.seconds : 0;
+  }
+  return {
+    banks,
+    turnStartedAtMs: timer.mode === 'none' ? null : startedAtMs,
+    carrySeconds: 0,
+  };
+}
+
+export function getElapsedSeconds(clock: ClockState, nowMs: number): number {
+  const running =
+    clock.turnStartedAtMs !== null ? Math.max(0, (nowMs - clock.turnStartedAtMs) / 1000) : 0;
+  return clock.carrySeconds + running;
+}
+
+export function getAllowedSeconds(
+  clock: ClockState,
+  activePlayerId: PlayerId,
+  timer: TimerSettings,
+): number {
+  if (timer.mode === 'chess') {
+    return clock.banks[activePlayerId] ?? 0;
+  }
+  if (timer.mode === 'fixed') {
+    return timer.seconds;
+  }
+  return Infinity;
+}
+
+export function getOvertimeSeconds(
+  clock: ClockState,
+  activePlayerId: PlayerId,
+  timer: TimerSettings,
+  nowMs: number,
+): number {
+  if (timer.mode === 'none') return 0;
+  const elapsed = getElapsedSeconds(clock, nowMs);
+  const allowed = getAllowedSeconds(clock, activePlayerId, timer);
+  return Math.max(0, elapsed - allowed);
+}
+
+export function computePenaltyFromOvertime(
+  overtimeSeconds: number,
+  penaltyPerMinute: number,
+): number {
+  if (overtimeSeconds <= 0 || penaltyPerMinute <= 0) return 0;
+  return Math.ceil(overtimeSeconds / 60) * penaltyPerMinute;
+}
+
+export function getProjectedPenalty(
+  clock: ClockState,
+  activePlayerId: PlayerId,
+  timer: TimerSettings,
+  nowMs: number,
+): number {
+  if (timer.mode === 'none') return 0;
+  const overtime = getOvertimeSeconds(clock, activePlayerId, timer, nowMs);
+  return computePenaltyFromOvertime(overtime, timer.penaltyPerMinute);
+}
+
+export function applyTurnEndClock(
+  clock: ClockState,
+  activePlayerId: PlayerId,
+  timer: TimerSettings,
+  nowMs: number,
+): {elapsedSeconds: number; penalty: number; nextClock: ClockState} {
+  if (timer.mode === 'none') {
+    return {
+      elapsedSeconds: 0,
+      penalty: 0,
+      nextClock: {
+        banks: {...clock.banks},
+        turnStartedAtMs: null,
+        carrySeconds: 0,
+      },
+    };
+  }
+
+  const elapsedSeconds = getElapsedSeconds(clock, nowMs);
+  const allowed = getAllowedSeconds(clock, activePlayerId, timer);
+  const overtime = Math.max(0, elapsedSeconds - allowed);
+  const penalty = computePenaltyFromOvertime(overtime, timer.penaltyPerMinute);
+
+  const nextBanks = {...clock.banks};
+  if (timer.mode === 'chess') {
+    nextBanks[activePlayerId] = Math.max(0, (nextBanks[activePlayerId] ?? 0) - elapsedSeconds);
+  }
+
+  return {
+    elapsedSeconds,
+    penalty,
+    nextClock: {
+      banks: nextBanks,
+      turnStartedAtMs: nowMs,
+      carrySeconds: 0,
+    },
+  };
+}

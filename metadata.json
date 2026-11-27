@@ -1,0 +1,6 @@
+{
+  "name": "Scrabble Score Keeper",
+  "description": "Multi-device score keeper for physical Scrabble games with automatic word detection, chess and fixed timers, and multilingual RTL-ready tile sets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

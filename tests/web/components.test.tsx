@@ -1,0 +1,2012 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import React from 'react';
+import {MemoryRouter, Route, Routes} from 'react-router-dom';
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  adjustScoreCommand,
+  beginEndingCommand,
+  cancelEndingCommand,
+  createStartEvent,
+  exchangeCommand,
+  finalizeCommand,
+  foldEvents,
+  hostSetRackCommand,
+  passCommand,
+  pauseCommand,
+  playMoveCommand,
+  projectGameStateForViewer,
+  resumeCommand,
+  setLeftoversCommand,
+  setRackCommand,
+  skipTurnCommand,
+  undoCommand,
+} from '../../src/engine/index.ts';
+import {
+  BUILTIN_ENGLISH_SET,
+  RTL_FIXTURE_SET,
+  validateTileSetInput,
+} from '../../src/engine/tileset.ts';
+import type {
+  GameEvent,
+  GameSettings,
+  GameState,
+  Member,
+  PlayerInfo,
+  TileSet,
+} from '../../src/engine/types.ts';
+import type {RoomStateSnapshot} from '../../src/protocol/state.ts';
+import {Board} from '../../src/web/components/Board.tsx';
+import {HostControls} from '../../src/web/components/HostControls.tsx';
+import {MoveHistory} from '../../src/web/components/MoveHistory.tsx';
+import {MovePreview} from '../../src/web/components/MovePreview.tsx';
+import * as tilesetApi from '../../src/web/net/tilesetApi.ts';
+import {EndingView} from '../../src/web/screens/EndingView.tsx';
+import {GameWorkspace} from '../../src/web/screens/GameWorkspace.tsx';
+import {LobbyScreen} from '../../src/web/screens/LobbyScreen.tsx';
+import {LocalGameScreen} from '../../src/web/screens/LocalGameScreen.tsx';
+import {ResultsView} from '../../src/web/screens/ResultsView.tsx';
+import {TileSetEditorScreen, TileSetsLibraryScreen} from '../../src/web/screens/TileSetsScreen.tsx';
+import {useAppStore} from '../../src/web/store/appStore.ts';
+import {
+  cacheTileSet,
+  loadCachedTileSets,
+  MAX_CACHED_TILE_SETS,
+} from '../../src/web/tileSetCache.ts';
+
+function makeGame(timerMode: 'none' | 'fixed' | 'chess' = 'none', startMs = Date.now()): GameState {
+  const players: PlayerInfo[] = [
+    {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+    {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+  ];
+  const ev = createStartEvent(
+    {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer:
+        timerMode === 'none'
+          ? {mode: 'none', seconds: 0, penaltyPerMinute: 0}
+          : {mode: timerMode, seconds: 10, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+    },
+    players,
+    0,
+    startMs,
+  );
+  return foldEvents([ev])!;
+}
+
+describe('Web Component UX & Accessibility Regression Suite', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    useAppStore.setState({
+      room: null,
+      actionError: null,
+      entryError: null,
+      draftTiles: [],
+      cursor: null,
+      blankPending: false,
+      localEvents: [],
+      localGame: null,
+      viewModeOverride: null,
+      soundEnabled: false,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('MovePreview: guards Quick-Type input against IME composition fragmentation', () => {
+    const onQuickTypeSubmit = vi.fn();
+    const game = makeGame();
+    render(
+      <MovePreview
+        game={game}
+        draftTiles={[]}
+        entryError={null}
+        canAct
+        onSubmit={vi.fn()}
+        onClear={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onQuickTypeSubmit={onQuickTypeSubmit}
+      />,
+    );
+
+    const input = screen.getByLabelText('Type letters at cursor') as HTMLInputElement;
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, {target: {value: 'e'}});
+    fireEvent.change(input, {target: {value: 'é'}});
+    expect(onQuickTypeSubmit).not.toHaveBeenCalled();
+
+    fireEvent.compositionEnd(input, {data: 'é', currentTarget: input});
+    expect(onQuickTypeSubmit).toHaveBeenCalledTimes(1);
+    expect(onQuickTypeSubmit).toHaveBeenCalledWith('é');
+  });
+
+  it('GameWorkspace & Board: blocks Enter on invalid draft, submits valid draft, retains typing after palette clicks, shows overtime warning & exact waiting copy', () => {
+    const game = makeGame('fixed', Date.now() - 25_000); // 25s elapsed > 10s allowed => overtime!
+    const onSubmitMove = vi.fn();
+    const scrollToSpy = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value: scrollToSpy,
+    });
+
+    // Active player view -> Play View shows overtime crimson warning
+    useAppStore.setState({
+      cursor: {r: 7, c: 7, dir: 'along'},
+      draftTiles: [{r: 7, c: 7, symbol: 'A', blank: false}], // Invalid single-tile first move
+    });
+
+    const {rerender} = render(
+      <GameWorkspace
+        game={game}
+        myMemberId="m1"
+        myRole="player"
+        isHost
+        clockOffsetMs={0}
+        onSubmitMove={onSubmitMove}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    // Overtime state rendered with OVERTIME badge and red banner
+    expect(screen.getByText('OVERTIME')).toBeInTheDocument();
+    const banner = screen.getByText('YOUR TURN').closest('[class*="border-red-600"]');
+    expect(banner).not.toBeNull();
+
+    // Pressing Enter on invalid 1-tile opening does NOT submit
+    const boardInput = screen.getByLabelText('Board keyboard entry');
+    fireEvent.keyDown(boardInput, {key: 'Enter'});
+    expect(onSubmitMove).not.toHaveBeenCalled();
+
+    // Clicking a palette button places tile and keeps workspace keyboard typing functional
+    fireEvent.click(screen.getByRole('button', {name: /Place B/i}));
+    expect(useAppStore.getState().draftTiles).toHaveLength(2);
+    fireEvent.keyDown(window, {key: 'C'});
+    expect(useAppStore.getState().draftTiles).toHaveLength(3);
+
+    // Pressing Enter on legal 3-tile opening word ABC submits once
+    fireEvent.keyDown(window, {key: 'Enter'});
+    expect(onSubmitMove).toHaveBeenCalledTimes(1);
+
+    // Zoom Board toggles w-[660px] class and invokes scrollTo centering
+    const zoomBtn = screen.getByRole('button', {name: /Zoom Board/i});
+    fireEvent.click(zoomBtn);
+    const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
+    expect(grid.className).toContain('w-[660px]');
+    expect(scrollToSpy).toHaveBeenCalled();
+
+    // Non-active player sees exact "Not your turn: Alice is playing" phrasing
+    rerender(
+      <GameWorkspace
+        game={game}
+        myMemberId="m2"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={onSubmitMove}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+    const waitBanner = screen.getByText(/Not your turn:/i);
+    expect(waitBanner).toHaveTextContent('Not your turn: Alice is playing');
+  });
+
+  it('GameWorkspace & Scoreboard: shows prominent logged-in info (name, id, role, status) integrated with timer banner and in Big Screen detail', () => {
+    const game = makeGame('fixed');
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: false},
+      {id: 'm3', name: 'Cara', role: 'spectator', isHost: false, connected: true},
+    ];
+
+    const {rerender} = render(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m2"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        connectionStatus="connected"
+        roomCode="ABCDE"
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    const sessionBanner = screen.getByRole('region', {
+      name: /Turn, timer, and signed-in player details/i,
+    });
+    expect(sessionBanner).toHaveTextContent('Not your turn: Alice is playing');
+    expect(sessionBanner).toHaveTextContent('Signed in as: Bob');
+    expect(sessionBanner).toHaveTextContent('Role: Player');
+    expect(sessionBanner).toHaveTextContent('Status: Offline · Waiting');
+    expect(sessionBanner).toHaveTextContent('ID: m2');
+
+    // Switch to Big Screen (board) mode and verify integrated banner + full Scoreboard member details
+    rerender(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m3"
+        myRole="spectator"
+        isHost={false}
+        clockOffsetMs={0}
+        connectionStatus="connected"
+        roomCode="ABCDE"
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    const boardBanner = screen.getByRole('region', {
+      name: /Turn, timer, and signed-in player details/i,
+    });
+    expect(boardBanner).toHaveTextContent('Signed in as: Cara');
+    expect(boardBanner).toHaveTextContent('Role: Spectator');
+    expect(boardBanner).toHaveTextContent('Status: Online · Waiting');
+    expect(boardBanner).toHaveTextContent('ID: m3');
+
+    // Big Screen Scoreboard details show players (name, id, role, status) and spectators
+    expect(screen.getByText('Host · Player')).toBeInTheDocument();
+    expect(screen.getByText('Online · Playing')).toBeInTheDocument();
+    expect(screen.getByText('Offline · Waiting')).toBeInTheDocument();
+    expect(screen.getByText('Spectators (1)')).toBeInTheDocument();
+    expect(screen.getAllByText('m1').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('m2').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('m3').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('LobbyScreen: buffers numeric inputs until blur, exposes Make Host & token-loss note, and shows scoreless limit to non-hosts', () => {
+    vi.spyOn(tilesetApi, 'listTileSets').mockResolvedValue([]);
+    const sendIntent = vi.fn().mockResolvedValue({ok: true});
+    useAppStore.setState({sendIntent} as unknown as Partial<
+      ReturnType<typeof useAppStore.getState>
+    >);
+
+    const makeSnapshot = (isHost: boolean): RoomStateSnapshot => ({
+      roomCode: 'ABCDE',
+      version: 1,
+      serverNowMs: Date.now(),
+      me: {memberId: isHost ? 'm1' : 'm2', role: 'player', isHost},
+      members: [
+        {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'fixed', seconds: 120, penaltyPerMinute: 10},
+        scorelessTurnLimit: 6,
+        turnOrder: ['m1', 'm2'],
+      },
+      game: null,
+    });
+
+    const {rerender} = render(
+      <MemoryRouter>
+        <LobbyScreen snapshot={makeSnapshot(true)} />
+      </MemoryRouter>,
+    );
+
+    // Host sees Make Host & token-loss note
+    expect(screen.getByRole('button', {name: 'Make Host'})).toBeInTheDocument();
+    expect(screen.getByText(/stored in this browser/i)).toBeInTheDocument();
+
+    // Clearing numeric field mid-edit does not snap back or spam UPDATE_SETTINGS
+    const limitInput = screen.getByLabelText(/Scoreless/i) as HTMLInputElement;
+    fireEvent.focus(limitInput);
+    fireEvent.change(limitInput, {target: {value: ''}});
+    expect(limitInput.value).toBe('');
+    expect(sendIntent).not.toHaveBeenCalled();
+
+    fireEvent.change(limitInput, {target: {value: '8'}});
+    fireEvent.blur(limitInput);
+    expect(sendIntent).toHaveBeenCalledWith(
+      expect.objectContaining({type: 'UPDATE_SETTINGS', scorelessTurnLimit: 8}),
+    );
+
+    // Non-host view displays Scoreless-Turn Warning Limit
+    rerender(
+      <MemoryRouter>
+        <LobbyScreen snapshot={makeSnapshot(false)} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Scoreless-Turn Warning Limit')).toBeInTheDocument();
+    expect(screen.getByText('6 turns')).toBeInTheDocument();
+  });
+
+  it('HostControls: validates Adjust Score delta !== 0 inline and enables Kick on finished games', () => {
+    const game = {...makeGame(), status: 'finished' as const};
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const onAdjustScore = vi.fn();
+    const onKick = vi.fn();
+
+    render(
+      <HostControls
+        game={game}
+        members={members}
+        myMemberId="m1"
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={onAdjustScore}
+        onEndGame={vi.fn()}
+        onKick={onKick}
+        onTransferHost={vi.fn()}
+      />,
+    );
+
+    // Finished-game player kick button is available
+    const kickBtn = screen.getByRole('button', {name: 'Kick'});
+    fireEvent.click(kickBtn);
+    expect(onKick).toHaveBeenCalledWith('m2');
+
+    // Adjust score with delta = 0 shows inline error
+    fireEvent.click(screen.getByRole('button', {name: /Adjust Score/i}));
+    const deltaInput = screen.getByPlaceholderText(/Delta/i);
+    fireEvent.change(deltaInput, {target: {value: '0'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Apply'}));
+    expect(screen.getByRole('alert')).toHaveTextContent(/non-zero integer/i);
+    expect(onAdjustScore).not.toHaveBeenCalled();
+  });
+
+  it('LocalGameScreen: surfaces local action failures visibly in alert banner', async () => {
+    const game = makeGame();
+    useAppStore.setState({
+      localGame: game,
+      localEvents: game.events,
+    });
+
+    render(<LocalGameScreen />);
+    let outcome: {ok: boolean; message?: string} = {ok: true};
+    outcome = useAppStore.getState().localPlayMove([]);
+    expect(outcome.ok).toBe(false);
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(outcome.message!);
+    });
+  });
+
+  it('TileSetEditorScreen & TileSetsLibraryScreen: truncates duplicate names by graphemes, shows duplicate errors cleanly, buffers empty numeric fields without NaN, and resets JSON file input', async () => {
+    const emoji38 = '🧩'.repeat(38); // 38 graphemes, 76 UTF-16 code units
+    vi.spyOn(tilesetApi, 'getTileSet').mockResolvedValue({
+      id: 'ro-1',
+      name: emoji38,
+      version: 1,
+      builtIn: true,
+      locale: 'en',
+      direction: 'ltr',
+      tiles: [{symbol: 'A', count: 1, points: 1}],
+      blanks: 0,
+      rackSize: 7,
+      bingoBonus: 50,
+      canEdit: false,
+      revision: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const createSpy = vi
+      .spyOn(tilesetApi, 'createTileSet')
+      .mockRejectedValueOnce(new Error('Limit reached'));
+
+    render(
+      <MemoryRouter initialEntries={['/tilesets/ro-1']}>
+        <Routes>
+          <Route path="/tilesets/:id" element={<TileSetEditorScreen />} />
+          <Route path="/tilesets/new" element={<TileSetEditorScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const dupBtn = await screen.findByRole('button', {name: 'Duplicate & Edit'});
+    fireEvent.click(dupBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Limit reached');
+    });
+    const sentPayload = createSpy.mock.calls[0]?.[0];
+    expect(sentPayload).toBeDefined();
+    expect(validateTileSetInput(sentPayload).ok).toBe(true);
+
+    cleanup();
+
+    // New editor numeric buffering: clearing Qty stays empty "" without snapping to 0 or producing NaN
+    render(
+      <MemoryRouter initialEntries={['/tilesets/new']}>
+        <Routes>
+          <Route path="/tilesets/new" element={<TileSetEditorScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const qtyInputs = screen.getAllByLabelText(/Qty/i) as HTMLInputElement[];
+    fireEvent.change(qtyInputs[0], {target: {value: ''}});
+    expect(qtyInputs[0].value).toBe('');
+    expect(screen.getByText(/Count must be an integer/i)).toBeInTheDocument();
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+
+    cleanup();
+
+    // Library JSON import resets file input value in finally
+    vi.spyOn(tilesetApi, 'listTileSets').mockResolvedValue([]);
+    render(
+      <MemoryRouter>
+        <TileSetsLibraryScreen />
+      </MemoryRouter>,
+    );
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const badFile = new File(['{bad json'], 'bad.json', {type: 'application/json'});
+    Object.defineProperty(badFile, 'text', {value: async () => '{bad json'});
+    fireEvent.change(fileInput, {target: {files: [badFile]}});
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+    expect(fileInput.value).toBe('');
+  });
+
+  it('Board renders zoom toggle clean when interactive', () => {
+    const game = makeGame();
+    render(
+      <Board
+        game={game}
+        draftTiles={[]}
+        cursor={{r: 7, c: 7, dir: 'along'}}
+        interactive
+        showZoomToggle
+      />,
+    );
+    expect(screen.getByRole('button', {name: /Zoom Board/i})).toBeInTheDocument();
+  });
+
+  it('MoveHistory, GameWorkspace & ResultsView: logs host overrides on other players turns and all host actions for fair play', () => {
+    const startMs = 1_700_000_000_000;
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      {id: 'm3', name: 'Cara', role: 'spectator', isHost: false, connected: true},
+    ];
+
+    const events: GameEvent[] = [
+      createStartEvent(
+        {
+          tileSet: BUILTIN_ENGLISH_SET,
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          scorelessTurnLimit: 6,
+        },
+        players,
+        0,
+        startMs,
+      ),
+    ];
+    const pushOutcome = (fn: (s: GameState) => ReturnType<typeof pauseCommand>) => {
+      const state = foldEvents(events)!;
+      const out = fn(state);
+      if (!out.ok) throw new Error(out.message);
+      events.push(out.event);
+    };
+
+    // seq 2: Alice (host) plays on her own turn -> NOT an override
+    pushOutcome((s) =>
+      playMoveCommand(
+        s,
+        'p1',
+        [
+          {r: 7, c: 7, symbol: 'C', blank: false},
+          {r: 7, c: 8, symbol: 'A', blank: false},
+          {r: 7, c: 9, symbol: 'T', blank: false},
+        ],
+        'm1',
+        startMs + 1000,
+      ),
+    );
+    // seq 3: Alice (host) overrides Bob's turn by passing
+    pushOutcome((s) => passCommand(s, 'p2', 'm1', startMs + 2000));
+    // seq 4: Alice (host) undoes #3
+    pushOutcome((s) => undoCommand(s, 'm1', startMs + 3000));
+    // seq 5: Alice (host) overrides Bob's turn with an exchange
+    pushOutcome((s) => exchangeCommand(s, 'p2', 2, 'm1', startMs + 4000));
+    // seq 6: Alice (host) pauses the game
+    pushOutcome((s) => pauseCommand(s, 'm1', startMs + 5000));
+    // seq 7: Alice (host) adjusts Bob's score
+    pushOutcome((s) => adjustScoreCommand(s, 'p2', -5, 'Table penalty', 'm1', startMs + 6000));
+    // seq 8: Alice (host) resumes the game
+    pushOutcome((s) => resumeCommand(s, 'm1', startMs + 7000));
+    // seq 9: Alice (host) skips Alice's turn
+    pushOutcome((s) => skipTurnCommand(s, 'm1', startMs + 8000));
+    // seq 10: Alice (host) overrides Bob's turn with a move AT
+    pushOutcome((s) =>
+      playMoveCommand(s, 'p2', [{r: 8, c: 8, symbol: 'T', blank: false}], 'm1', startMs + 9000),
+    );
+
+    const midGame = foldEvents(events)!;
+    const {unmount} = render(<MoveHistory game={midGame} members={members} />);
+
+    // Host playing own turn (#2) should NOT show Host override
+    const item2 = screen.getByText('#2').closest('li')!;
+    expect(item2).toHaveTextContent(/Alice played CAT/i);
+    expect(item2).not.toHaveTextContent(/Host override/i);
+    expect(item2).not.toHaveTextContent(/Host action/i);
+
+    // Host overriding Bob's PASS (#3, undone by #4) shows override + undone by Alice
+    const item3 = screen.getByText('#3').closest('li')!;
+    expect(item3).toHaveTextContent(/Bob passed/i);
+    expect(item3).toHaveTextContent(/Host override/i);
+    expect(item3).toHaveTextContent(/Entered by Alice/i);
+    expect(item3).toHaveTextContent(/Undone by Alice/i);
+
+    // UNDO (#4) is logged at top level with target summary & actor
+    const item4 = screen.getByText('#4').closest('li')!;
+    expect(item4).toHaveTextContent(/Undid #3 \(Bob passed\)/i);
+    expect(item4).toHaveTextContent(/Host action/i);
+    expect(item4).toHaveTextContent(/By Alice/i);
+
+    // Host overriding Bob's EXCHANGE (#5)
+    const item5 = screen.getByText('#5').closest('li')!;
+    expect(item5).toHaveTextContent(/Bob exchanged 2 tiles/i);
+    expect(item5).toHaveTextContent(/Host override/i);
+    expect(item5).toHaveTextContent(/Entered by Alice/i);
+
+    // PAUSE (#6), ADJUST (#7), RESUME (#8), SKIP_TURN (#9)
+    expect(screen.getByText('#6').closest('li')!).toHaveTextContent(/Game paused/i);
+    expect(screen.getByText('#7').closest('li')!).toHaveTextContent(
+      /Bob score adjusted · Table penalty/i,
+    );
+    expect(screen.getByText('#8').closest('li')!).toHaveTextContent(/Game resumed/i);
+    expect(screen.getByText('#9').closest('li')!).toHaveTextContent(/Alice turn skipped/i);
+
+    // Host overriding Bob's MOVE (#10)
+    const item10 = screen.getByText('#10').closest('li')!;
+    expect(item10).toHaveTextContent(/Bob played AT/i);
+    expect(item10).toHaveTextContent(/Host override/i);
+    expect(item10).toHaveTextContent(/Entered by Alice/i);
+
+    unmount();
+
+    // Big Screen view Last Move card also displays Host override attribution
+    render(
+      <GameWorkspace
+        game={midGame}
+        members={members}
+        myMemberId="m3"
+        myRole="spectator"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+    const lastMoveBox = screen.getByText('Last Move').parentElement!;
+    expect(lastMoveBox).toHaveTextContent(/Bob played AT/i);
+    expect(lastMoveBox).toHaveTextContent(/Host override/i);
+    expect(lastMoveBox).toHaveTextContent(/Entered by Alice/i);
+
+    cleanup();
+
+    // Ending + Cancel Ending + Leftovers + Finalize logged in MoveHistory & CSV export
+    pushOutcome((s) => beginEndingCommand(s, undefined, 'm1', startMs + 10_000));
+    pushOutcome((s) => cancelEndingCommand(s, 'm1', startMs + 11_000));
+    pushOutcome((s) => beginEndingCommand(s, 'p2', 'm1', startMs + 12_000));
+    pushOutcome((s) => setLeftoversCommand(s, 'p1', ['Q'], 'm1', startMs + 13_000));
+    pushOutcome((s) => finalizeCommand(s, 'm1', startMs + 14_000));
+
+    const finishedGame = foldEvents(events)!;
+    let capturedCsv = '';
+    const origBlob = globalThis.Blob;
+    vi.stubGlobal(
+      'Blob',
+      class MockBlob {
+        constructor(parts: BlobPart[], opts?: BlobPropertyBag) {
+          if (opts?.type?.includes('csv')) {
+            capturedCsv = parts.map((p) => String(p)).join('');
+          }
+          return new origBlob(parts, opts);
+        }
+      },
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    render(<ResultsView game={finishedGame} members={members} isHost={false} />);
+    expect(screen.getByText('#11').closest('li')!).toHaveTextContent(/Ending phase started/i);
+    expect(screen.getByText('#12').closest('li')!).toHaveTextContent(/Ending phase cancelled/i);
+    expect(screen.getByText('#13').closest('li')!).toHaveTextContent(/Bob declared out of tiles/i);
+    expect(screen.getByText('#14').closest('li')!).toHaveTextContent(/Alice leftovers set: Q/i);
+    expect(screen.getByText('#15').closest('li')!).toHaveTextContent(/Scores finalized/i);
+
+    fireEvent.click(screen.getByRole('button', {name: /Export CSV/i}));
+    expect(capturedCsv).toContain('Seq,Type,Player,ByMember,Details,Score,Penalty,Status');
+    expect(capturedCsv).toContain('10,MOVE,"Bob","Alice","AT"');
+    expect(capturedCsv).toContain('4,UNDO,"","Alice","target:#3"');
+    expect(capturedCsv).toContain('6,PAUSE,"","Alice","",0,0,effective');
+    expect(capturedCsv).toContain('15,FINALIZE,"","Alice","",0,0,effective');
+
+    vi.unstubAllGlobals();
+  });
+
+  it('tileSetCache & tilesetApi: excludes built-ins, enforces 50-set LRU cap, auto-restores in Library/Editor/Lobby, and clears cache on delete', async () => {
+    // Built-in presets are never cached
+    expect(cacheTileSet(BUILTIN_ENGLISH_SET)).toBeNull();
+    expect(cacheTileSet(RTL_FIXTURE_SET)).toBeNull();
+    expect(loadCachedTileSets()).toHaveLength(0);
+
+    // LRU cap of 50 entries keeps newest sets
+    for (let i = 1; i <= MAX_CACHED_TILE_SETS + 5; i++) {
+      const hex = i.toString(16).padStart(12, '0');
+      cacheTileSet(
+        {
+          id: `00000000-0000-4000-8000-${hex}`,
+          name: `Deck ${i}`,
+          version: 1,
+          locale: 'en',
+          direction: 'ltr',
+          tiles: [{symbol: 'A', count: 5, points: 1}],
+          blanks: 1,
+          rackSize: 7,
+          bingoBonus: 50,
+        },
+        1000 + i,
+      );
+    }
+    const afterCap = loadCachedTileSets();
+    expect(afterCap).toHaveLength(MAX_CACHED_TILE_SETS);
+    expect(afterCap[0].name).toBe(`Deck ${MAX_CACHED_TILE_SETS + 5}`);
+    expect(afterCap.some((s) => s.name === 'Deck 1')).toBe(false);
+
+    // Reset cache to one known custom set simulating prior session before server wipe
+    window.localStorage.clear();
+    const customId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const customTileSet: TileSet = {
+      id: customId,
+      name: 'Français Custom',
+      version: 1,
+      locale: 'fr',
+      direction: 'ltr',
+      tiles: [
+        {symbol: 'E', count: 15, points: 1},
+        {symbol: 'É', count: 2, points: 3},
+      ],
+      blanks: 2,
+      rackSize: 7,
+      bingoBonus: 50,
+    };
+    cacheTileSet(customTileSet, 5000);
+
+    const serverDb = new Map<string, TileSet>([[BUILTIN_ENGLISH_SET.id, BUILTIN_ENGLISH_SET]]);
+    let postCalls = 0;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.startsWith('/api/tilesets') && method === 'GET' && !url.includes('/api/tilesets/')) {
+        const list = Array.from(serverDb.values()).map((ts) => ({
+          id: ts.id,
+          name: ts.name,
+          locale: ts.locale,
+          direction: ts.direction,
+          tileCount: ts.tiles.reduce((acc, t) => acc + t.count, ts.blanks),
+          totalPoints: ts.tiles.reduce((acc, t) => acc + t.count * t.points, 0),
+          blanks: ts.blanks,
+          rackSize: ts.rackSize,
+          bingoBonus: ts.bingoBonus,
+          builtIn: ts.id === BUILTIN_ENGLISH_SET.id,
+          revision: 1,
+          createdAt: 1,
+          updatedAt: 1,
+          canEdit: ts.id !== BUILTIN_ENGLISH_SET.id,
+        }));
+        return new Response(JSON.stringify(list), {status: 200});
+      }
+
+      if (url === '/api/tilesets' && method === 'POST') {
+        postCalls++;
+        const payload = JSON.parse(String(init?.body ?? '{}')) as TileSet;
+        const id = payload.id ?? 'generated-id';
+        if (serverDb.has(id)) {
+          return new Response(JSON.stringify({error: 'Tile set already exists.'}), {status: 409});
+        }
+        const saved = {...payload, id, builtIn: false};
+        serverDb.set(id, saved);
+        return new Response(
+          JSON.stringify({
+            ...saved,
+            revision: 1,
+            createdAt: 2,
+            updatedAt: 2,
+            canEdit: true,
+          }),
+          {status: 201},
+        );
+      }
+
+      if (url === `/api/tilesets/${customId}` && method === 'GET') {
+        const found = serverDb.get(customId);
+        if (!found) {
+          return new Response(JSON.stringify({error: 'Tile set not found.'}), {status: 404});
+        }
+        return new Response(
+          JSON.stringify({
+            ...found,
+            builtIn: false,
+            revision: 1,
+            createdAt: 2,
+            updatedAt: 2,
+            canEdit: true,
+          }),
+          {status: 200},
+        );
+      }
+
+      if (url === `/api/tilesets/${customId}` && method === 'DELETE') {
+        serverDb.delete(customId);
+        return new Response(JSON.stringify({ok: true}), {status: 200});
+      }
+
+      return new Response(JSON.stringify({error: 'Not found'}), {status: 404});
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    // Library load auto-restores missing cached set cleanly
+    render(
+      <MemoryRouter>
+        <TileSetsLibraryScreen />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Français Custom')).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText('Restored 1 custom tile set from browser storage.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Cached locally')).toBeInTheDocument();
+    expect(postCalls).toBe(1);
+
+    // Explicit delete removes set from both server and browser cache
+    fireEvent.click(screen.getByRole('button', {name: /Delete Français Custom/i}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Delete Tile Set'}));
+    await waitFor(() => {
+      expect(loadCachedTileSets()).toHaveLength(0);
+    });
+    cleanup();
+
+    // Direct editor URL hits 404 after another server reset and auto-restores from local cache
+    serverDb.delete(customId);
+    cacheTileSet(customTileSet, 6000);
+    render(
+      <MemoryRouter initialEntries={[`/tilesets/${customId}`]}>
+        <Routes>
+          <Route path="/tilesets/:id" element={<TileSetEditorScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Français Custom')).toBeInTheDocument();
+    });
+    expect(serverDb.has(customId)).toBe(true);
+    cleanup();
+
+    // LobbyScreen also auto-restores missing cached sets into the tile set dropdown
+    serverDb.delete(customId);
+    const lobbySnapshot: RoomStateSnapshot = {
+      roomCode: 'VWXYZ',
+      version: 1,
+      serverNowMs: Date.now(),
+      me: {memberId: 'm1', role: 'player', isHost: true},
+      members: [
+        {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        turnOrder: ['m1', 'm2'],
+      },
+      game: null,
+    };
+
+    render(
+      <MemoryRouter>
+        <LobbyScreen snapshot={lobbySnapshot} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', {name: /Français Custom/i})).toBeInTheDocument();
+    });
+
+    vi.unstubAllGlobals();
+  });
+
+  it('LocalGameScreen: displays cached custom tile sets in Offline Quick Play, persists JSON imports, and allows removing cached entries', async () => {
+    const cachedSet: TileSet = {
+      id: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+      name: 'Nordic Pack',
+      version: 1,
+      locale: 'sv',
+      direction: 'ltr',
+      tiles: [
+        {symbol: 'Å', count: 4, points: 4},
+        {symbol: 'A', count: 8, points: 1},
+      ],
+      blanks: 2,
+      rackSize: 7,
+      bingoBonus: 50,
+    };
+    cacheTileSet(cachedSet, 1000);
+
+    render(<LocalGameScreen />);
+
+    expect(screen.getByText('Saved in This Browser')).toBeInTheDocument();
+    expect(screen.getByText('Nordic Pack')).toBeInTheDocument();
+    expect(screen.getByText(/14 tiles · 24 pts · Cached locally/)).toBeInTheDocument();
+
+    // Importing a JSON set in Offline Play also caches it locally
+    const importedJson = JSON.stringify({
+      name: 'Spanish Test',
+      version: 1,
+      locale: 'es',
+      direction: 'ltr',
+      tiles: [{symbol: 'Ñ', count: 3, points: 8}],
+      blanks: 1,
+      rackSize: 7,
+      bingoBonus: 50,
+    });
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const goodFile = new File([importedJson], 'es.json', {type: 'application/json'});
+    Object.defineProperty(goodFile, 'text', {value: async () => importedJson});
+    fireEvent.change(fileInput, {target: {files: [goodFile]}});
+
+    await waitFor(() => {
+      expect(screen.getByText('Spanish Test')).toBeInTheDocument();
+    });
+    expect(loadCachedTileSets().some((s) => s.name === 'Spanish Test')).toBe(true);
+
+    // Select Nordic Pack and start Offline Game with it
+    fireEvent.click(screen.getByRole('button', {name: /^Nordic Pack/i}));
+    fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
+
+    await waitFor(() => {
+      expect(useAppStore.getState().localGame?.settings.tileSet.id).toBe(cachedSet.id);
+    });
+
+    // Clear game and remove Spanish Test from local browser cache
+    useAppStore.getState().clearLocalGame();
+    fireEvent.click(
+      await screen.findByRole('button', {name: 'Remove cached tile set Spanish Test'}),
+    );
+    expect(loadCachedTileSets().some((s) => s.name === 'Spanish Test')).toBe(false);
+  });
+
+  it('restoreMissingTileSets: treats 409 conflicts as benign and stops cleanly with a warning on 429 rate limits', async () => {
+    const idA = 'cccccccc-1111-4222-8333-444444444444';
+    const idB = 'dddddddd-1111-4222-8333-444444444444';
+    const makeSet = (id: string, name: string): TileSet => ({
+      id,
+      name,
+      version: 1,
+      locale: 'en',
+      direction: 'ltr',
+      tiles: [{symbol: 'A', count: 5, points: 1}],
+      blanks: 1,
+      rackSize: 7,
+      bingoBonus: 50,
+    });
+    cacheTileSet(makeSet(idA, 'Set Alpha'), 1000);
+    cacheTileSet(makeSet(idB, 'Set Beta'), 2000);
+
+    const postIds: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url === '/api/tilesets' && method === 'POST') {
+          const payload = JSON.parse(String(init?.body ?? '{}')) as TileSet;
+          postIds.push(payload.id);
+          if (payload.id === idB) {
+            return new Response(JSON.stringify({error: 'Tile set already exists.'}), {
+              status: 409,
+            });
+          }
+          return new Response(
+            JSON.stringify({error: 'Too many tile set updates. Please wait a minute.'}),
+            {status: 429},
+          );
+        }
+        return new Response(JSON.stringify([]), {status: 200});
+      }),
+    );
+
+    const result = await tilesetApi.restoreMissingTileSets([]);
+    expect(postIds).toEqual([idB, idA]);
+    expect(result.restoredCount).toBe(0);
+    expect(result.syncWarning).toMatch(/could not be restored right now/i);
+
+    vi.unstubAllGlobals();
+  });
+
+  it('Milestone 2 UI: renders personal rack shelf, manual draw typing, spectator big screen rack panel, host rack edit, and Surrender button', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      {id: 'm3', name: 'Charlie', role: 'spectator', isHost: true, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const startEv = createStartEvent(manualSettings, players, 0, 1000);
+    const state = foldEvents([startEv])!;
+    state.racks = {p1: ['H', 'E', 'L', 'L', 'O'], p2: ['Q', 'Z']};
+
+    // 1. Personal rack shelf & manual draw typing input for player p1
+    render(
+      <GameWorkspace
+        game={state}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Your Rack/i)).toBeInTheDocument();
+    expect(screen.getByTitle('Tile H')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Type drawn tiles/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Update Rack/i})).toBeInTheDocument();
+
+    cleanup();
+
+    // 2. Spectator Big Screen panel showing all racks and bag counts
+    const specSnap: RoomStateSnapshot = {
+      roomCode: 'ABCD1',
+      version: 2,
+      serverNowMs: Date.now(),
+      me: {memberId: 'm3', role: 'spectator', isHost: true},
+      members: [
+        {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+        {id: 'm3', name: 'Charlie', role: 'spectator', isHost: true, connected: true},
+      ],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        turnOrder: ['m1', 'm2'],
+        distributionMode: 'manual',
+      },
+      game: projectGameStateForViewer(state, 'spectator'),
+    };
+
+    render(
+      <GameWorkspace
+        game={specSnap.game!}
+        members={specSnap.members}
+        myMemberId="m3"
+        myRole="spectator"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/All Player Racks/i)).toBeInTheDocument();
+    expect(screen.getByText(/Tile Bag & Pool/i)).toBeInTheDocument();
+    expect(screen.getByText(/Bag Total/i)).toBeInTheDocument();
+
+    cleanup();
+
+    // 3. Surrender button label when player has tiles remaining during in_progress game
+    const surrenderState = foldEvents([startEv])!;
+    surrenderState.racks = {p1: ['A', 'B'], p2: []};
+    render(
+      <GameWorkspace
+        game={surrenderState}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+    const surrenderBtn = screen.getByRole('button', {name: /Surrender/i});
+    expect(surrenderBtn).toBeInTheDocument();
+    fireEvent.click(surrenderBtn);
+    expect(screen.getByText(/You still have tiles on your rack/i)).toBeInTheDocument();
+  });
+
+  it('Milestone 2 UI - Lobby: host selects distributionMode and emits UPDATE_SETTINGS, non-host sees read-only mode', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify([]), {status: 200})),
+    );
+    const sendIntentSpy = vi.fn();
+    useAppStore.setState({sendIntent: sendIntentSpy} as Partial<
+      ReturnType<typeof useAppStore.getState>
+    >);
+
+    const makeSnapshot = (
+      isHost: boolean,
+      distributionMode?: 'off' | 'manual',
+    ): RoomStateSnapshot => ({
+      roomCode: 'LOBBY',
+      version: 1,
+      serverNowMs: Date.now(),
+      me: {memberId: isHost ? 'm1' : 'm2', role: 'player', isHost},
+      members: [
+        {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        turnOrder: ['m1', 'm2'],
+        distributionMode,
+      },
+      game: null,
+    });
+
+    const {rerender} = render(
+      <MemoryRouter>
+        <LobbyScreen snapshot={makeSnapshot(true, 'off')} />
+      </MemoryRouter>,
+    );
+
+    const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
+    expect(distSelect.value).toBe('off');
+    fireEvent.change(distSelect, {target: {value: 'manual'}});
+
+    expect(sendIntentSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'UPDATE_SETTINGS',
+        distributionMode: 'manual',
+      }),
+    );
+
+    rerender(
+      <MemoryRouter>
+        <LobbyScreen snapshot={makeSnapshot(false, 'manual')} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Manual Racks/i)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('Milestone 2 UI - RackShelf & Play Entry: contiguous typing ("CD?"), off-turn/paused edits, tap-to-place + blank prompt, replaces full palette in manual mode', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const ev1 = createStartEvent(manualSettings, players, 0, 1000);
+    let state = foldEvents([ev1])!;
+    const sr = setRackCommand(state, 'p1', ['A', 'B', '?'], 'm1', 1100);
+    if (!sr.ok) throw new Error(sr.message);
+    state = foldEvents([ev1, sr.event])!;
+    // Pass so it is Bob's turn (p2), leaving Alice (m1) off-turn
+    const ps = passCommand(state, 'p1', 'm1', 1200);
+    if (!ps.ok) throw new Error(ps.message);
+    const pausedEv = pauseCommand(foldEvents([ev1, sr.event, ps.event])!, 'host', 1300);
+    if (!pausedEv.ok) throw new Error(pausedEv.message);
+
+    const pausedOffTurnPlayerGame = projectGameStateForViewer(
+      foldEvents([ev1, sr.event, ps.event, pausedEv.event])!,
+      'player',
+      'p1',
+    );
+    const onSetRack = vi.fn();
+
+    const {rerender} = render(
+      <GameWorkspace
+        game={pausedOffTurnPlayerGame}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={onSetRack}
+      />,
+    );
+
+    // RackShelf input and Update Rack button must be enabled even when off-turn & paused (SPEC §14.2)
+    const rackInput = screen.getByPlaceholderText(/Type drawn tiles/i) as HTMLInputElement;
+    const updateBtn = screen.getByRole('button', {name: /Update Rack/i});
+    expect(rackInput).not.toBeDisabled();
+    fireEvent.change(rackInput, {target: {value: 'CD?'}});
+    expect(updateBtn).not.toBeDisabled();
+    fireEvent.click(updateBtn);
+    expect(onSetRack).toHaveBeenCalledWith(['C', 'D', '?']);
+
+    // Now render on Alice's active turn using projected player state (only myRack present, no racks field)
+    const activePlayerGame = projectGameStateForViewer(state, 'player', 'p1');
+    useAppStore.setState({
+      draftTiles: [],
+      cursor: {r: 7, c: 7, dir: 'along'},
+      blankPending: false,
+    });
+
+    rerender(
+      <GameWorkspace
+        game={activePlayerGame}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={onSetRack}
+      />,
+    );
+
+    // Full 27-letter alphabet palette (e.g., Z not on rack) must NOT render while blankPending is false
+    expect(screen.queryByRole('button', {name: /Place Z/i})).not.toBeInTheDocument();
+
+    // Tap regular rack tile 'A' -> places at cursor (7,7)
+    fireEvent.click(screen.getByRole('button', {name: /Place rack tile A/i}));
+    expect(useAppStore.getState().draftTiles).toEqual([{r: 7, c: 7, symbol: 'A', blank: false}]);
+
+    // Tap blank rack tile '?' -> enters blank selection mode and shows letter chooser
+    fireEvent.click(screen.getByRole('button', {name: /Place rack tile \?/i}));
+    expect(screen.getByText(/Choose the letter this blank tile represents/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Place E/i}));
+    expect(useAppStore.getState().draftTiles).toEqual([
+      {r: 7, c: 7, symbol: 'A', blank: false},
+      {r: 7, c: 8, symbol: 'E', blank: true},
+    ]);
+  });
+
+  it('Milestone 2 UI - Big Screen Privacy: player switching to Big Screen sees tile-back counts & Unseen Tiles without opponent letters', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const ev1 = createStartEvent(manualSettings, players, 0, 1000);
+    let state = foldEvents([ev1])!;
+    const r1 = setRackCommand(state, 'p1', ['A', 'E'], 'm1', 1100);
+    if (!r1.ok) throw new Error(r1.message);
+    state = foldEvents([ev1, r1.event])!;
+    const r2 = setRackCommand(state, 'p2', ['Q', 'Z'], 'm2', 1200);
+    if (!r2.ok) throw new Error(r2.message);
+    state = foldEvents([ev1, r1.event, r2.event])!;
+
+    const playerViewGame = projectGameStateForViewer(state, 'player', 'p1');
+    useAppStore.setState({viewModeOverride: 'board'});
+
+    render(
+      <GameWorkspace
+        game={playerViewGame}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Unseen Tiles/i)).toBeInTheDocument();
+    expect(screen.queryByText(/All Player Racks/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Empty rack/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/2 tiles/i).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Milestone 2 UI - HostControls & HostRackEditModal: opens Host Rack Override, calls onHostSetRack, and enables Undo when only SET_RACK exists', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      {id: 'm3', name: 'Charlie', role: 'spectator', isHost: true, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const ev1 = createStartEvent(manualSettings, players, 0, 1000);
+    const s0 = foldEvents([ev1])!;
+    const sr = setRackCommand(s0, 'p1', ['A', 'B'], 'm1', 1100);
+    if (!sr.ok) throw new Error(sr.message);
+    const afterRackState = foldEvents([ev1, sr.event])!;
+    const hostGame = projectGameStateForViewer(afterRackState, 'spectator');
+    const onHostSetRack = vi.fn();
+
+    render(
+      <GameWorkspace
+        game={hostGame}
+        members={members}
+        myMemberId="m3"
+        myRole="spectator"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onHostSetRack={onHostSetRack}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', {name: /Show Host Controls/i}));
+    // Undo button must be enabled when only SET_RACK exists (SPEC §14.6)
+    expect(screen.getByRole('button', {name: /Undo Last/i})).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', {name: /Edit Player Rack/i}));
+    const playerSelect = screen.getByLabelText(/Select Player/i) as HTMLSelectElement;
+    fireEvent.change(playerSelect, {target: {value: 'p2'}});
+    const overrideInput = screen.getByPlaceholderText(/e\.g\./i) as HTMLInputElement;
+    fireEvent.change(overrideInput, {target: {value: 'Q?'}});
+    fireEvent.click(screen.getByRole('button', {name: /Apply Override/i}));
+
+    expect(onHostSetRack).toHaveBeenCalledWith('p2', ['Q', '?']);
+  });
+
+  it('Milestone 2 UI - Manual Exchange: selecting rack tiles in Exchange dialog passes symbols and enforces bagTotal, while off mode preserves optional tileCount', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const ev1 = createStartEvent(manualSettings, players, 0, 1000);
+    const baseState = foldEvents([ev1])!;
+    const projected: GameState = {
+      ...projectGameStateForViewer(baseState, 'player', 'p1'),
+      myRack: ['H', 'E', 'L', 'O'],
+      bagTotal: 2,
+    };
+    const onExchange = vi.fn();
+
+    const {rerender} = render(
+      <MovePreview
+        game={projected}
+        draftTiles={[]}
+        entryError={null}
+        canAct
+        onSubmit={vi.fn()}
+        onClear={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={onExchange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', {name: 'Exchange'}));
+    const confirmBtn = screen.getByRole('button', {name: 'Confirm Exchange'});
+    expect(confirmBtn).toBeDisabled();
+
+    const checkH = screen.getByRole('checkbox', {name: /Exchange tile 1: H/i});
+    const checkE = screen.getByRole('checkbox', {name: /Exchange tile 2: E/i});
+    const checkL = screen.getByRole('checkbox', {name: /Exchange tile 3: L/i});
+    fireEvent.click(checkH);
+    fireEvent.click(checkE);
+    // bagTotal is 2, so 3rd tile must be disabled
+    expect(checkL).toBeDisabled();
+    expect(confirmBtn).not.toBeDisabled();
+
+    fireEvent.click(confirmBtn);
+    expect(onExchange).toHaveBeenCalledWith(2, ['H', 'E']);
+
+    // In 'off' mode, legacy optional numeric count stays identical
+    const offGame = makeGame();
+    rerender(
+      <MovePreview
+        game={offGame}
+        draftTiles={[]}
+        entryError={null}
+        canAct
+        onSubmit={vi.fn()}
+        onClear={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={onExchange}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', {name: 'Exchange'}));
+    const countInput = screen.getByPlaceholderText('Optional count');
+    fireEvent.change(countInput, {target: {value: '3'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Confirm Exchange'}));
+    expect(onExchange).toHaveBeenLastCalledWith(3);
+  });
+
+  it('Milestone 2 UI - Audit Log & EndingView: MoveHistory and ResultsView CSV export include SET_RACK & HOST_SET_RACK, and EndingView displays surrender banner for projected player view', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      {id: 'm3', name: 'Charlie', role: 'spectator', isHost: true, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    const events: GameEvent[] = [evStart];
+    const push = (
+      fn: (s: GameState) => {ok: true; event: GameEvent} | {ok: false; message: string},
+    ) => {
+      const res = fn(foldEvents(events)!);
+      if (!res.ok) throw new Error(res.message);
+      events.push(res.event);
+    };
+    push((s) => setRackCommand(s, 'p1', ['A', 'B'], 'm1', 1100));
+    push((s) => hostSetRackCommand(s, 'p2', ['Q'], 'm3', 1200));
+    push((s) => beginEndingCommand(s, 'p1', 'm1', 1300));
+
+    const endingPlayerProjected = projectGameStateForViewer(foldEvents(events)!, 'player', 'p1');
+
+    const {unmount} = render(
+      <EndingView
+        game={endingPlayerProjected}
+        isHost={false}
+        myMemberId="m1"
+        onSetLeftovers={vi.fn()}
+        onCancelEnding={vi.fn()}
+        onFinalize={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Ending declared by/i)).toHaveTextContent(
+      'Ending declared by Alice (with remaining tiles) — verify each player’s leftover tiles to finalize scores',
+    );
+    unmount();
+
+    push((s) => finalizeCommand(s, 'm3', 1400));
+    const finishedSpecView = projectGameStateForViewer(foldEvents(events)!, 'spectator');
+
+    let capturedCsv = '';
+    const origBlob = globalThis.Blob;
+    vi.stubGlobal(
+      'Blob',
+      class MockBlob {
+        constructor(parts: BlobPart[], opts?: BlobPropertyBag) {
+          if (opts?.type?.includes('csv')) {
+            capturedCsv = parts.map((p) => String(p)).join('');
+          }
+          return new origBlob(parts, opts);
+        }
+      },
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    render(<ResultsView game={finishedSpecView} members={members} isHost={true} />);
+    const historyCard = screen.getByText(/Move & Action Log/i).closest('div')!.parentElement!;
+    const item2 = within(historyCard).getByText('#2').closest('li')!;
+    expect(item2).toHaveTextContent(/Alice updated rack: A B/i);
+    const item3 = within(historyCard).getByText('#3').closest('li')!;
+    expect(item3).toHaveTextContent(/Bob rack set to: Q/i);
+    expect(item3).toHaveTextContent(/Host override/i);
+    expect(item3).toHaveTextContent(/Charlie/i);
+
+    fireEvent.click(screen.getByRole('button', {name: /Export CSV/i}));
+    expect(capturedCsv).toContain('SET_RACK');
+    expect(capturedCsv).toContain('HOST_SET_RACK');
+    expect(capturedCsv).toContain('Charlie');
+    vi.unstubAllGlobals();
+  });
+
+  it('Milestone 2 UI - Letter Distribution Grid: renders Spectator Big Screen grid in tileSet order with E × N, Bag Total, and text-marked exhausted (0) letters', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      {id: 'm3', name: 'Charlie', role: 'spectator', isHost: true, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    // Exhaust Q (total 1 in English) and take 5 E's (leaving 7 of 12 E's)
+    const r1 = setRackCommand(
+      foldEvents([evStart])!,
+      'p1',
+      ['Q', 'E', 'E', 'E', 'E', 'E'],
+      'm1',
+      1100,
+    );
+    if (!r1.ok) throw new Error(r1.message);
+    const specGame = projectGameStateForViewer(foldEvents([evStart, r1.event])!, 'spectator');
+
+    render(
+      <GameWorkspace
+        game={specGame}
+        members={members}
+        myMemberId="m3"
+        myRole="spectator"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    const grid = screen.getByRole('region', {name: /Tile Bag & Pool Breakdown/i});
+    // E has 12 - 5 = 7 remaining -> shows E ×7
+    expect(within(grid).getByLabelText(/^E: 7 of 12 remaining$/i)).toHaveTextContent(/E\s*×7/i);
+    // Exhausted Q (0 of 1 remaining) MUST still appear in grid with explicit text marker (not hidden / not color-only)
+    const qCell = within(grid).getByLabelText(/^Q: 0 of 1 remaining \(exhausted\)$/i);
+    expect(qCell).toBeInTheDocument();
+    expect(qCell).toHaveTextContent(/×0.*Out/i);
+
+    // Verify grid items follow exact BUILTIN_ENGLISH_SET order (A..Z, then ?)
+    const symbolsInOrder = Array.from(grid.querySelectorAll('[data-dist-symbol]')).map((el) =>
+      el.getAttribute('data-dist-symbol'),
+    );
+    expect(symbolsInOrder).toEqual([...BUILTIN_ENGLISH_SET.tiles.map((t) => t.symbol), '?']);
+    expect(screen.getByText(/Bag Total:\s*94/i)).toBeInTheDocument();
+  });
+
+  it('Milestone 2 UI - Add Drawn Tiles Bar: quick-tap symbol grid shows remaining-count hints and inline warning on exhausted letter (e.g. second Q)', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    const r1 = setRackCommand(foldEvents([evStart])!, 'p1', ['Q'], 'm1', 1100);
+    if (!r1.ok) throw new Error(r1.message);
+    const playerGame = projectGameStateForViewer(foldEvents([evStart, r1.event])!, 'player', 'p1');
+    const onSetRack = vi.fn();
+
+    render(
+      <GameWorkspace
+        game={playerGame}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={onSetRack}
+      />,
+    );
+
+    expect(screen.getByText(/Add Drawn Tiles/i)).toBeInTheDocument();
+    // Remaining-count hints in quick-tap symbol grid (Q has 0 left since Q is on p1's rack; A has 9 left)
+    const quickA = screen.getByRole('button', {name: /Quick add A \(9 left\)/i});
+    const quickQ = screen.getByRole('button', {name: /Quick add Q \(0 left\)/i});
+    expect(quickA).toBeInTheDocument();
+    expect(quickQ).toBeInTheDocument();
+
+    // Tapping available letter A adds it to current rack ['Q', 'A']
+    fireEvent.click(quickA);
+    expect(onSetRack).toHaveBeenCalledWith(['Q', 'A']);
+    onSetRack.mockClear();
+
+    // Tapping exhausted Q (attempting a 2nd Q) triggers inline warning and does NOT call onSetRack
+    fireEvent.click(quickQ);
+    expect(onSetRack).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/No "Q" tiles remaining/i);
+
+    // Typing 'QQ' directly and clicking Update Rack also triggers inline exhausted warning
+    const rackInput = screen.getByPlaceholderText(/Type drawn tiles/i);
+    fireEvent.change(rackInput, {target: {value: 'QQ'}});
+    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
+    expect(onSetRack).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/only 1 left in the pool/i);
+  });
+
+  it('Milestone 2 UI - Touch Targets: rack tiles and quick-add keys are at least 44x44px', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    const r1 = setRackCommand(foldEvents([evStart])!, 'p1', ['A', '?'], 'm1', 1100);
+    if (!r1.ok) throw new Error(r1.message);
+    const playerGame = projectGameStateForViewer(foldEvents([evStart, r1.event])!, 'player', 'p1');
+
+    // Inject Tailwind's exact min-h-[44px] / min-w-[44px] rules to verify computed style too
+    const styleEl = document.createElement('style');
+    styleEl.textContent = '.min-h-\\[44px\\]{min-height:44px;} .min-w-\\[44px\\]{min-width:44px;}';
+    document.head.appendChild(styleEl);
+
+    try {
+      render(
+        <GameWorkspace
+          game={playerGame}
+          members={members}
+          myMemberId="m1"
+          myRole="player"
+          isHost={false}
+          clockOffsetMs={0}
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+          onSetRack={vi.fn()}
+        />,
+      );
+
+      const rackButtons = screen.getAllByRole('button', {name: /^Place rack tile /i});
+      const quickAddButtons = screen.getAllByRole('button', {name: /^Quick add /i});
+      expect(rackButtons.length).toBeGreaterThan(0);
+      expect(quickAddButtons.length).toBeGreaterThan(0);
+
+      for (const btn of [...rackButtons, ...quickAddButtons]) {
+        expect(btn.className).toContain('min-h-[44px]');
+        expect(btn.className).toContain('min-w-[44px]');
+        const computed = window.getComputedStyle(btn);
+        expect(parseInt(computed.minHeight, 10)).toBeGreaterThanOrEqual(44);
+        expect(parseInt(computed.minWidth, 10)).toBeGreaterThanOrEqual(44);
+      }
+    } finally {
+      styleEl.remove();
+    }
+  });
+
+  it('Milestone 2 UI - LocalGameScreen: uses turnIndex for active player SET_RACK and preserves off-mode UI unchanged', () => {
+    // 1. Manual local game: SET_RACK updates players[localGame.turnIndex]
+    const players: PlayerInfo[] = [
+      {id: 'local-1', memberId: 'local-1', name: 'Alice', color: '#0F5132'},
+      {id: 'local-2', memberId: 'local-2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    const localGame = foldEvents([evStart])!;
+    useAppStore.setState({localEvents: [evStart], localGame});
+
+    const {unmount} = render(<LocalGameScreen />);
+    const rackInput = screen.getByPlaceholderText(/Type drawn tiles/i);
+    fireEvent.change(rackInput, {target: {value: 'AB'}});
+    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
+
+    expect(useAppStore.getState().localGame?.racks?.['local-1']).toEqual(['A', 'B']);
+    unmount();
+
+    // 2. Default off-mode Offline Quick Play behaves identically to v1.0
+    useAppStore.getState().clearLocalGame();
+    render(<LocalGameScreen />);
+    fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
+
+    expect(screen.getByRole('button', {name: /Place Z/i})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: "I'm out of tiles"})).toBeInTheDocument();
+    expect(screen.queryByText(/Your Rack/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add Drawn Tiles/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Surrender/i})).not.toBeInTheDocument();
+  });
+
+  it('Milestone 3 UI - Lobby & LocalGameScreen: exposes auto mode in online LobbyScreen and excludes auto from LocalGameScreen', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify([]), {status: 200})),
+    );
+    const sendIntentSpy = vi.fn();
+    useAppStore.setState({sendIntent: sendIntentSpy} as Partial<
+      ReturnType<typeof useAppStore.getState>
+    >);
+
+    const snap: RoomStateSnapshot = {
+      roomCode: 'AUTO1',
+      version: 1,
+      serverNowMs: Date.now(),
+      me: {memberId: 'm1', role: 'player', isHost: true},
+      members: [
+        {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        turnOrder: ['m1', 'm2'],
+        distributionMode: 'off',
+      },
+      game: null,
+    };
+
+    const {rerender, unmount} = render(
+      <MemoryRouter>
+        <LobbyScreen snapshot={snap} />
+      </MemoryRouter>,
+    );
+
+    const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
+    const autoOption = within(distSelect).getByRole('option', {name: /Auto Deal/i});
+    expect(autoOption).toHaveValue('auto');
+
+    fireEvent.change(distSelect, {target: {value: 'auto'}});
+    expect(sendIntentSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'UPDATE_SETTINGS',
+        distributionMode: 'auto',
+      }),
+    );
+
+    rerender(
+      <MemoryRouter>
+        <LobbyScreen
+          snapshot={{
+            ...snap,
+            me: {memberId: 'm2', role: 'player', isHost: false},
+            lobbySettings: {...snap.lobbySettings, distributionMode: 'auto'},
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Auto Deal/i)).toBeInTheDocument();
+    unmount();
+
+    // Offline Quick Play MUST NOT expose 'auto' (stays off/manual until Milestone 4)
+    useAppStore.getState().clearLocalGame();
+    render(<LocalGameScreen />);
+    expect(screen.queryByRole('option', {name: /Auto Deal/i})).not.toBeInTheDocument();
+    expect(screen.queryByText(/Auto Deal/i)).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('Milestone 3 UI - Auto Mode Play, Exchange Guard, Endgame Prompt, Read-Only Leftovers, and JSON Privacy', async () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const smallSet: TileSet = {
+      ...BUILTIN_ENGLISH_SET,
+      id: 'small-ui-auto',
+      rackSize: 5,
+      blanks: 0,
+      tiles: [
+        {symbol: 'H', count: 1, points: 4},
+        {symbol: 'E', count: 2, points: 1},
+        {symbol: 'L', count: 2, points: 1},
+        {symbol: 'O', count: 1, points: 1},
+        {symbol: 'A', count: 2, points: 1},
+        {symbol: 'B', count: 1, points: 3},
+        {symbol: 'C', count: 1, points: 3},
+      ],
+    };
+    const autoSettings: GameSettings = {
+      tileSet: smallSet,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'auto',
+    };
+    const evStart = {
+      ...createStartEvent(autoSettings, players, 0, 1000),
+      bagOrder: ['H', 'E', 'L', 'L', 'O', 'A', 'A', 'B', 'C', 'E'],
+    } as GameEvent;
+
+    // 1. Auto-mode game with bagTotal = 3 < rackSize (5): RackShelf hides manual typing, MovePreview blocks exchange, HostControls hides Edit Player Rack
+    const lowBagSet: TileSet = {
+      ...smallSet,
+      tiles: [...smallSet.tiles, {symbol: 'D', count: 3, points: 2}],
+    };
+    const lowBagStart = {
+      ...createStartEvent({...autoSettings, tileSet: lowBagSet}, players, 0, 1000),
+      bagOrder: ['H', 'E', 'L', 'L', 'O', 'A', 'A', 'B', 'C', 'E', 'D', 'D', 'D'],
+    } as GameEvent;
+    const lowBagState = foldEvents([lowBagStart])!;
+    const p1LowBagView = projectGameStateForViewer(lowBagState, 'player', 'p1');
+    const onEndGameSpy = vi.fn();
+
+    const {rerender} = render(
+      <GameWorkspace
+        game={p1LowBagView}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={onEndGameSpy}
+        onSetRack={vi.fn()}
+        onHostSetRack={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Auto Deal Mode/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your Rack \(5\/5\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Add Drawn Tiles/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Type drawn tiles/i)).not.toBeInTheDocument();
+
+    // Open Host Drawer -> Edit Player Rack must NOT be rendered in 'auto' mode
+    fireEvent.click(screen.getByRole('button', {name: /Open Host Drawer/i}));
+    expect(screen.queryByRole('button', {name: /Edit Player Rack/i})).not.toBeInTheDocument();
+
+    // Open Exchange dialog when bagTotal = 3 < rackSize = 5 -> Confirm Exchange must stay disabled and explain minimum
+    fireEvent.click(screen.getByRole('button', {name: /^Exchange$/i}));
+    expect(screen.getByText(/at least 5 tiles in the bag/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Confirm Exchange/i})).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', {name: /^Cancel$/i}));
+
+    // 2. Move empties p1's rack when bag is empty -> GameWorkspace stays in_progress and shows endgame prompt
+    const emptyBagState0 = foldEvents([evStart])!;
+    const m1 = playMoveCommand(
+      emptyBagState0,
+      'p1',
+      [
+        {r: 7, c: 3, symbol: 'H', blank: false},
+        {r: 7, c: 4, symbol: 'E', blank: false},
+        {r: 7, c: 5, symbol: 'L', blank: false},
+        {r: 7, c: 6, symbol: 'L', blank: false},
+        {r: 7, c: 7, symbol: 'O', blank: false},
+      ],
+      'm1',
+      2000,
+    );
+    if (!m1.ok) throw new Error(m1.message);
+    const afterEmptyState = foldEvents([evStart, m1.event])!;
+    const p1AfterEmpty = projectGameStateForViewer(afterEmptyState, 'player', 'p1');
+
+    rerender(
+      <GameWorkspace
+        game={p1AfterEmpty}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={onEndGameSpy}
+        onSetRack={vi.fn()}
+        onHostSetRack={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Bag is empty and .* out of tiles/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Declare Game End/i}));
+    expect(onEndGameSpy).toHaveBeenCalledWith('p1');
+
+    // 3. EndingView in auto mode: auto-filled leftovers are read-only (no tile palette or remove buttons)
+    const endRes = beginEndingCommand(afterEmptyState, 'p1', 'm1', 3000);
+    if (!endRes.ok) throw new Error(endRes.message);
+    const endingState = foldEvents([evStart, m1.event, endRes.event])!;
+    const endingView = projectGameStateForViewer(endingState, 'player', 'p1');
+    const onSetLeftoversSpy = vi.fn();
+
+    rerender(
+      <EndingView
+        game={endingView}
+        isHost={true}
+        myMemberId="m1"
+        onSetLeftovers={onSetLeftoversSpy}
+        onCancelEnding={vi.fn()}
+        onFinalize={vi.fn()}
+      />,
+    );
+    expect(screen.queryByLabelText(/Remove last leftover/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/auto-filled from racks/i)).toBeInTheDocument();
+
+    // 4. ResultsView JSON export must NEVER include bagOrder, nextBagOrder, or bag
+    const finRes = finalizeCommand(endingState, 'm1', 4000);
+    if (!finRes.ok) throw new Error(finRes.message);
+    const finishedRaw = foldEvents([evStart, m1.event, endRes.event, finRes.event])!;
+    const finishedSpec = projectGameStateForViewer(finishedRaw, 'spectator');
+
+    let capturedBlobText = '';
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      void blob.text().then((t) => {
+        capturedBlobText = t;
+      });
+      return 'blob:mock-url';
+    });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      rerender(<ResultsView game={finishedSpec} members={members} isHost={true} />);
+      fireEvent.click(screen.getByRole('button', {name: /Export JSON/i}));
+      await waitFor(() => expect(capturedBlobText.length).toBeGreaterThan(0));
+      expect(capturedBlobText).not.toContain('"bagOrder"');
+      expect(capturedBlobText).not.toContain('"nextBagOrder"');
+      const parsed = JSON.parse(capturedBlobText) as {bag?: unknown};
+      expect(parsed.bag).toBeUndefined();
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
+  });
+});

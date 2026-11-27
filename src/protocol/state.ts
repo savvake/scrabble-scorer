@@ -1,0 +1,27 @@
+import type {GameState, LobbySettings, Member, MemberId} from '../engine/types.ts';
+
+export interface RoomStateSnapshot {
+  version: number;
+  serverNowMs: number;
+  roomCode: string;
+  me: {
+    memberId: MemberId;
+    role: 'player' | 'spectator';
+    isHost: boolean;
+  };
+  members: Member[];
+  game: GameState | null;
+  lobbySettings: LobbySettings;
+}
+
+export interface CreateRoomAckData {
+  roomCode: string;
+  sessionToken: string;
+  memberId: MemberId;
+}
+
+export interface JoinRoomAckData {
+  roomCode: string;
+  sessionToken: string;
+  memberId: MemberId;
+}

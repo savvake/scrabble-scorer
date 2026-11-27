@@ -1,0 +1,251 @@
+import React from 'react';
+import {Delete} from 'lucide-react';
+import {computeEndgameRanking, sumLeftoverPoints} from '../../engine/endgame.ts';
+import {isStrictRackMode} from '../../engine/index.ts';
+import type {GameState, PlayerId} from '../../engine/types.ts';
+import {STRINGS} from '../strings.ts';
+
+interface EndingViewProps {
+  game: GameState;
+  isHost: boolean;
+  myMemberId?: string;
+  actionError?: string | null;
+  onClearError?: () => void;
+  onSetLeftovers: (playerId: PlayerId, symbols: string[]) => void;
+  onCancelEnding: () => void;
+  onFinalize: () => void;
+}
+
+export const EndingView: React.FC<EndingViewProps> = ({
+  game,
+  isHost,
+  myMemberId,
+  actionError,
+  onClearError,
+  onSetLeftovers,
+  onCancelEnding,
+  onFinalize,
+}) => {
+  const isAutoMode = game.settings.distributionMode === 'auto';
+  const ending = game.ending;
+  if (!ending) return null;
+
+  const {tileSet} = game.settings;
+  const finisher = ending.finisherId
+    ? game.players.find((p) => p.id === ending.finisherId)
+    : undefined;
+
+  const preview = computeEndgameRanking(
+    game.scores,
+    game.players,
+    tileSet,
+    ending.leftovers,
+    ending.finisherId,
+  );
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 flex flex-col gap-6">
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 flex items-center justify-between text-sm font-medium text-red-800"
+        >
+          <span>{actionError}</span>
+          {onClearError && (
+            <button
+              type="button"
+              onClick={onClearError}
+              className="text-xs font-semibold underline cursor-pointer ms-4"
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+      <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-xl font-bold text-slate-950">Ending Game</h1>
+          <p className="text-sm text-slate-700 mt-0.5">
+            {finisher ? (
+              (ending.leftovers[finisher.id]?.length ?? 0) > 0 ||
+              (game.rackCounts?.[finisher.id] ?? 0) > 0 ||
+              (game.racks?.[finisher.id]?.length ?? 0) > 0 ? (
+                <>
+                  Ending declared by <bdi className="font-semibold">{finisher.name}</bdi> (with
+                  remaining tiles) — verify each player’s leftover tiles to finalize scores
+                </>
+              ) : (
+                <>
+                  <bdi className="font-semibold">{finisher.name}</bdi> declared out of tiles and
+                  will receive the sum of other players’ remaining tiles.
+                </>
+              )
+            ) : (
+              'Manual end: each player subtracts their own remaining tiles.'
+            )}
+          </p>
+          {isAutoMode && (
+            <p className="text-xs font-medium text-slate-600 mt-1">
+              {STRINGS.play.autoLeftoversNote}
+            </p>
+          )}
+        </div>
+
+        {isHost && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onCancelEnding}
+              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              {STRINGS.host.cancelEnding}
+            </button>
+            <button
+              type="button"
+              onClick={onFinalize}
+              className="min-h-[44px] rounded-lg bg-emerald-900 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+            >
+              {STRINGS.host.finalize}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Leftover tile entry per player */}
+        <section className="lg:col-span-7 flex flex-col gap-4">
+          {game.players.map((p) => {
+            const syms = ending.leftovers[p.id] ?? [];
+            const pts = sumLeftoverPoints(syms, tileSet);
+            const canEditPlayer = !isAutoMode && (isHost || p.memberId === myMemberId);
+            const isFinisher = ending.finisherId === p.id;
+
+            return (
+              <div
+                key={p.id}
+                className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col gap-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="w-3 h-3 rounded-xs shrink-0"
+                      style={{backgroundColor: p.color}}
+                      aria-hidden="true"
+                    />
+                    <span className="font-semibold text-slate-900">
+                      <bdi>{p.name}</bdi>
+                    </span>
+                    {isFinisher && (
+                      <span className="text-xs font-semibold text-emerald-800">· Finisher</span>
+                    )}
+                  </div>
+                  <span className="font-mono tabular-nums text-sm font-bold text-slate-700">
+                    -{pts} pts ({syms.length} tiles)
+                  </span>
+                </div>
+
+                {/* Current leftover chips */}
+                <div
+                  dir={tileSet.direction}
+                  className="flex flex-wrap items-center gap-1.5 min-h-[36px]"
+                >
+                  {syms.length === 0 ? (
+                    <span className="text-xs text-slate-400">No leftover tiles</span>
+                  ) : (
+                    syms.map((s, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={!canEditPlayer}
+                        onClick={() => {
+                          if (!canEditPlayer) return;
+                          onSetLeftovers(
+                            p.id,
+                            syms.filter((_, i) => i !== idx),
+                          );
+                        }}
+                        title={canEditPlayer ? 'Tap to remove' : undefined}
+                        className="min-h-[36px] min-w-[36px] px-2 rounded border border-amber-300 bg-[#FEF9E7] text-sm font-bold text-slate-900 cursor-pointer disabled:cursor-default"
+                      >
+                        {s}
+                      </button>
+                    ))
+                  )}
+                  {canEditPlayer && syms.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onSetLeftovers(p.id, syms.slice(0, -1))}
+                      aria-label={`Remove last leftover for ${p.name}`}
+                      className="min-h-[36px] px-2.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Delete className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+
+                {canEditPlayer &&
+                  (!isFinisher || isStrictRackMode(game.settings.distributionMode)) && (
+                    <div
+                      dir={tileSet.direction}
+                      className="flex flex-wrap gap-1 pt-2 border-t border-slate-100"
+                    >
+                      {tileSet.tiles.map((t) => (
+                        <button
+                          key={t.symbol}
+                          type="button"
+                          onClick={() => onSetLeftovers(p.id, [...syms, t.symbol])}
+                          className="min-h-[38px] min-w-[38px] px-1.5 rounded border border-slate-200 bg-slate-50 hover:bg-amber-50 text-xs font-bold text-slate-900 cursor-pointer"
+                        >
+                          {t.symbol}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => onSetLeftovers(p.id, [...syms, '?'])}
+                        className="min-h-[38px] min-w-[38px] px-2 rounded border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                      >
+                        ?
+                      </button>
+                    </div>
+                  )}
+              </div>
+            );
+          })}
+        </section>
+
+        {/* Right: Live Preview of Final Scores */}
+        <section className="lg:col-span-5 rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="border-b border-slate-100 px-4 py-3">
+            <h2 className="font-display text-sm font-bold text-slate-900">
+              Live Final Score Preview
+            </h2>
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {preview.ranking.map((r) => {
+              const p = game.players.find((pl) => pl.id === r.playerId)!;
+              const base = game.scores[p.id] ?? 0;
+              return (
+                <li key={p.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-slate-900">
+                      <span className="font-mono text-xs text-slate-400 me-2">#{r.rank}</span>
+                      <bdi>{p.name}</bdi>
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                      Base {base}
+                      {r.finisherBonus > 0 ? ` + ${r.finisherBonus} bonus` : ''}
+                      {r.leftoverPoints > 0 ? ` - ${r.leftoverPoints} leftover` : ''}
+                    </div>
+                  </div>
+                  <span className="font-mono tabular-nums text-xl font-bold text-emerald-950">
+                    {r.score}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </div>
+    </main>
+  );
+};

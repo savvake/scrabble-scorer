@@ -1,0 +1,333 @@
+import React, {useEffect, useId, useRef, useState} from 'react';
+import {ZoomIn, ZoomOut} from 'lucide-react';
+import {getPremium, STANDARD_LAYOUT} from '../../engine/layout.ts';
+import type {GameState, PlacedTile, Premium} from '../../engine/types.ts';
+import type {EntryCursor} from '../entry/moveEntry.ts';
+
+interface BoardProps {
+  game: GameState;
+  draftTiles: PlacedTile[];
+  cursor: EntryCursor | null;
+  interactive: boolean;
+  focusTick?: number;
+  onTapCell?: (r: number, c: number) => void;
+  onTypeText?: (text: string) => void;
+  onBackspace?: () => void;
+  onToggleBlank?: () => void;
+  onMoveCursor?: (dr: number, dc: number) => void;
+  onSubmitIfValid?: () => void;
+  showZoomToggle?: boolean;
+}
+
+const PREMIUM_STYLES: Record<Premium, string> = {
+  TW: 'bg-rose-700 text-white border-rose-800',
+  DW: 'bg-amber-200 text-amber-950 border-amber-300',
+  TL: 'bg-sky-700 text-white border-sky-800',
+  DL: 'bg-sky-100 text-sky-950 border-sky-300',
+};
+
+export const Board: React.FC<BoardProps> = ({
+  game,
+  draftTiles,
+  cursor,
+  interactive,
+  focusTick = 0,
+  onTapCell,
+  onTypeText,
+  onBackspace,
+  onToggleBlank,
+  onMoveCursor,
+  onSubmitIfValid,
+  showZoomToggle = false,
+}) => {
+  const {tileSet} = game.settings;
+  const isRtl = tileSet.direction === 'rtl';
+  const size = STANDARD_LAYOUT.size;
+  const hiddenInputRef = useRef<HTMLInputElement | null>(null);
+  const inputId = useId();
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const composingRef = useRef(false);
+  const [zoomed, setZoomed] = useState(false);
+
+  const activePlayer = game.players[game.turnIndex];
+  const draftMap = new Map<string, PlacedTile>();
+  for (const t of draftTiles) {
+    draftMap.set(`${t.r},${t.c}`, t);
+  }
+
+  useEffect(() => {
+    if (!interactive || focusTick <= 0) return;
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== hiddenInputRef.current &&
+      (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')
+    ) {
+      return;
+    }
+    hiddenInputRef.current?.focus({preventScroll: true});
+  }, [interactive, focusTick]);
+
+  // Auto-scroll zoomed board container to center the active cursor (or center star)
+  useEffect(() => {
+    if (!zoomed || !scrollContainerRef.current) return;
+    const container = scrollContainerRef.current;
+    const targetR = cursor?.r ?? 7;
+    const targetC = cursor?.c ?? 7;
+    const cellEl = container.querySelector<HTMLElement>(`[data-cell="${targetR}-${targetC}"]`);
+    if (!cellEl) return;
+
+    const targetLeft = Math.max(
+      0,
+      cellEl.offsetLeft - container.clientWidth / 2 + cellEl.clientWidth / 2,
+    );
+    const targetTop = Math.max(
+      0,
+      cellEl.offsetTop - container.clientHeight / 2 + cellEl.clientHeight / 2,
+    );
+    if (typeof container.scrollTo === 'function') {
+      container.scrollTo({left: targetLeft, top: targetTop, behavior: 'smooth'});
+    } else {
+      container.scrollLeft = targetLeft;
+      container.scrollTop = targetTop;
+    }
+  }, [zoomed, cursor?.r, cursor?.c]);
+
+  const handleCellClick = (r: number, c: number) => {
+    if (!interactive) return;
+    onTapCell?.(r, c);
+    const el = document.getElementById(inputId) as HTMLInputElement | null;
+    el?.focus({preventScroll: true});
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!interactive) return;
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      onBackspace?.();
+      return;
+    }
+    if (e.key === '?') {
+      e.preventDefault();
+      onToggleBlank?.();
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      onSubmitIfValid?.();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      onMoveCursor?.(-1, 0);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      onMoveCursor?.(1, 0);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      onMoveCursor?.(0, isRtl ? 1 : -1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      onMoveCursor?.(0, isRtl ? -1 : 1);
+    }
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (composingRef.current) return;
+    const val = e.target.value;
+    if (val) {
+      onTypeText?.(val);
+      e.target.value = '';
+    }
+  };
+
+  const handleCompositionEnd = (e: React.CompositionEvent<HTMLInputElement>) => {
+    composingRef.current = false;
+    const val = e.data || e.currentTarget.value;
+    if (val) {
+      onTypeText?.(val);
+    }
+    if (hiddenInputRef.current) {
+      hiddenInputRef.current.value = '';
+    }
+  };
+
+  const cursorArrow = cursor?.dir === 'down' ? '↓' : isRtl ? '←' : '→';
+
+  return (
+    <div className="flex flex-col gap-2">
+      {showZoomToggle && (
+        <div className="flex items-center justify-between text-xs text-slate-600">
+          <span>
+            Direction: <strong>{isRtl ? 'RTL (mirrored)' : 'LTR'}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoomed((z) => !z)}
+            aria-pressed={zoomed}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[36px]"
+          >
+            {zoomed ? (
+              <>
+                <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" /> Fit Board
+              </>
+            ) : (
+              <>
+                <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" /> Zoom Board
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      <div
+        ref={scrollContainerRef}
+        className={`relative rounded-xl border-2 border-emerald-950 bg-emerald-950 p-1 sm:p-1.5 shadow-sm ${
+          zoomed ? 'overflow-auto max-h-[60vh]' : 'overflow-hidden'
+        }`}
+      >
+        {interactive && (
+          <input
+            id={inputId}
+            ref={hiddenInputRef}
+            type="text"
+            aria-label="Board keyboard entry"
+            autoCapitalize="none"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            onKeyDown={handleKeyDown}
+            onChange={handleInputChange}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={handleCompositionEnd}
+            className="sr-only"
+          />
+        )}
+
+        <div
+          dir={tileSet.direction}
+          className={`grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 ${
+            zoomed ? 'w-[660px] min-w-[660px] aspect-square' : 'w-full aspect-square'
+          }`}
+          role="grid"
+          aria-label="15 by 15 Scrabble board"
+        >
+          {Array.from({length: size}).map((_, r) =>
+            Array.from({length: size}).map((__, c) => {
+              const boardTile = game.board[r][c];
+              const draftTile = draftMap.get(`${r},${c}`);
+              const isCursor = interactive && cursor?.r === r && cursor?.c === c;
+              const isCenter = r === 7 && c === 7;
+              const prem = getPremium(STANDARD_LAYOUT, r, c);
+              const isLastMove =
+                boardTile !== null &&
+                game.lastMoveSeq !== null &&
+                boardTile.moveSeq === game.lastMoveSeq;
+
+              const cellTile = draftTile
+                ? {
+                    symbol: draftTile.symbol,
+                    blank: draftTile.blank,
+                    points: draftTile.blank
+                      ? 0
+                      : (tileSet.tiles.find((t) => t.symbol === draftTile.symbol)?.points ?? 0),
+                    isDraft: true,
+                  }
+                : boardTile
+                  ? {
+                      symbol: boardTile.symbol,
+                      blank: boardTile.blank,
+                      points: boardTile.points,
+                      isDraft: false,
+                    }
+                  : null;
+
+              const baseBg = prem
+                ? PREMIUM_STYLES[prem]
+                : 'bg-emerald-900/20 bg-slate-100 text-slate-600 border-slate-200';
+
+              return (
+                <button
+                  key={`${r}-${c}`}
+                  type="button"
+                  role="gridcell"
+                  data-cell={`${r}-${c}`}
+                  data-cursor={isCursor ? 'true' : undefined}
+                  disabled={!interactive}
+                  onClick={() => handleCellClick(r, c)}
+                  aria-label={`Row ${r + 1} Column ${c + 1}${
+                    cellTile
+                      ? `, ${cellTile.blank ? 'blank ' : ''}${cellTile.symbol}`
+                      : prem
+                        ? `, ${isCenter ? 'Center Double Word' : prem}`
+                        : ''
+                  }`}
+                  className={`relative flex items-center justify-center rounded-[2px] sm:rounded-[3px] select-none transition-transform duration-100 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                    interactive ? 'cursor-pointer active:scale-95' : 'cursor-default'
+                  } ${
+                    cellTile
+                      ? cellTile.isDraft
+                        ? 'bg-amber-50 text-slate-950 ring-2 ring-inset'
+                        : isLastMove
+                          ? 'bg-[#FEF9E7] text-slate-950 ring-2 ring-emerald-500 ring-inset shadow-xs'
+                          : 'bg-[#FEF9E7] text-slate-950 border border-amber-300 shadow-xs'
+                      : `${baseBg} border`
+                  } ${isCursor ? 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-emerald-950 z-10' : ''}`}
+                  style={
+                    cellTile?.isDraft && activePlayer
+                      ? {
+                          boxShadow: `inset 0 0 0 2px ${activePlayer.color}`,
+                        }
+                      : undefined
+                  }
+                >
+                  {cellTile ? (
+                    <>
+                      <span
+                        className={`font-bold leading-none ${
+                          zoomed ? 'text-base' : 'text-[10px] sm:text-sm md:text-base'
+                        } ${
+                          cellTile.blank
+                            ? 'underline decoration-dashed decoration-slate-400 text-slate-700 italic'
+                            : 'text-slate-950'
+                        }`}
+                      >
+                        {cellTile.symbol}
+                      </span>
+                      {!cellTile.blank && (
+                        <span
+                          className={`absolute end-[1.5px] bottom-[1px] font-mono tabular-nums font-bold leading-none text-slate-600 ${
+                            zoomed ? 'text-[9px]' : 'text-[6px] sm:text-[8px]'
+                          }`}
+                        >
+                          {cellTile.points}
+                        </span>
+                      )}
+                    </>
+                  ) : isCursor ? (
+                    <span className="font-bold text-xs sm:text-base leading-none drop-shadow-xs">
+                      {cursorArrow}
+                    </span>
+                  ) : isCenter ? (
+                    <span
+                      className="text-[10px] sm:text-sm font-bold leading-none"
+                      aria-hidden="true"
+                    >
+                      ★
+                    </span>
+                  ) : prem ? (
+                    <span className="text-[7px] sm:text-[9px] font-bold tracking-tight leading-none">
+                      {prem}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            }),
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

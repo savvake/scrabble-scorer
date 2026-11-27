@@ -1,0 +1,52 @@
+import {describe, expect, it} from 'vitest';
+import {
+  applyTurnEndClock,
+  createInitialClock,
+  getElapsedSeconds,
+  getProjectedPenalty,
+} from '../../src/engine/timer.ts';
+import type {PlayerInfo, TimerSettings} from '../../src/engine/types.ts';
+
+const PLAYERS: PlayerInfo[] = [
+  {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+  {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+];
+
+describe('SPEC 6.1 Timer Math', () => {
+  it('chess: 60s bank, penalty 10 -> 130s uses overtime 70 -> -20, bank 0, next 45s -> -10', () => {
+    const timer: TimerSettings = {mode: 'chess', seconds: 60, penaltyPerMinute: 10};
+    const t0 = 1_000_000;
+    const clock = createInitialClock(PLAYERS, timer, t0);
+
+    const turn1End = t0 + 130_000;
+    expect(getProjectedPenalty(clock, 'p1', timer, turn1End)).toBe(20);
+    const res1 = applyTurnEndClock(clock, 'p1', timer, turn1End);
+    expect(res1.penalty).toBe(20);
+    expect(res1.nextClock.banks.p1).toBe(0);
+
+    // Simulate p2 playing instantaneously at turn1End, back to p1
+    const res2 = applyTurnEndClock(res1.nextClock, 'p2', timer, turn1End);
+    // Now p1 plays for 45s with 0 bank left -> -10
+    const turn3End = turn1End + 45_000;
+    const res3 = applyTurnEndClock(res2.nextClock, 'p1', timer, turn3End);
+    expect(res3.penalty).toBe(10);
+    expect(res3.nextClock.banks.p1).toBe(0);
+  });
+
+  it('fixed: 120s -> 120s=0, 121s=-10, 241s=-30', () => {
+    const timer: TimerSettings = {mode: 'fixed', seconds: 120, penaltyPerMinute: 10};
+    const t0 = 1_000_000;
+    const clock = createInitialClock(PLAYERS, timer, t0);
+
+    expect(getProjectedPenalty(clock, 'p1', timer, t0 + 120_000)).toBe(0);
+    expect(getProjectedPenalty(clock, 'p1', timer, t0 + 121_000)).toBe(10);
+    expect(getProjectedPenalty(clock, 'p1', timer, t0 + 241_000)).toBe(30);
+  });
+
+  it('none mode produces zero elapsed and zero penalty', () => {
+    const timer: TimerSettings = {mode: 'none', seconds: 0, penaltyPerMinute: 0};
+    const clock = createInitialClock(PLAYERS, timer, 1000);
+    expect(getElapsedSeconds(clock, 999999)).toBe(0);
+    expect(getProjectedPenalty(clock, 'p1', timer, 999999)).toBe(0);
+  });
+});

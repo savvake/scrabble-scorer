@@ -1,0 +1,321 @@
+export type PlayerId = string;
+export type MemberId = string;
+
+export interface Coord {
+  r: number;
+  c: number;
+}
+
+export type Premium = 'DL' | 'TL' | 'DW' | 'TW';
+
+export interface BoardLayout {
+  size: number;
+  center: Coord;
+  premiums: Record<string, Premium>;
+}
+
+export interface BoardTile {
+  symbol: string;
+  blank: boolean;
+  points: number;
+  moveSeq: number;
+  playerId: PlayerId;
+}
+
+export type Board = (BoardTile | null)[][];
+
+export type Direction = 'ltr' | 'rtl';
+
+export interface TileDefinition {
+  symbol: string;
+  count: number;
+  points: number;
+}
+
+export interface TileSet {
+  id: string;
+  name: string;
+  version: 1;
+  builtIn?: boolean;
+  locale: string;
+  direction: Direction;
+  tiles: TileDefinition[];
+  blanks: number;
+  rackSize: number;
+  bingoBonus: number;
+}
+
+export interface TileSetSummary {
+  id: string;
+  name: string;
+  locale: string;
+  direction: Direction;
+  tileCount: number;
+  totalPoints: number;
+  blanks: number;
+  rackSize: number;
+  bingoBonus: number;
+  builtIn: boolean;
+  revision: number;
+  createdAt: number;
+  updatedAt: number;
+  canEdit: boolean;
+}
+
+export interface TileSetRecord extends TileSet {
+  revision: number;
+  createdAt: number;
+  updatedAt: number;
+  canEdit: boolean;
+}
+
+export type TimerMode = 'none' | 'chess' | 'fixed';
+
+export interface TimerSettings {
+  mode: TimerMode;
+  seconds: number;
+  penaltyPerMinute: number;
+}
+
+export interface ClockState {
+  banks: Record<PlayerId, number>;
+  turnStartedAtMs: number | null;
+  carrySeconds: number;
+}
+
+export interface PlayerInfo {
+  id: PlayerId;
+  memberId: MemberId;
+  name: string;
+  color: string;
+}
+
+export type DistributionMode = 'off' | 'manual' | 'auto';
+
+export interface GameSettings {
+  tileSet: TileSet;
+  timer: TimerSettings;
+  scorelessTurnLimit: number;
+  distributionMode?: DistributionMode;
+}
+
+export type GameStatus = 'lobby' | 'in_progress' | 'paused' | 'ending' | 'finished';
+
+export interface PlacedTile {
+  r: number;
+  c: number;
+  symbol: string;
+  blank: boolean;
+}
+
+export interface ScoredWord {
+  text: string;
+  cells: Coord[];
+  score: number;
+}
+
+export type MoveErrorCode =
+  | 'NO_TILES'
+  | 'TOO_MANY_TILES'
+  | 'OUT_OF_BOUNDS'
+  | 'DUPLICATE_CELL'
+  | 'OCCUPIED'
+  | 'UNKNOWN_SYMBOL'
+  | 'NOT_IN_LINE'
+  | 'GAP'
+  | 'SINGLE_TILE_FIRST_MOVE'
+  | 'CENTER_REQUIRED'
+  | 'NOT_CONNECTED'
+  | 'NO_WORD_FORMED';
+
+export type MoveWarningCode = 'SYMBOL_OVER_COUNT' | 'BLANK_OVER_COUNT';
+
+export interface MoveWarning {
+  code: MoveWarningCode;
+  symbol?: string;
+  message: string;
+}
+
+export interface ScoredMove {
+  words: ScoredWord[];
+  bingo: boolean;
+  total: number;
+  warnings: MoveWarning[];
+}
+
+export type GameEvent =
+  | {
+      seq: number;
+      atMs: number;
+      type: 'START';
+      settings: GameSettings;
+      players: PlayerInfo[];
+      firstPlayerIndex: number;
+      bagOrder?: string[];
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'MOVE';
+      playerId: PlayerId;
+      tiles: PlacedTile[];
+      words: ScoredWord[];
+      score: number;
+      bingo: boolean;
+      drawn?: string[];
+      elapsedSeconds: number;
+      penalty: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'PASS';
+      playerId: PlayerId;
+      elapsedSeconds: number;
+      penalty: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'EXCHANGE';
+      playerId: PlayerId;
+      tileCount?: number;
+      symbols?: string[];
+      drawn?: string[];
+      nextBagOrder?: string[];
+      elapsedSeconds: number;
+      penalty: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'SKIP_TURN';
+      playerId: PlayerId;
+      elapsedSeconds: number;
+      penalty: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'ADJUST';
+      playerId: PlayerId;
+      delta: number;
+      reason: string;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'UNDO';
+      targetSeq: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'PAUSE' | 'RESUME';
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'BEGIN_ENDING';
+      declaredBy?: PlayerId;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'CANCEL_ENDING';
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'SET_LEFTOVERS';
+      playerId: PlayerId;
+      symbols: string[];
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'SET_RACK';
+      playerId: PlayerId;
+      symbols: string[];
+      tileCount?: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'HOST_SET_RACK';
+      playerId: PlayerId;
+      symbols: string[];
+      tileCount?: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'FINALIZE';
+      byMemberId: MemberId;
+    };
+
+export interface PlayerRanking {
+  playerId: PlayerId;
+  score: number;
+  rank: number;
+  leftoverPoints: number;
+  finisherBonus: number;
+}
+
+export interface GameState {
+  status: GameStatus;
+  settings: GameSettings;
+  players: PlayerInfo[];
+  board: Board;
+  scores: Record<PlayerId, number>;
+  turnIndex: number;
+  turnNumber: number;
+  consecutiveScoreless: number;
+  clock: ClockState;
+  events: GameEvent[];
+  undoneSeqs: number[];
+  lastMoveSeq: number | null;
+  bag?: string[];
+  racks?: Record<PlayerId, string[]>;
+  myRack?: string[];
+  rackCounts?: Record<PlayerId, number>;
+  unseenCounts?: Record<string, number>;
+  allRacks?: Record<PlayerId, string[]>;
+  bagCounts?: Record<string, number>;
+  bagTotal?: number;
+  ending?: {
+    finisherId?: PlayerId;
+    leftovers: Record<PlayerId, string[]>;
+  };
+  result?: {
+    ranking: PlayerRanking[];
+  };
+}
+
+export interface Member {
+  id: MemberId;
+  name: string;
+  role: 'player' | 'spectator';
+  isHost: boolean;
+  connected: boolean;
+}
+
+export interface LobbySettings {
+  tileSet: TileSet;
+  timer: TimerSettings;
+  scorelessTurnLimit: number;
+  turnOrder: MemberId[];
+  distributionMode?: DistributionMode;
+}

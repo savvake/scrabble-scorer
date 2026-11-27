@@ -1,0 +1,113 @@
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+import express, {type Express} from 'express';
+import type Database from 'better-sqlite3';
+import type {Server as SocketIOServer} from 'socket.io';
+import {openDatabase} from './db.ts';
+import {RoomManager} from './rooms.ts';
+import {attachSocketServer} from './socket.ts';
+import {createTileSetsRouter, TileSetService} from './tilesets.ts';
+
+export interface ServerAppOptions {
+  dbPath?: string;
+  maxRooms?: number;
+  maxTileSets?: number;
+  maxTileSetsPerOwner?: number;
+  roomTtlHours?: number;
+  skipRateLimit?: boolean;
+}
+
+export interface ServerAppInstance {
+  app: Express;
+  httpServer: http.Server;
+  io: SocketIOServer;
+  db: Database.Database;
+  tileSetService: TileSetService;
+  roomManager: RoomManager;
+  emitRoomClosed: (roomCode: string, reason?: string) => void;
+  close: () => Promise<void>;
+}
+
+export function attachSpaFallback(app: Express, distDir: string): void {
+  app.use(express.static(distDir));
+  app.get('*', (req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/') || req.path.startsWith('/socket.io/')) {
+      next();
+      return;
+    }
+    const indexHtml = path.join(distDir, 'index.html');
+    if (fs.existsSync(indexHtml)) {
+      res.sendFile(indexHtml);
+    } else {
+      res.status(404).send('Build output not found.');
+    }
+  });
+}
+
+export function createServerApp(options: ServerAppOptions = {}): ServerAppInstance {
+  const dbPath = options.dbPath ?? process.env.DB_PATH ?? './data/scrabble.db';
+  const db = openDatabase(dbPath);
+
+  const tileSetService = new TileSetService(db, {
+    maxTileSets: options.maxTileSets ?? Number(process.env.MAX_TILESETS ?? 500),
+    maxTileSetsPerOwner:
+      options.maxTileSetsPerOwner ?? Number(process.env.MAX_TILESETS_PER_OWNER ?? 50),
+    skipRateLimit: options.skipRateLimit,
+  });
+
+  const roomManager = new RoomManager(db, tileSetService, {
+    maxRooms: options.maxRooms ?? Number(process.env.MAX_ROOMS ?? 200),
+    roomTtlHours: options.roomTtlHours ?? Number(process.env.ROOM_TTL_HOURS ?? 24),
+    skipRateLimit: options.skipRateLimit,
+  });
+
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ok: true, nowMs: Date.now()});
+  });
+
+  app.use(
+    '/api/tilesets',
+    createTileSetsRouter(tileSetService, {
+      maxTileSets: options.maxTileSets,
+      maxTileSetsPerOwner: options.maxTileSetsPerOwner,
+      skipRateLimit: options.skipRateLimit,
+    }),
+  );
+
+  const httpServer = http.createServer(app);
+  const {io, emitRoomClosed} = attachSocketServer(httpServer, roomManager, {
+    skipRateLimit: options.skipRateLimit,
+  });
+
+  const pruneInterval = setInterval(() => {
+    const removed = roomManager.pruneExpiredRooms();
+    for (const code of removed) {
+      emitRoomClosed(code);
+    }
+  }, 10 * 60_000);
+  pruneInterval.unref();
+
+  const close = async () => {
+    clearInterval(pruneInterval);
+    await new Promise<void>((resolve) => io.close(() => resolve()));
+    if (httpServer.listening) {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
+    db.close();
+  };
+
+  return {
+    app,
+    httpServer,
+    io,
+    db,
+    tileSetService,
+    roomManager,
+    emitRoomClosed,
+    close,
+  };
+}
