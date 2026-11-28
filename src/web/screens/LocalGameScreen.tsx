@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {Plus, Trash2, Upload} from 'lucide-react';
 import {
   BUILTIN_ENGLISH_SET,
+  BUILTIN_ARABIC_SET,
   getTileSetTotals,
   RTL_FIXTURE_SET,
   validateTileSetInput,
@@ -153,8 +154,8 @@ export const LocalGameScreen: React.FC = () => {
       : undefined;
 
     const tileSet =
-      selectedSetKey === 'rtl'
-        ? RTL_FIXTURE_SET
+      selectedSetKey === 'builtin-ar-100'
+        ? BUILTIN_ARABIC_SET
         : cachedMatch
           ? cachedMatch
           : selectedSetKey === 'custom' && customSet

@@ -17,7 +17,7 @@ export function isValidTileSetUuid(id: string): boolean {
 
 export function isBuiltInTileSet(tileSet: Pick<TileSet, 'id' | 'builtIn'>): boolean {
   return (
-    tileSet.builtIn === true || tileSet.id === 'builtin-en-100' || tileSet.id === 'rtl-fixture'
+    tileSet.builtIn === true || tileSet.id === 'builtin-en-100' || tileSet.id === 'builtin-ar-100'
   );
 }
 

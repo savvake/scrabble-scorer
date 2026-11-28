@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
-import {BUILTIN_ENGLISH_SET} from '../engine/tileset.ts';
+import {BUILTIN_ENGLISH_SET, BUILTIN_ARABIC_SET} from '../engine/tileset.ts';
 
 export const BUILTIN_OWNER_HASH = '__BUILTIN__';
 
@@ -62,16 +62,18 @@ export function openDatabase(dbPath: string): Database.Database {
       id, name, locale, direction, json, owner_key_hash, revision, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
-  insertBuiltIn.run(
-    BUILTIN_ENGLISH_SET.id,
-    BUILTIN_ENGLISH_SET.name,
-    BUILTIN_ENGLISH_SET.locale,
-    BUILTIN_ENGLISH_SET.direction,
-    JSON.stringify(BUILTIN_ENGLISH_SET),
-    BUILTIN_OWNER_HASH,
-    now,
-    now,
-  );
+  for (const set of [BUILTIN_ENGLISH_SET, BUILTIN_ARABIC_SET]) {
+    insertBuiltIn.run(
+      set.id,
+      set.name,
+      set.locale,
+      set.direction,
+      JSON.stringify(set),
+      BUILTIN_OWNER_HASH,
+      now,
+      now,
+    );
+  };
 
   return db;
 }

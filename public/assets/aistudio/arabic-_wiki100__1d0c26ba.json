@@ -1,0 +1,176 @@
+{
+  "name": "Arabic (wiki100)",
+  "version": 1,
+  "locale": "ar",
+  "direction": "rtl",
+  "tiles": [
+    {
+      "symbol": "ا",
+      "count": 8,
+      "points": 1
+    },
+    {
+      "symbol": "ب",
+      "count": 4,
+      "points": 2
+    },
+    {
+      "symbol": "ت",
+      "count": 4,
+      "points": 2
+    },
+    {
+      "symbol": "ث",
+      "count": 3,
+      "points": 2
+    },
+    {
+      "symbol": "ج",
+      "count": 4,
+      "points": 1
+    },
+    {
+      "symbol": "ح",
+      "count": 3,
+      "points": 1
+    },
+    {
+      "symbol": "خ",
+      "count": 3,
+      "points": 1
+    },
+    {
+      "symbol": "د",
+      "count": 3,
+      "points": 2
+    },
+    {
+      "symbol": "ذ",
+      "count": 3,
+      "points": 1
+    },
+    {
+      "symbol": "ر",
+      "count": 3,
+      "points": 2
+    },
+    {
+      "symbol": "ز",
+      "count": 3,
+      "points": 3
+    },
+    {
+      "symbol": "س",
+      "count": 3,
+      "points": 2
+    },
+    {
+      "symbol": "ش",
+      "count": 3,
+      "points": 3
+    },
+    {
+      "symbol": "ص",
+      "count": 3,
+      "points": 4
+    },
+    {
+      "symbol": "ض",
+      "count": 3,
+      "points": 4
+    },
+    {
+      "symbol": "ط",
+      "count": 2,
+      "points": 4
+    },
+    {
+      "symbol": "ظ",
+      "count": 2,
+      "points": 5
+    },
+    {
+      "symbol": "ع",
+      "count": 3,
+      "points": 4
+    },
+    {
+      "symbol": "غ",
+      "count": 2,
+      "points": 8
+    },
+    {
+      "symbol": "ف",
+      "count": 3,
+      "points": 3
+    },
+    {
+      "symbol": "ق",
+      "count": 3,
+      "points": 3
+    },
+    {
+      "symbol": "ك",
+      "count": 3,
+      "points": 4
+    },
+    {
+      "symbol": "ل",
+      "count": 4,
+      "points": 1
+    },
+    {
+      "symbol": "م",
+      "count": 3,
+      "points": 1
+    },
+    {
+      "symbol": "ن",
+      "count": 3,
+      "points": 1
+    },
+    {
+      "symbol": "و",
+      "count": 3,
+      "points": 1
+    },
+    {
+      "symbol": "ه",
+      "count": 3,
+      "points": 1
+    },
+    {
+      "symbol": "ي",
+      "count": 3,
+      "points": 1
+    },
+    {
+      "symbol": "ؤ",
+      "count": 2,
+      "points": 10
+    },
+    {
+      "symbol": "ء",
+      "count": 2,
+      "points": 8
+    },
+    {
+      "symbol": "ئ",
+      "count": 2,
+      "points": 6
+    },
+    {
+      "symbol": "أ",
+      "count": 1,
+      "points": 10
+    },
+    {
+      "symbol": "إ",
+      "count": 1,
+      "points": 10
+    }
+  ],
+  "blanks": 2,
+  "rackSize": 7,
+  "bingoBonus": 50
+}

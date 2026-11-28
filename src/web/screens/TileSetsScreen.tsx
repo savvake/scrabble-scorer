@@ -1072,8 +1072,10 @@ export const TileSetEditorScreen: React.FC = () => {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
-            Built-in reference: {BUILTIN_ENGLISH_SET.name} has 100 tiles and 187 letter points.
+          <div>
+            {BUILTIN_ENGLISH_SET.name}: {getTileSetTotals(BUILTIN_ENGLISH_SET).tiles} tiles
+            <br />
+            {BUILTIN_ARABIC_SET.name}: {getTileSetTotals(BUILTIN_ARABIC_SET).tiles} tiles
           </div>
         </aside>
       </form>
