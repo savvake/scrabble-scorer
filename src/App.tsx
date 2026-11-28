@@ -1,4 +1,6 @@
 import {BrowserRouter, Navigate, Route, Routes} from 'react-router-dom';
+import PreviewPlayer from './web/screens/preview.tsx';
+import PreviewBigScreen from './web/screens/preview2.tsx';
 import {TopBar} from './web/components/TopBar.tsx';
 import {HomeScreen} from './web/screens/HomeScreen.tsx';
 import {LocalGameScreen} from './web/screens/LocalGameScreen.tsx';
@@ -18,6 +20,8 @@ export default function App() {
             <Route path="/tilesets" element={<TileSetsLibraryScreen />} />
             <Route path="/tilesets/new" element={<TileSetEditorScreen />} />
             <Route path="/tilesets/:id" element={<TileSetEditorScreen />} />
+            <Route path="/preview" element={<PreviewPlayer />} />
+            <Route path="/preview2" element={<PreviewBigScreen />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>

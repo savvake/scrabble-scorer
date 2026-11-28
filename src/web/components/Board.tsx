@@ -9,6 +9,7 @@ interface BoardProps {
   draftTiles: PlacedTile[];
   cursor: EntryCursor | null;
   interactive: boolean;
+  suppressKeyboard?: boolean;
   focusTick?: number;
   onTapCell?: (r: number, c: number) => void;
   onTypeText?: (text: string) => void;
@@ -32,6 +33,7 @@ export const Board: React.FC<BoardProps> = ({
   cursor,
   interactive,
   focusTick = 0,
+  suppressKeyboard = false,
   onTapCell,
   onTypeText,
   onBackspace,
@@ -66,7 +68,7 @@ export const Board: React.FC<BoardProps> = ({
       return;
     }
     hiddenInputRef.current?.focus({preventScroll: true});
-  }, [interactive, focusTick]);
+  }, [interactive, focusTick, suppressKeyboard]);
 
   // Auto-scroll zoomed board container to center the active cursor (or center star)
   useEffect(() => {
@@ -195,6 +197,7 @@ export const Board: React.FC<BoardProps> = ({
             autoCapitalize="none"
             autoComplete="off"
             autoCorrect="off"
+            inputMode={suppressKeyboard ? 'none' : 'text'}
             spellCheck={false}
             onKeyDown={handleKeyDown}
             onChange={handleInputChange}

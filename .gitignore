@@ -13,4 +13,5 @@ sqlite-wal
 *.db
 *.db-shm
 *.db-wal
+repomix-output.xml
 
