@@ -2,6 +2,7 @@ import type {Server as HttpServer} from 'http';
 import {Server as SocketIOServer, type Socket} from 'socket.io';
 import {IntentSchema} from '../protocol/intents.ts';
 import type {AckResponse} from '../protocol/errors.ts';
+import type {RackOrderUpdate} from '../protocol/state.ts';
 import {SlidingWindowLimiter} from './rateLimit.ts';
 import {RoomManager, type SocketSession} from './rooms.ts';
 
@@ -30,6 +31,26 @@ export function attachSocketServer(
       const snapshot = roomManager.getSnapshotForMember(roomCode, sess.memberId, nowMs);
       if (snapshot) {
         io.to(socketId).emit('state', snapshot);
+      }
+    }
+  };
+
+  const broadcastRackOrder = (update: {
+    roomCode: string;
+    playerId: string;
+    ownerMemberId: string;
+    symbols: string[];
+  }) => {
+    const payload: RackOrderUpdate = {
+      playerId: update.playerId,
+      symbols: update.symbols,
+    };
+    for (const [socketId, sess] of socketToSession.entries()) {
+      if (sess.roomCode !== update.roomCode || !sess.memberId) continue;
+      const isOwner = sess.memberId === update.ownerMemberId;
+      const isSpectator = roomManager.getMemberRole(update.roomCode, sess.memberId) === 'spectator';
+      if (isOwner || isSpectator) {
+        io.to(socketId).emit('rack_order', payload);
       }
     }
   };
@@ -113,6 +134,9 @@ export function attachSocketServer(
       }
       if (result.broadcastRoomCode) {
         broadcastRoomState(result.broadcastRoomCode);
+      }
+      if (result.rackOrderUpdate) {
+        broadcastRackOrder(result.rackOrderUpdate);
       }
     });
 

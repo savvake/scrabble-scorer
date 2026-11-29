@@ -1,7 +1,7 @@
 import {io, type Socket} from 'socket.io-client';
 import type {AckResponse} from '../../protocol/errors.ts';
 import type {ClientIntent} from '../../protocol/intents.ts';
-import type {RoomStateSnapshot} from '../../protocol/state.ts';
+import type {RackOrderUpdate, RoomStateSnapshot} from '../../protocol/state.ts';
 import {loadRoomSession} from '../ownerKey.ts';
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -10,6 +10,7 @@ class SocketClient {
   private socket: Socket | null = null;
   private suppressHandshakeAuth = false;
   private onStateCb: ((snap: RoomStateSnapshot) => void) | null = null;
+  private onRackOrderCb: ((update: RackOrderUpdate) => void) | null = null;
   private onStatusCb: ((status: ConnectionStatus) => void) | null = null;
   private onKickedCb: ((reason: string) => void) | null = null;
   private onRoomClosedCb: ((reason: string) => void) | null = null;
@@ -51,6 +52,10 @@ class SocketClient {
       this.onStateCb?.(snap);
     });
 
+    socket.on('rack_order', (update: RackOrderUpdate) => {
+      this.onRackOrderCb?.(update);
+    });
+
     socket.on('kicked', (payload: {reason?: string}) => {
       this.onKickedCb?.(payload?.reason ?? 'You were removed from the room.');
     });
@@ -65,11 +70,13 @@ class SocketClient {
 
   subscribe(handlers: {
     onState: (snap: RoomStateSnapshot) => void;
+    onRackOrder?: (update: RackOrderUpdate) => void;
     onStatus: (status: ConnectionStatus) => void;
     onKicked: (reason: string) => void;
     onRoomClosed?: (reason: string) => void;
   }): void {
     this.onStateCb = handlers.onState;
+    this.onRackOrderCb = handlers.onRackOrder ?? null;
     this.onStatusCb = handlers.onStatus;
     this.onKickedCb = handlers.onKicked;
     this.onRoomClosedCb = handlers.onRoomClosed ?? null;

@@ -1030,4 +1030,239 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
       expect(exRes.message).toMatch(/7|rackSize|bag/i);
     }
   });
+
+  it('Milestone 5 (SPEC 18): validates rack reorder multiset, broadcasts rack_order only to owner and spectators, allows off-turn/paused, and resets on rack changes or restart', async () => {
+    const {server, url} = await startTestServer(true);
+    const hostSpecSock = await connectClient(url);
+    const p1Sock = await connectClient(url);
+    const p2Sock = await connectClient(url);
+
+    const p1RackOrders: Array<{playerId: string; symbols: string[]}> = [];
+    const p2RackOrders: Array<{playerId: string; symbols: string[]}> = [];
+    const specRackOrders: Array<{playerId: string; symbols: string[]}> = [];
+    const p1States: RoomStateSnapshot[] = [];
+
+    p1Sock.on('rack_order', (p: {playerId: string; symbols: string[]}) => p1RackOrders.push(p));
+    p2Sock.on('rack_order', (p: {playerId: string; symbols: string[]}) => p2RackOrders.push(p));
+    hostSpecSock.on('rack_order', (p: {playerId: string; symbols: string[]}) =>
+      specRackOrders.push(p),
+    );
+    p1Sock.on('state', (s: RoomStateSnapshot) => p1States.push(s));
+
+    const createRes = await emitIntent<{roomCode: string; memberId: string}>(hostSpecSock, {
+      type: 'CREATE_ROOM',
+      name: 'BigScreen',
+      playing: false,
+    });
+    expect(createRes.ok).toBe(true);
+    const roomCode = createRes.ok ? createRes.data!.roomCode : '';
+
+    const p1Join = await emitIntent<{memberId: string}>(p1Sock, {
+      type: 'JOIN_ROOM',
+      code: roomCode,
+      name: 'Alice',
+      role: 'player',
+    });
+    const p2Join = await emitIntent<{memberId: string}>(p2Sock, {
+      type: 'JOIN_ROOM',
+      code: roomCode,
+      name: 'Bob',
+      role: 'player',
+    });
+    const p1Id = p1Join.ok ? p1Join.data!.memberId : '';
+    const p2Id = p2Join.ok ? p2Join.data!.memberId : '';
+
+    expect(
+      (
+        await emitIntent(hostSpecSock, {
+          type: 'UPDATE_SETTINGS',
+          tileSetId: 'builtin-en-100',
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          scorelessTurnLimit: 6,
+          distributionMode: 'manual',
+        })
+      ).ok,
+    ).toBe(true);
+
+    const p1Started = waitForState(p1Sock, (s) => s.game !== null);
+    expect((await emitIntent(hostSpecSock, {type: 'START_GAME'})).ok).toBe(true);
+    await p1Started;
+
+    const p1SetWait = waitForState(p1Sock, (s) => (s.game?.myRack?.length ?? 0) === 7);
+    expect(
+      (await emitIntent(p1Sock, {type: 'SET_RACK', symbols: ['H', 'E', 'L', 'L', 'O', 'A', 'B']}))
+        .ok,
+    ).toBe(true);
+    await p1SetWait;
+
+    const p2SetWait = waitForState(p2Sock, (s) => (s.game?.myRack?.length ?? 0) === 3);
+    expect((await emitIntent(p2Sock, {type: 'SET_RACK', symbols: ['Q', 'Z', 'X']})).ok).toBe(true);
+    await p2SetWait;
+
+    // 1. Server rejects reorder that changes the tile multiset or length, and rejects spectators
+    expect(
+      await emitIntent(p1Sock, {
+        type: 'REORDER_RACK',
+        symbols: ['H', 'E', 'L', 'L', 'O', 'A', 'Z'],
+      }),
+    ).toMatchObject({ok: false, code: 'BAD_REQUEST'});
+    expect(
+      await emitIntent(p1Sock, {
+        type: 'REORDER_RACK',
+        symbols: ['H', 'E', 'L', 'L', 'O', 'A'],
+      }),
+    ).toMatchObject({ok: false, code: 'BAD_REQUEST'});
+    expect(
+      await emitIntent(hostSpecSock, {
+        type: 'REORDER_RACK',
+        symbols: ['H', 'E', 'L', 'L', 'O', 'A', 'B'],
+      }),
+    ).toMatchObject({ok: false, code: 'FORBIDDEN'});
+
+    // 2. Off-turn reorder by Bob succeeds and sends rack_order ONLY to Bob and Spectator (never Alice)
+    p1RackOrders.length = 0;
+    p2RackOrders.length = 0;
+    specRackOrders.length = 0;
+    const p1StatesBeforeReorder = p1States.length;
+
+    const bobReorderRes = await emitIntent(p2Sock, {
+      type: 'REORDER_RACK',
+      symbols: ['X', 'Q', 'Z'],
+    });
+    expect(bobReorderRes.ok).toBe(true);
+
+    await expect.poll(() => p2RackOrders.length, {timeout: 2000}).toBe(1);
+    await expect.poll(() => specRackOrders.length, {timeout: 2000}).toBe(1);
+    await new Promise((r) => setTimeout(r, 80));
+
+    expect(p2RackOrders[0]).toEqual({playerId: p2Id, symbols: ['X', 'Q', 'Z']});
+    expect(specRackOrders[0]).toEqual({playerId: p2Id, symbols: ['X', 'Q', 'Z']});
+    expect(p1RackOrders).toHaveLength(0);
+    expect(p1States.length).toBe(p1StatesBeforeReorder);
+
+    // 3. Reorder allowed while paused; NOT saved to SQLite events or undoable
+    const pauseWait = waitForState(p1Sock, (s) => s.game?.status === 'paused');
+    expect((await emitIntent(hostSpecSock, {type: 'PAUSE'})).ok).toBe(true);
+    await pauseWait;
+
+    expect(
+      (
+        await emitIntent(p1Sock, {
+          type: 'REORDER_RACK',
+          symbols: ['B', 'A', 'H', 'E', 'L', 'L', 'O'],
+        })
+      ).ok,
+    ).toBe(true);
+
+    const dbEvents = server.db
+      .prepare('SELECT json FROM events WHERE room_code = ? ORDER BY seq ASC')
+      .all(roomCode) as {json: string}[];
+    expect(dbEvents.some((r) => r.json.includes('REORDER_RACK'))).toBe(false);
+
+    const resumeWait = waitForState(p1Sock, (s) => s.game?.status === 'in_progress');
+    expect((await emitIntent(hostSpecSock, {type: 'RESUME'})).ok).toBe(true);
+    await resumeWait;
+
+    // 4. Order resets after a MOVE (Alice's remaining canonical tiles ['A', 'B'] rather than reordered ['B', 'A'])
+    const moveWait = waitForState(p1Sock, (s) => s.game?.turnIndex === 1);
+    expect(
+      (
+        await emitIntent(p1Sock, {
+          type: 'PLAY_MOVE',
+          tiles: [
+            {r: 7, c: 3, symbol: 'H', blank: false},
+            {r: 7, c: 4, symbol: 'E', blank: false},
+            {r: 7, c: 5, symbol: 'L', blank: false},
+            {r: 7, c: 6, symbol: 'L', blank: false},
+            {r: 7, c: 7, symbol: 'O', blank: false},
+          ],
+        })
+      ).ok,
+    ).toBe(true);
+    const p1AfterMove = await moveWait;
+    expect(p1AfterMove.game?.myRack).toEqual(['A', 'B']);
+
+    // 5. Order resets on EXCHANGE, SET_RACK, HOST_SET_RACK, and server restart
+    const p2AfterExWait = waitForState(p2Sock, (s) => s.game?.turnIndex === 0);
+    expect((await emitIntent(p2Sock, {type: 'EXCHANGE', symbols: ['Q']})).ok).toBe(true);
+    const p2AfterEx = await p2AfterExWait;
+    // Bob's previous reorder ['X', 'Q', 'Z'] was reset when Q was exchanged from canonical ['Q', 'Z', 'X'] -> ['Z', 'X']
+    expect(p2AfterEx.game?.myRack).toEqual(['Z', 'X']);
+
+    expect((await emitIntent(p1Sock, {type: 'REORDER_RACK', symbols: ['B', 'A']})).ok).toBe(true);
+    const p1HostSetWait = waitForState(
+      p1Sock,
+      (s) => (s.game?.myRack?.length ?? 0) === 4 && s.game?.myRack?.[0] === 'A',
+    );
+    expect(
+      (
+        await emitIntent(hostSpecSock, {
+          type: 'HOST_SET_RACK',
+          playerId: p1Id,
+          symbols: ['A', 'B', 'C', 'D'],
+        })
+      ).ok,
+    ).toBe(true);
+    const p1HostSet = await p1HostSetWait;
+    expect(p1HostSet.game?.myRack).toEqual(['A', 'B', 'C', 'D']);
+
+    // Reorder in memory, then simulate server restart by clearing roomManager memory cache
+    expect(
+      (await emitIntent(p1Sock, {type: 'REORDER_RACK', symbols: ['D', 'C', 'B', 'A']})).ok,
+    ).toBe(true);
+    (server.roomManager as unknown as {rooms: Map<string, unknown>}).rooms.delete(roomCode);
+    const reloadedSnap = server.roomManager.getSnapshotForMember(roomCode, p1Id);
+    expect(reloadedSnap?.game?.myRack).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('Milestone 5 (SPEC 18): enforces 5 per second per-player rate limit on REORDER_RACK', async () => {
+    const {url} = await startTestServer(false);
+    const hostSock = await connectClient(url);
+    const p2Sock = await connectClient(url);
+
+    const cRes = await emitIntent<{roomCode: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    const roomCode = cRes.ok ? cRes.data!.roomCode : '';
+    await emitIntent(p2Sock, {
+      type: 'JOIN_ROOM',
+      code: roomCode,
+      name: 'Bob',
+      role: 'player',
+    });
+
+    await emitIntent(hostSock, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'auto',
+    });
+
+    const p1Started = waitForState(hostSock, (s) => s.game !== null);
+    const p2Started = waitForState(p2Sock, (s) => s.game !== null);
+    await emitIntent(hostSock, {type: 'START_GAME'});
+    const [p1Snap, p2Snap] = await Promise.all([p1Started, p2Started]);
+
+    const p1Rack = p1Snap.game!.myRack!;
+    const p2Rack = p2Snap.game!.myRack!;
+
+    // 7 rapid REORDER_RACK requests from Alice: 5 pass, >5 hits RATE_LIMITED
+    const p1Results = [];
+    for (let i = 0; i < 7; i++) {
+      const next = i % 2 === 0 ? [...p1Rack].reverse() : [...p1Rack];
+      p1Results.push(await emitIntent(hostSock, {type: 'REORDER_RACK', symbols: next}));
+    }
+    expect(p1Results.slice(0, 5).every((r) => r.ok)).toBe(true);
+    expect(p1Results.slice(5).some((r) => !r.ok && r.code === 'RATE_LIMITED')).toBe(true);
+
+    // Bob's independent per-player budget is untouched
+    const bobRes = await emitIntent(p2Sock, {
+      type: 'REORDER_RACK',
+      symbols: [...p2Rack].reverse(),
+    });
+    expect(bobRes.ok).toBe(true);
+  });
 });

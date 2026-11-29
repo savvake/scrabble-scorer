@@ -30,7 +30,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-turn-pulse {
+  .animate-turn-pulse,
+  .animate-bounce {
     animation: none;
   }
 }

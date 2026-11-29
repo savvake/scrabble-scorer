@@ -8,6 +8,7 @@ import {
   finalizeCommand,
   foldEvents,
   hostSetRackCommand,
+  isStrictRackMode,
   passCommand,
   pauseCommand,
   playMoveCommand,
@@ -18,6 +19,7 @@ import {
   skipTurnCommand,
   startGameCommand,
   undoCommand,
+  validateRackReorder,
 } from '../engine/index.ts';
 import {BUILTIN_ENGLISH_SET} from '../engine/tileset.ts';
 import {validateName} from '../engine/text.ts';
@@ -28,6 +30,7 @@ import type {
   LobbySettings,
   Member,
   MemberId,
+  PlayerId,
   PlayerInfo,
 } from '../engine/types.ts';
 import type {AckResponse, ProtocolErrorCode} from '../protocol/errors.ts';
@@ -54,6 +57,7 @@ interface RoomRecord {
   members: InternalMember[];
   events: GameEvent[];
   game: GameState | null;
+  rackOrders: Map<PlayerId, string[]>;
   recentIntents: Map<string, AckResponse>;
 }
 
@@ -68,6 +72,12 @@ export interface IntentDispatchResult {
   broadcastRoomCode?: string;
   kickedMember?: {roomCode: string; memberId: MemberId};
   sessionUpdate?: {roomCode: string; memberId: MemberId};
+  rackOrderUpdate?: {
+    roomCode: string;
+    playerId: PlayerId;
+    ownerMemberId: MemberId;
+    symbols: string[];
+  };
 }
 
 export interface RoomManagerOptions {
@@ -105,6 +115,7 @@ export class RoomManager {
   private roomTtlMs: number;
   private skipRateLimit: boolean;
   private createLimiter = new SlidingWindowLimiter();
+  private reorderLimiter = new SlidingWindowLimiter();
   private recentGlobalIntents = new Map<string, IntentDispatchResult>();
 
   constructor(
@@ -195,6 +206,7 @@ export class RoomManager {
       })),
       events,
       game,
+      rackOrders: new Map(),
       recentIntents: new Map(),
     };
 
@@ -239,6 +251,7 @@ export class RoomManager {
   }
 
   private appendEvent(room: RoomRecord, event: GameEvent, nowMs: number): void {
+    const prevRacks = room.game?.racks;
     const nextEvents = [...room.events, event];
     const nextGame = foldEvents(nextEvents);
     const nextVersion = room.version + 1;
@@ -249,10 +262,36 @@ export class RoomManager {
       this.persistRoomMeta(room, nextVersion, nowMs, room.lobbySettings);
     });
     tx();
+    if (!nextGame?.racks) {
+      room.rackOrders.clear();
+    } else {
+      for (const pid of [...room.rackOrders.keys()]) {
+        const before = prevRacks?.[pid] ?? [];
+        const after = nextGame.racks[pid] ?? [];
+        if (before.length !== after.length || before.some((s, i) => s !== after[i])) {
+          room.rackOrders.delete(pid);
+        }
+      }
+      if (
+        event.type === 'MOVE' ||
+        event.type === 'EXCHANGE' ||
+        event.type === 'SET_RACK' ||
+        event.type === 'HOST_SET_RACK' ||
+        event.type === 'SET_LEFTOVERS'
+      ) {
+        room.rackOrders.delete(event.playerId);
+      }
+    }
     room.events = nextEvents;
     room.game = nextGame;
     room.version = nextVersion;
     room.updatedAt = nowMs;
+  }
+
+  getMemberRole(roomCode: string, memberId: MemberId): 'player' | 'spectator' | null {
+    const room = this.getRoom(roomCode);
+    if (!room) return null;
+    return room.members.find((m) => m.id === memberId)?.role ?? null;
   }
 
   getSnapshotForMember(
@@ -269,8 +308,18 @@ export class RoomManager {
       me.role === 'player'
         ? (room.game?.players.find((p) => p.memberId === me.id)?.id ?? me.id)
         : undefined;
-    const projectedGame = room.game
-      ? projectGameStateForViewer(room.game, me.role, viewerPlayerId)
+    let gameForProjection = room.game;
+    if (gameForProjection?.racks && room.rackOrders.size > 0) {
+      const mergedRacks: Record<PlayerId, string[]> = {...gameForProjection.racks};
+      for (const [pid, ordered] of room.rackOrders.entries()) {
+        if (mergedRacks[pid]) {
+          mergedRacks[pid] = [...ordered];
+        }
+      }
+      gameForProjection = {...gameForProjection, racks: mergedRacks};
+    }
+    const projectedGame = gameForProjection
+      ? projectGameStateForViewer(gameForProjection, me.role, viewerPlayerId)
       : null;
 
     return {
@@ -435,6 +484,7 @@ export class RoomManager {
       members: [member],
       events: [],
       game: null,
+      rackOrders: new Map(),
       recentIntents: new Map(),
     };
 
@@ -824,6 +874,47 @@ export class RoomManager {
         return {ack: ok(), broadcastRoomCode: room.code};
       }
 
+      case 'REORDER_RACK': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (room.game.status !== 'in_progress' && room.game.status !== 'paused') {
+          return {ack: err('WRONG_PHASE', 'Racks can only be reordered during play.')};
+        }
+        if (!isStrictRackMode(room.game.settings.distributionMode)) {
+          return {
+            ack: err('BAD_REQUEST', 'Rack reordering requires Manual or Auto tile distribution.'),
+          };
+        }
+        if (actor.role !== 'player') {
+          return {ack: err('FORBIDDEN', 'Only players have a personal rack.')};
+        }
+        const player = room.game.players.find((p) => p.memberId === actor.id);
+        if (!player) {
+          return {ack: err('FORBIDDEN', 'You are not an active player in this game.')};
+        }
+        if (!this.skipRateLimit) {
+          if (!this.reorderLimiter.check(`reorder:${room.code}:${player.id}`, 5, 1000, nowMs)) {
+            return {
+              ack: err('RATE_LIMITED', 'Too many rack reorders. Limit is 5 per second.'),
+            };
+          }
+        }
+        const currentRack = room.game.racks?.[player.id] ?? [];
+        const check = validateRackReorder(currentRack, intent.symbols, room.game.settings.tileSet);
+        if (!check.ok) {
+          return {ack: err('BAD_REQUEST', check.message)};
+        }
+        room.rackOrders.set(player.id, check.normalized);
+        return {
+          ack: ok(),
+          rackOrderUpdate: {
+            roomCode: room.code,
+            playerId: player.id,
+            ownerMemberId: actor.id,
+            symbols: check.normalized,
+          },
+        };
+      }
+
       case 'PAUSE': {
         if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can pause the game.')};
         if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
@@ -1014,6 +1105,7 @@ export class RoomManager {
         tx();
         room.events = nextEvents;
         room.game = nextGame;
+        room.rackOrders.clear();
         room.recentIntents.clear();
         room.version = nextVersion;
         room.updatedAt = nowMs;

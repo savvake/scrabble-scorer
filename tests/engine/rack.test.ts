@@ -17,6 +17,9 @@ import {
   computeUnseenCounts,
   getBagTotal,
   projectGameStateForViewer,
+  swapRackSlots,
+  validateRackReorder,
+  withLocalStrictRackMetrics,
 } from '../../src/engine/rack.ts';
 import {BUILTIN_ENGLISH_SET, getTileSetTotals, RTL_FIXTURE_SET} from '../../src/engine/tileset.ts';
 import type {GameEvent, GameSettings, GameState, PlayerInfo} from '../../src/engine/types.ts';
@@ -988,4 +991,88 @@ describe('Milestone 1: Rack Ledger, Manual Pool Accounting & Privacy Projection'
       p2: ['A', 'A', 'B', 'C', 'E'],
     });
   });
+
+  it('Milestone 4 (SPEC 17): withLocalStrictRackMetrics computes bagTotal, rackCounts, and active-player unseenCounts while preserving canonical racks and leaving off-mode untouched', () => {
+    const offSettings: GameSettings = {
+      ...MANUAL_SETTINGS,
+      distributionMode: 'off',
+    };
+    const offState = foldEvents([createStartEvent(offSettings, PLAYERS, 0, 1000)])!;
+    const offWithMetrics = withLocalStrictRackMetrics(offState)!;
+    expect(offWithMetrics.bagTotal).toBeUndefined();
+    expect(offWithMetrics.rackCounts).toBeUndefined();
+    expect(offWithMetrics.unseenCounts).toBeUndefined();
+
+    // Manual mode metrics
+    const manualEvents: GameEvent[] = [createStartEvent(MANUAL_SETTINGS, PLAYERS, 0, 1000)];
+    let manualState = foldEvents(manualEvents)!;
+    const r1 = setRackCommand(manualState, 'p1', ['Q', 'A'], 'p1', 1100);
+    const r2 = setRackCommand(manualState, 'p2', ['Z', 'E'], 'p2', 1200);
+    if (r1.ok) manualEvents.push(r1.event);
+    if (r2.ok) manualEvents.push(r2.event);
+    manualState = foldEvents(manualEvents)!;
+
+    const manualMetrics = withLocalStrictRackMetrics(manualState)!;
+    expect(manualMetrics.racks).toEqual({p1: ['Q', 'A'], p2: ['Z', 'E']});
+    expect(manualMetrics.rackCounts).toEqual({p1: 2, p2: 2});
+    expect(manualMetrics.bagTotal).toBe(96);
+    // Active player is p1 -> unseenCounts includes Z (held by p2) and excludes Q (held by p1)
+    expect(manualMetrics.unseenCounts?.Q).toBe(0);
+    expect(manualMetrics.unseenCounts?.Z).toBe(1);
+
+    // Auto mode metrics
+    const autoSettings: GameSettings = {
+      ...MANUAL_SETTINGS,
+      distributionMode: 'auto',
+    };
+    const autoStart = startGameCommand(autoSettings, PLAYERS, 0, 2000, () => 0);
+    expect(autoStart.ok).toBe(true);
+    if (!autoStart.ok) return;
+    const autoState = foldEvents([autoStart.event])!;
+    const autoMetrics = withLocalStrictRackMetrics(autoState)!;
+    expect(autoMetrics.rackCounts).toEqual({p1: 7, p2: 7});
+    expect(autoMetrics.bagTotal).toBe(86);
+    expect(autoMetrics.bag?.length).toBe(86);
+    expect(autoMetrics.racks?.p1.length).toBe(7);
+    expect(getBagTotal(autoMetrics.unseenCounts ?? {})).toBe(93);
+  });
+
+  it('Milestone 5 (SPEC 18): validateRackReorder accepts exact multiset permutations and rejects any tile change or unknown symbol', () => {
+    expect(validateRackReorder(['A', 'B', '?'], ['?', 'a', 'b'], BUILTIN_ENGLISH_SET)).toEqual({
+      ok: true,
+      normalized: ['?', 'A', 'B'],
+    });
+    expect(
+      validateRackReorder(
+        ['H', 'E', 'L', 'L', 'O'],
+        ['O', 'L', 'E', 'L', 'H'],
+        BUILTIN_ENGLISH_SET,
+      ),
+    ).toEqual({
+      ok: true,
+      normalized: ['O', 'L', 'E', 'L', 'H'],
+    });
+    expect(validateRackReorder(['A', 'B', 'C'], ['A', 'B', 'D'], BUILTIN_ENGLISH_SET).ok).toBe(
+      false,
+    );
+    expect(validateRackReorder(['A', 'A', 'B'], ['A', 'B', 'B'], BUILTIN_ENGLISH_SET).ok).toBe(
+      false,
+    );
+    expect(validateRackReorder(['A', 'B'], ['A'], BUILTIN_ENGLISH_SET).ok).toBe(false);
+    expect(validateRackReorder(['A', 'B'], ['A', 'B', 'C'], BUILTIN_ENGLISH_SET).ok).toBe(false);
+    expect(
+      validateRackReorder(['ك', 'ت', 'ا', 'ب'], ['ب', 'ا', 'ت', 'ك'], RTL_FIXTURE_SET),
+    ).toEqual({
+      ok: true,
+      normalized: ['ب', 'ا', 'ت', 'ك'],
+    });
+  });
+
+  it('swapRackSlots correctly swaps two slots in a rack array', () => {
+    const order = ['A', 'B', 'C', 'D'];
+    expect(swapRackSlots(order, 0, 2)).toEqual(['C', 'B', 'A', 'D']);
+    expect(swapRackSlots(order, 1, 1)).toEqual(['A', 'B', 'C', 'D']);
+    expect(swapRackSlots(order, -1, 5)).toEqual(order);
+  });
 });
+

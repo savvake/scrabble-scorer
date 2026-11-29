@@ -1,5 +1,14 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {AlertTriangle, Monitor, Smartphone, Volume2, VolumeX, Flag, ChevronDown} from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  Eye,
+  Flag,
+  Monitor,
+  Smartphone,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
 import {getOvertimeSeconds} from '../../engine/timer.ts';
@@ -7,13 +16,11 @@ import type {GameState, Member, PlacedTile, PlayerId} from '../../engine/types.t
 import {isStrictRackMode} from '../../engine/index.ts';
 import {Board} from '../components/Board.tsx';
 import {ConfirmDialog} from '../components/ConfirmDialog.tsx';
-import {HostControls} from '../components/HostControls.tsx';
-import {HostRackEditModal} from '../components/HostRackEditModal.tsx';
+import {HostCtlModal, type HostModalFocus} from '../components/HostCtlModal.tsx';
 import {MoveHistory} from '../components/MoveHistory.tsx';
 import {MovePreview} from '../components/MovePreview.tsx';
 import {HostBubbles} from '../components/HostBubbles.tsx';
 import {LogDrawer} from '../components/LogDrawer.tsx';
-import {RackShelf} from '../components/RackShelf.tsx';
 import {RackDock} from '../components/RackDock.tsx';
 import {Scoreboard} from '../components/Scoreboard.tsx';
 import {SpectatorRackPanel} from '../components/SpectatorRackPanel.tsx';
@@ -44,9 +51,13 @@ interface GameWorkspaceProps {
   onAdjustScore: (playerId: PlayerId, delta: number, reason: string) => void;
   onEndGame: (declaredBy?: PlayerId) => void;
   onSetRack?: (symbols: string[]) => void;
+  onReorderRack?: (symbols: string[]) => void;
   onHostSetRack?: (playerId: PlayerId, symbols: string[]) => void;
   onKick?: (memberId: string) => void;
   onTransferHost?: (memberId: string) => void;
+  rackLocked?: boolean;
+  onRevealRack?: () => void;
+  onLockRack?: () => void;
 }
 
 export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
@@ -69,12 +80,17 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   onAdjustScore,
   onEndGame,
   onSetRack,
+  onReorderRack,
   onHostSetRack,
   onKick,
   onTransferHost,
+  rackLocked = false,
+  onRevealRack,
+  onLockRack,
 }) => {
   const {
     draftTiles,
+    draftSlotIndices,
     cursor,
     blankPending,
     entryError,
@@ -87,17 +103,16 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     tapCell,
     moveCursorStep,
     placeFromPalette,
+    placeFromRackSlot,
     typeText,
     backspaceDraft,
     toggleBlankPending,
     clearDraft,
   } = useAppStore();
 
-  const [hostBarOpen, setHostBarOpen] = useState(false);
+  const [hostModalOpen, setHostModalOpen] = useState(false);
+  const [hostModalFocus, setHostModalFocus] = useState<HostModalFocus>('all');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [drawOpen, setDrawOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [rackEditOpen, setRackEditOpen] = useState(false);
   const [confirmOutOpen, setConfirmOutOpen] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
   const [nowBaseMs, setNowBaseMs] = useState(() => Date.now());
@@ -315,15 +330,15 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   }, [activePlayer, game.turnNumber, lastEffectiveMove]);
 
   const bannerTone =
-  activePlayer && isMyTurn && game.status === 'in_progress'
-    ? inOvertime
-      ? 'border-red-600 bg-red-500/15 backdrop-blur-sm animate-turn-pulse'
-      : 'border-emerald-700 bg-emerald-500/15 backdrop-blur-sm animate-turn-pulse'
-    : 'border-slate-300 bg-white/40 backdrop-blur-sm';
+    activePlayer && isMyTurn && game.status === 'in_progress'
+      ? inOvertime
+        ? 'border-red-600 bg-red-500/15 backdrop-blur-sm animate-turn-pulse'
+        : 'border-emerald-700 bg-emerald-500/15 backdrop-blur-sm animate-turn-pulse'
+      : 'border-slate-300 bg-white/40 backdrop-blur-sm';
 
   const showSurrender =
-  Boolean(myPlayer || (localMode && activePlayer)) &&
-  (game.status === 'in_progress' || game.status === 'paused');
+    Boolean(myPlayer || (localMode && activePlayer)) &&
+    (game.status === 'in_progress' || game.status === 'paused');
 
   return (
     <main className="mx-auto max-w-7xl px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-4">
@@ -424,7 +439,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
       {/* Sticky control panel: room, view toggle, turn and timer, host controls, details */}
       <section
-        aria-label="Room, turn, and controls"
+        aria-label="Turn, timer, and signed-in player details"
         className={`sticky top-[env(safe-area-inset-top)] z-30 flex flex-col gap-2 rounded-xl border-2 px-3 py-2.5 shadow-lg lg:static lg:shadow-none ${bannerTone}`}
       >
         {/* Row 1: room info, sound cue, view toggle, details chevron */}
@@ -457,9 +472,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setViewModeOverride(activeView === 'play' ? 'board' : 'play')}
-            aria-label={
-              activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView
-            }
+            aria-label={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
             title={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
           >
@@ -468,23 +481,23 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             ) : (
               <Smartphone className="h-4 w-4" aria-hidden="true" />
             )}
-            <span>
-              {activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
-            </span>
+            <span>{activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setDetailsOpen((o) => !o)}
-            aria-expanded={detailsOpen}
-            aria-label={detailsOpen ? 'Hide details' : 'Show details'}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 cursor-pointer"
-          >
-            <ChevronDown
-              className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
+          {activeView === 'play' && (
+            <button
+              type="button"
+              onClick={() => setDetailsOpen((o) => !o)}
+              aria-expanded={detailsOpen}
+              aria-label={detailsOpen ? 'Hide details' : 'Show details'}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 cursor-pointer"
+            >
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+          )}
         </div>
 
         {/* Row 2: turn and timer */}
@@ -523,22 +536,32 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           </div>
         )}
 
-        {/* Row 3: host controls */}
+        {/* Row 3: host controls (single entry point via HostBubbles) */}
         {isHost && (
           <HostBubbles
             game={game}
+            hasRackEdit={Boolean(onHostSetRack)}
             onPause={onPause}
             onResume={onResume}
             onUndo={onUndo}
             onSkipTurn={onSkipTurn}
-            onEndGame={() => onEndGame(undefined)}
-            onOpenRackEdit={() => setRackEditOpen(true)}
-            onOpenFullDrawer={() => setHostBarOpen((o) => !o)}
+            onOpenEndGame={() => {
+              setHostModalFocus('end');
+              setHostModalOpen(true);
+            }}
+            onOpenRackEdit={() => {
+              setHostModalFocus('rack');
+              setHostModalOpen(true);
+            }}
+            onOpenHostModal={() => {
+              setHostModalFocus('all');
+              setHostModalOpen(true);
+            }}
           />
         )}
 
-        {/* Details (collapsed by default) */}
-        {detailsOpen && (
+        {/* Signed-in details & mode info: collapsed by default on Play View, always visible on Big Screen */}
+        {(activeView === 'board' || detailsOpen) && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200/80 pt-2 text-xs text-slate-700">
             <span className="inline-flex items-center gap-1.5">
               <span className="font-medium text-slate-500">{STRINGS.play.signedInAs}: </span>
@@ -570,6 +593,16 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               <span className="font-medium text-slate-500">{STRINGS.play.memberIdLabel}: </span>
               <span className="font-mono text-[11px] font-medium text-slate-800">
                 {myDisplayId}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="font-medium text-slate-500">Mode: </span>
+              <span className="font-semibold text-slate-900">
+                {game.settings.distributionMode === 'auto'
+                  ? STRINGS.play.autoModeBadge
+                  : game.settings.distributionMode === 'manual'
+                    ? STRINGS.play.rackModeBadge
+                    : STRINGS.lobby.distributionOff}
               </span>
             </span>
             {showSurrender && (
@@ -640,35 +673,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             </div>
 
             <MoveHistory game={game} members={members} maxHeightClass="max-h-72" />
-            <SpectatorRackPanel game={game} members={members} />
-
-            {isHost && (
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => setHostBarOpen((o) => !o)}
-                  className="self-start text-xs font-semibold text-emerald-900 hover:underline cursor-pointer"
-                >
-                  {hostBarOpen ? 'Hide Host Controls' : 'Show Host Controls'}
-                </button>
-                {hostBarOpen && (
-                  <HostControls
-                    game={game}
-                    members={members}
-                    myMemberId={myMemberId}
-                    onPause={onPause}
-                    onResume={onResume}
-                    onUndo={onUndo}
-                    onSkipTurn={onSkipTurn}
-                    onAdjustScore={onAdjustScore}
-                    onEndGame={() => onEndGame(undefined)}
-                    onOpenRackEdit={() => setRackEditOpen(true)}
-                    onKick={onKick}
-                    onTransferHost={onTransferHost}
-                  />
-                )}
-              </div>
-            )}
+            <SpectatorRackPanel game={game} members={members} hideOpenRacks={localMode} />
           </div>
         </div>
       ) : (
@@ -702,97 +707,105 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             </div>
 
             <div className="lg:col-span-5 flex flex-col gap-4">
-              {isStrictRack && currentPlayingPlayer && (
-                <RackDock
-                  settings={game.settings}
-                  board={game.board}
-                  myRack={myRack}
-                  unseenCounts={game.unseenCounts}
-                  bagTotal={game.bagTotal ?? 0}
-                  draftTiles={draftTiles}
-                  entryError={entryError}
-                  canAct={canAct}
-                  canEditRack={canEditMyRack}
-                  onPlaceTile={(sym) => {
-                    if (sym === '?') {
-                      if (!blankPending) toggleBlankPending();
-                    } else {
-                      placeFromPalette(game, sym);
-                    }
-                    setFocusTick((t) => t + 1);
-                  }}
-                  onRecallDraft={() => {
-                    clearDraft();
-                    setFocusTick((t) => t + 1);
-                  }}
-                  onSetRack={onSetRack ?? (() => {})}
-                  onSubmit={() => onSubmitMove(draftTiles)}
-                  onPass={onPass}
-                  onExchange={onExchange}
-                />
-              )}
-
-              {!isStrictRack && (
-                <>
-                  {(!isStrictRack || blankPending) && (
-                    <div className="rounded-xl border border-slate-200 bg-white p-2 lg:p-4">
-                      <TilePalette
-                        tileSet={game.settings.tileSet}
-                        blankPending={blankPending}
-                        disabled={!canAct}
-                        onSelectSymbol={(sym) => {
-                          placeFromPalette(game, sym);
-                          setFocusTick((t) => t + 1);
-                        }}
-                        onToggleBlank={() => {
-                          toggleBlankPending();
-                          setFocusTick((t) => t + 1);
-                        }}
-                        onBackspace={() => {
-                          backspaceDraft();
-                          setFocusTick((t) => t + 1);
-                        }}
-                      />
-                    </div>
-                  )}
-                  <MovePreview
-                    game={game}
+              {isStrictRack &&
+                currentPlayingPlayer &&
+                (rackLocked ? (
+                  <section
+                    role="region"
+                    aria-label={STRINGS.play.curtainAriaLabel}
+                    className="fixed inset-x-2 bottom-2 z-30 mx-auto flex max-w-lg flex-col items-center gap-3 rounded-2xl border-2 border-slate-700 bg-slate-900 p-4 text-center text-white shadow-2xl pb-[max(1rem,env(safe-area-inset-bottom))] lg:static lg:max-w-none"
+                  >
+                    <p className="text-sm font-semibold">
+                      {STRINGS.play.passDeviceTo}{' '}
+                      <strong className="font-bold text-emerald-300">
+                        <bdi>{currentPlayingPlayer.name}</bdi>
+                      </strong>{' '}
+                      — {STRINGS.play.curtainPromptSuffix}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onRevealRack}
+                      aria-label={`Reveal ${currentPlayingPlayer.name}'s Rack`}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-bold text-white shadow-lg hover:bg-emerald-500 cursor-pointer"
+                    >
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                      {STRINGS.play.revealRack}
+                    </button>
+                  </section>
+                ) : (
+                  <RackDock
+                    settings={game.settings}
+                    board={game.board}
                     myRack={myRack}
+                    unseenCounts={game.unseenCounts}
+                    bagTotal={game.bagTotal ?? 0}
                     draftTiles={draftTiles}
+                    draftSlotIndices={draftSlotIndices}
                     entryError={entryError}
                     canAct={canAct}
-                    onSubmit={() => onSubmitMove(draftTiles)}
-                    onClear={() => {
+                    canEditRack={canEditMyRack}
+                    hasCursor={Boolean(cursor)}
+                    cursorKey={cursor ? `${cursor.r},${cursor.c},${cursor.dir}` : 'none'}
+                    onLockRack={onLockRack}
+                    onPlaceTile={(sym, slotIndex) => {
+                      placeFromRackSlot(game, sym, slotIndex);
+                      setFocusTick((t) => t + 1);
+                    }}
+                    onRecallDraft={() => {
                       clearDraft();
                       setFocusTick((t) => t + 1);
                     }}
+                    onSetRack={onSetRack ?? (() => {})}
+                    onReorderRack={onReorderRack}
+                    onSubmit={() => onSubmitMove(draftTiles)}
                     onPass={onPass}
                     onExchange={onExchange}
-                    onQuickTypeSubmit={(txt) => typeText(game, txt)}
                   />
-                </>
+                ))}
+
+              {(!isStrictRack || (blankPending && !rackLocked)) && (
+                <div className="rounded-xl border border-slate-200 bg-white p-2 lg:p-4">
+                  <TilePalette
+                    tileSet={game.settings.tileSet}
+                    blankPending={blankPending}
+                    disabled={!canAct}
+                    onSelectSymbol={(sym) => {
+                      placeFromPalette(game, sym);
+                      setFocusTick((t) => t + 1);
+                    }}
+                    onToggleBlank={() => {
+                      toggleBlankPending();
+                      setFocusTick((t) => t + 1);
+                    }}
+                    onBackspace={() => {
+                      backspaceDraft();
+                      setFocusTick((t) => t + 1);
+                    }}
+                  />
+                </div>
+              )}
+
+              {!isStrictRack && (
+                <MovePreview
+                  game={game}
+                  myRack={myRack}
+                  draftTiles={draftTiles}
+                  entryError={entryError}
+                  canAct={canAct}
+                  onSubmit={() => onSubmitMove(draftTiles)}
+                  onClear={() => {
+                    clearDraft();
+                    setFocusTick((t) => t + 1);
+                  }}
+                  onPass={onPass}
+                  onExchange={onExchange}
+                  onQuickTypeSubmit={(txt) => typeText(game, txt)}
+                />
               )}
 
               <div className="hidden lg:block">
                 <MoveHistory game={game} members={members} maxHeightClass="max-h-56" />
               </div>
-
-              {isHost && hostBarOpen && (
-                <HostControls
-                  game={game}
-                  members={members}
-                  myMemberId={myMemberId}
-                  onPause={onPause}
-                  onResume={onResume}
-                  onUndo={onUndo}
-                  onSkipTurn={onSkipTurn}
-                  onAdjustScore={onAdjustScore}
-                  onEndGame={() => onEndGame(undefined)}
-                  onOpenRackEdit={() => setRackEditOpen(true)}
-                  onKick={onKick}
-                  onTransferHost={onTransferHost}
-                />
-              )}
             </div>
           </div>
 
@@ -817,13 +830,19 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         }}
       />
 
-      <HostRackEditModal
+      <HostCtlModal
         game={game}
-        isOpen={rackEditOpen}
-        onClose={() => setRackEditOpen(false)}
-        onHostSetRack={(playerId, symbols) => {
-          onHostSetRack?.(playerId, symbols);
-        }}
+        members={members}
+        myMemberId={myMemberId}
+        isOpen={hostModalOpen}
+        focusSection={hostModalFocus}
+        requireRackConfirm={localMode}
+        onClose={() => setHostModalOpen(false)}
+        onAdjustScore={onAdjustScore}
+        onEndGame={() => onEndGame(undefined)}
+        onHostSetRack={onHostSetRack}
+        onKick={onKick}
+        onTransferHost={onTransferHost}
       />
     </main>
   );

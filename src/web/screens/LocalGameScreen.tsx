@@ -7,7 +7,14 @@ import {
   RTL_FIXTURE_SET,
   validateTileSetInput,
 } from '../../engine/tileset.ts';
-import type {PlayerInfo, TileSet, TimerMode} from '../../engine/types.ts';
+import {isStrictRackMode} from '../../engine/index.ts';
+import type {
+  DistributionMode,
+  GameEvent,
+  PlayerInfo,
+  TileSet,
+  TimerMode,
+} from '../../engine/types.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {STRINGS} from '../strings.ts';
 import {
@@ -42,6 +49,7 @@ export const LocalGameScreen: React.FC = () => {
     localFinalize,
     localSetRack,
     localHostSetRack,
+    localReorderRack,
     localRematch,
     clearLocalGame,
   } = useAppStore();
@@ -54,6 +62,12 @@ export const LocalGameScreen: React.FC = () => {
   const [timerMode, setTimerMode] = useState<TimerMode>('none');
   const [timerSecondsDraft, setTimerSecondsDraft] = useState('120');
   const [penaltyDraft, setPenaltyDraft] = useState('10');
+  const [distributionMode, setDistributionMode] = useState<DistributionMode>('off');
+  const [unlockedTurnRef, setUnlockedTurnRef] = useState<{
+    startEv: GameEvent | undefined;
+    turnNumber: number;
+    turnIndex: number;
+  } | null>(null);
 
   const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
@@ -108,6 +122,15 @@ export const LocalGameScreen: React.FC = () => {
         <ResultsView game={localGame} isHost onRematch={localRematch} onExit={clearLocalGame} />
       );
     }
+    const isStrictLocal = isStrictRackMode(localGame.settings.distributionMode);
+    const currentTurnUnlocked = Boolean(
+      unlockedTurnRef &&
+      unlockedTurnRef.startEv === localGame.events[0] &&
+      unlockedTurnRef.turnNumber === localGame.turnNumber &&
+      unlockedTurnRef.turnIndex === localGame.turnIndex,
+    );
+    const rackLocked = isStrictLocal && !currentTurnUnlocked;
+
     return (
       <div className="flex flex-col">
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pt-3 flex justify-end">
@@ -125,6 +148,15 @@ export const LocalGameScreen: React.FC = () => {
           isHost
           clockOffsetMs={0}
           localMode
+          rackLocked={rackLocked}
+          onRevealRack={() =>
+            setUnlockedTurnRef({
+              startEv: localGame.events[0],
+              turnNumber: localGame.turnNumber,
+              turnIndex: localGame.turnIndex,
+            })
+          }
+          onLockRack={() => setUnlockedTurnRef(null)}
           onSubmitMove={(tiles) => localPlayMove(tiles)}
           onPass={localPass}
           onExchange={(tileCount, symbols) => localExchange(tileCount, symbols)}
@@ -137,6 +169,10 @@ export const LocalGameScreen: React.FC = () => {
           onSetRack={(symbols) => {
             const activePlayer = localGame?.players[localGame.turnIndex];
             if (activePlayer) localSetRack(activePlayer.id, symbols);
+          }}
+          onReorderRack={(symbols) => {
+            const activePlayer = localGame?.players[localGame.turnIndex];
+            if (activePlayer) localReorderRack(activePlayer.id, symbols);
           }}
           onHostSetRack={(playerId, symbols) => localHostSetRack(playerId, symbols)}
         />
@@ -178,6 +214,7 @@ export const LocalGameScreen: React.FC = () => {
       ? Math.max(0, Math.min(100, Math.round(parsedPenalty)))
       : 10;
 
+    setUnlockedTurnRef(null);
     startLocalGame(
       {
         tileSet,
@@ -187,6 +224,7 @@ export const LocalGameScreen: React.FC = () => {
           penaltyPerMinute: timerMode === 'none' ? 0 : validPenalty,
         },
         scorelessTurnLimit: 6,
+        distributionMode,
       },
       players,
     );
@@ -405,6 +443,21 @@ export const LocalGameScreen: React.FC = () => {
               </label>
             </>
           )}
+        </div>
+
+        <div className="border-t border-slate-100 pt-4">
+          <label className="block text-sm font-medium text-slate-700">
+            {STRINGS.lobby.distributionLabel}
+            <select
+              value={distributionMode}
+              onChange={(e) => setDistributionMode(e.target.value as DistributionMode)}
+              className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+            >
+              <option value="off">{STRINGS.lobby.distributionOff}</option>
+              <option value="manual">{STRINGS.lobby.distributionManual}</option>
+              <option value="auto">{STRINGS.lobby.distributionAuto}</option>
+            </select>
+          </label>
         </div>
 
         <button

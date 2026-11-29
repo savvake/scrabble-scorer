@@ -6,14 +6,19 @@ import {STRINGS} from '../strings.ts';
 interface SpectatorRackPanelProps {
   game: GameState;
   members: PlayerInfo[] | {id: string; name: string}[];
+  hideOpenRacks?: boolean;
 }
 
-export function SpectatorRackPanel({game, members}: SpectatorRackPanelProps) {
+export function SpectatorRackPanel({
+  game,
+  members,
+  hideOpenRacks = false,
+}: SpectatorRackPanelProps) {
   if (!isStrictRackMode(game.settings.distributionMode)) {
     return null;
   }
 
-  const openRacks = game.allRacks ?? game.racks;
+  const openRacks = hideOpenRacks ? undefined : (game.allRacks ?? game.racks);
   const isSpectatorView = openRacks !== undefined;
   const rackCounts = game.rackCounts ?? {};
   const bagTotal = game.bagTotal ?? 0;

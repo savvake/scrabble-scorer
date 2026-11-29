@@ -1,5 +1,5 @@
 # Progress
-## Current milestone: Letter Distribution Milestone 3 Complete (Pending Approval)
+## Current milestone: Letter Distribution Milestone 5 Complete (Pending Approval)
 - [x] M0  - [x] M1  - [x] M2  - [x] M3  - [x] M4  - [x] M5
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
@@ -66,3 +66,25 @@
   - Web UI (`src/web/strings.ts`, `LobbyScreen.tsx`, `RackShelf.tsx`, `MovePreview.tsx`, `HostControls.tsx`, `GameWorkspace.tsx`, `EndingView.tsx`, `ResultsView.tsx`): added `Auto Deal (Digital Bag)` in online Lobby only (keeping `LocalGameScreen` on `off`/`manual`), hid manual draw bar and `Edit Player Rack` in `'auto'` mode, enforced `bagTotal >= rackSize` in `MovePreview` exchange dialog, added empty-bag + empty-rack endgame prompt banner, made `EndingView` leftovers read-only in `'auto'`, and stripped `bag`/`bagOrder`/`nextBagOrder` in `ResultsView` JSON export.
 - Tests: Added failing-first tests in `tests/engine/rack.test.ts` (updated Step 4 `'auto'` acceptance + 3 new tests), `tests/server/protocol.test.ts` (updated auto mode socket test + `EXCHANGE < rackSize` test covering initial/reconnect/rematch privacy), and `tests/web/components.test.tsx` (2 new UI suites).
 - Deviations: None.
+
+### 2026-11-28  Letter Distribution Milestone 4 (Offline Distribution & Privacy Curtain — SPEC §17)
+- Status: Complete, pending user approval.
+- Done:
+  - Engine (`src/engine/rack.ts`): added `withLocalStrictRackMetrics` to populate `bagTotal`, `rackCounts`, and active-player `unseenCounts` for strict-rack local games while preserving canonical `racks` and `bag` (leaving `off` mode untouched).
+  - Store (`src/web/store/appStore.ts`): injected `crypto.getRandomValues` rejection-sampled RNG (`createCryptoRng`) into `startLocalGame`, `localRematch`, and `localExchange` via `startGameCommand` / `exchangeCommand`; applied `withLocalStrictRackMetrics` across initial local restore and all `local*` transitions.
+  - UI (`LocalGameScreen.tsx`, `GameWorkspace.tsx`, `RackDock.tsx`, `SpectatorRackPanel.tsx`, `HostCtlModal.tsx`, `strings.ts`): added `Distribution Mode` (`off | manual | auto`, defaulting to `off`) to offline setup; covered `RackDock` behind a full-panel turn privacy curtain in offline `manual` and `auto` modes that names the active player, reveals on demand, re-locks mid-turn via `Hide Rack`, re-locks on turn advance/undo/rematch, and resumes locked on reload; masked open racks on offline Big Screen (`hideOpenRacks`); required explicit host confirmation in offline `manual` `HostCtlModal` before displaying players' racks.
+- Tests: Updated 2 approved existing assertions (`Milestone 2 UI - LocalGameScreen` reveal click; `Milestone 3 UI - Lobby & LocalGameScreen` offline selector `off/manual/auto`) and added failing-first tests in `tests/engine/rack.test.ts` and `tests/web/components.test.tsx`.
+- Deviations: Privacy curtain covers `RackDock` rather than `RackShelf` per user instruction following the `RackDock` refactor.
+
+### 2026-11-29  Letter Distribution Milestone 5 (Live Rack Reordering & Fixed Draft Slots — SPEC §18)
+- Status: Complete, pending user approval.
+- Done:
+  - Updated `SPEC.md` §18 with the approved display-only live rack reordering rules and marked M4 completed / M5 in progress in `LETTER_DISTRIBUTION_PLAN.md`.
+  - Engine (`src/engine/rack.ts`): added pure `validateRackReorder` verifying exact multiset equality and rejecting unknown or mismatched symbols.
+  - Protocol (`src/protocol/intents.ts`, `src/protocol/state.ts`): added `REORDER_RACK` intent schema and `RackOrderUpdate` (`{playerId, symbols}`) payload.
+  - Server (`src/server/rooms.ts`, `src/server/socket.ts`): kept in-memory per-room per-player `rackOrders` (not persisted to SQLite/events, not undoable, lost on restart), enforced 5 req/sec per-player sliding-window rate limit, allowed off-turn and paused reorders during play, rejected multiset changes/spectators/non-strict modes/wrong phases, reset orders on rack changes (`MOVE`/`EXCHANGE`/`SET_RACK`/`HOST_SET_RACK`/`SET_LEFTOVERS`/`REMATCH`), projected ordered racks on snapshots/reconnects, and emitted `rack_order` exclusively to owning player and spectator sockets.
+  - Store & Network (`src/web/net/socketClient.ts`, `src/web/store/appStore.ts`): handled incoming `rack_order` updates, added optimistic `REORDER_RACK` with rollback, transient in-memory `localRackOrders` for offline play, and slot-index tracking (`draftSlotIndices`, `placeFromRackSlot`) for fixed draft gaps.
+  - UI (`src/web/components/RackDock.tsx`, `src/web/screens/GameWorkspace.tsx`, `src/web/screens/RoomScreen.tsx`, `src/web/screens/LocalGameScreen.tsx`, `src/web/strings.ts`, `src/index.css`): moved `Recall Draft` to `rack-action-bar`, rendered fixed rack slots with dimmed gaps for placed tiles (returning tiles to their exact gaps on Recall), and added tap-to-bounce / tap-to-swap reordering (including off-turn and a `Reorder Rack` toggle when a board cursor is active, plus reduced-motion `.animate-bounce` override).
+- Tests: Added 5 failing-first M5 tests covering `validateRackReorder`, server multiset/socket-isolation/reset/rate-limit rules (`tests/server/protocol.test.ts`), and fixed draft gaps + Recall action bar + off-turn tap-to-bounce/swap UI (`tests/web/components.test.tsx`).
+- Deviations: None.
+

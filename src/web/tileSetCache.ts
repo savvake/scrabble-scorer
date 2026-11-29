@@ -35,7 +35,7 @@ function readRawEntries(): CachedTileSetEntry[] {
       if (!candidate.tileSet || typeof candidate.tileSet !== 'object') continue;
       const rawTileSet = candidate.tileSet as {id?: unknown; builtIn?: unknown};
       const rawId = typeof rawTileSet.id === 'string' ? rawTileSet.id.trim() : '';
-      if (!rawId) continue;
+      if (!rawId || !isValidTileSetUuid(rawId)) continue;
       if (isBuiltInTileSet({id: rawId, builtIn: rawTileSet.builtIn === true})) continue;
 
       const validated = validateTileSetInput(candidate.tileSet, {
@@ -103,7 +103,7 @@ export function getCachedTileSet(id: string): TileSet | null {
 export function cacheTileSet(raw: TileSet, nowMs = Date.now()): TileSet | null {
   if (!raw || isBuiltInTileSet(raw)) return null;
   const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
-  if (!rawId) return null;
+  if (!rawId || !isValidTileSetUuid(rawId)) return null;
 
   const validated = validateTileSetInput(raw, {idOverride: rawId, builtIn: false});
   if (!validated.ok) return null;
