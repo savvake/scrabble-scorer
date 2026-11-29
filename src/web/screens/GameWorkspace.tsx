@@ -1,10 +1,19 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {AlertTriangle, Monitor, Smartphone, Volume2, VolumeX, Flag, ChevronDown} from 'lucide-react';
+import {
+  AlertTriangle,
+  Monitor,
+  Smartphone,
+  Volume2,
+  VolumeX,
+  Flag,
+  ChevronDown,
+} from 'lucide-react';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
 import {getOvertimeSeconds} from '../../engine/timer.ts';
 import type {GameState, Member, PlacedTile, PlayerId} from '../../engine/types.ts';
 import {isStrictRackMode} from '../../engine/index.ts';
+import {useBoardCenter} from '../hooks/useBoardCenter.ts';
 import {Board} from '../components/Board.tsx';
 import {ConfirmDialog} from '../components/ConfirmDialog.tsx';
 import {HostControls} from '../components/HostControls.tsx';
@@ -306,6 +315,12 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       ? game.players.find((p) => p.id === lastEffectiveMove.playerId)
       : undefined;
 
+  const boardRef = useBoardCenter<HTMLDivElement>(activeView === 'play', [
+    game.turnIndex,
+    draftTiles.length,
+    activeView,
+  ]);
+
   const liveAnnouncement = useMemo(() => {
     if (!activePlayer) return '';
     const lastWordText = lastEffectiveMove
@@ -315,15 +330,15 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   }, [activePlayer, game.turnNumber, lastEffectiveMove]);
 
   const bannerTone =
-  activePlayer && isMyTurn && game.status === 'in_progress'
-    ? inOvertime
-      ? 'border-red-600 bg-red-500/15 backdrop-blur-sm animate-turn-pulse'
-      : 'border-emerald-700 bg-emerald-500/15 backdrop-blur-sm animate-turn-pulse'
-    : 'border-slate-300 bg-white/40 backdrop-blur-sm';
+    activePlayer && isMyTurn && game.status === 'in_progress'
+      ? inOvertime
+        ? 'border-red-600 bg-red-500/15 backdrop-blur-sm animate-turn-pulse'
+        : 'border-emerald-700 bg-emerald-500/15 backdrop-blur-sm animate-turn-pulse'
+      : 'border-slate-300 bg-white/40 backdrop-blur-sm';
 
   const showSurrender =
-  Boolean(myPlayer || (localMode && activePlayer)) &&
-  (game.status === 'in_progress' || game.status === 'paused');
+    Boolean(myPlayer || (localMode && activePlayer)) &&
+    (game.status === 'in_progress' || game.status === 'paused');
 
   return (
     <main className="mx-auto max-w-7xl px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-4">
@@ -457,9 +472,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setViewModeOverride(activeView === 'play' ? 'board' : 'play')}
-            aria-label={
-              activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView
-            }
+            aria-label={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
             title={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
           >
@@ -468,9 +481,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             ) : (
               <Smartphone className="h-4 w-4" aria-hidden="true" />
             )}
-            <span>
-              {activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
-            </span>
+            <span>{activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}</span>
           </button>
 
           <button
@@ -674,17 +685,19 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       ) : (
         /* PLAY VIEW (Phone / Active Entry) */
         <div className="flex flex-col gap-4 pb-48 lg:pb-0">
-          <Scoreboard
-            game={game}
-            members={members}
-            myMemberId={myMemberId}
-            clockOffsetMs={clockOffsetMs}
-            compact
-          />
+          <div className="hidden lg:block">
+            <Scoreboard
+              game={game}
+              members={members}
+              myMemberId={myMemberId}
+              clockOffsetMs={clockOffsetMs}
+              compact
+            />
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div className="lg:col-span-7">
-              <Board
+            <div ref={boardRef} className="lg:col-span-7">
+            <Board
                 game={game}
                 draftTiles={draftTiles}
                 cursor={cursor}
@@ -796,7 +809,12 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             </div>
           </div>
 
-          <LogDrawer game={game} members={members} />
+          <LogDrawer
+            game={game}
+            members={members}
+            myMemberId={myMemberId}
+            clockOffsetMs={clockOffsetMs}
+          />
         </div>
       )}
 

@@ -73,7 +73,7 @@ export function openDatabase(dbPath: string): Database.Database {
       now,
       now,
     );
-  };
+  }
 
   return db;
 }
