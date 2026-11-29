@@ -322,11 +322,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       ? game.players.find((p) => p.id === lastEffectiveMove.playerId)
       : undefined;
 
-  const boardRef = useBoardCenter<HTMLDivElement>(activeView === 'play', [
-    game.turnIndex,
-    draftTiles.length,
-    activeView,
-  ]);
+  const boardRef = useBoardCenter<HTMLDivElement>(
+    activeView === 'play',
+    `${game.turnIndex}:${activeView}`,
+  );
 
   const liveAnnouncement = useMemo(() => {
     if (!activePlayer) return '';
@@ -698,7 +697,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <div ref={boardRef} className="lg:col-span-7">
-            <Board
+              <Board
                 game={game}
                 draftTiles={draftTiles}
                 cursor={cursor}

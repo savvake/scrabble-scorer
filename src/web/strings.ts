@@ -117,6 +117,8 @@ export const STRINGS = {
     statusPaused: 'Paused',
     statusEnded: 'Game ended',
     spectatorsTitle: 'Spectators',
+    scoresTitle: 'Scores',
+    actionLogTitle: 'Action log',
   },
   host: {
     controlsTitle: 'Host Controls',
@@ -135,6 +137,7 @@ export const STRINGS = {
     rematch: 'Rematch (Reset Scores)',
     tokenLossNote:
       'Host rights are stored in this browser. Use Make Host before switching devices or clearing browser storage.',
+    openControls: 'Open Host Controls',
   },
   results: {
     title: 'Final Results',

@@ -61,18 +61,32 @@ export function LogDrawer({game, members, myMemberId, clockOffsetMs}: LogDrawerP
                     {p.name}
                     {isMe ? ` · ${STRINGS.play.youTag}` : ''}
                   </bdi>
-                  {isActive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-700" aria-hidden="true" />}
+                  {isActive && (
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-700"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
                 <div className="font-mono text-lg font-semibold leading-tight tabular-nums text-slate-950">
                   {game.scores[p.id] ?? 0}
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-slate-500">
                   {game.settings.timer.mode !== 'none' ? (
-                    <TimerDisplay game={game} playerId={p.id} clockOffsetMs={clockOffsetMs} compact />
+                    <TimerDisplay
+                      game={game}
+                      playerId={p.id}
+                      clockOffsetMs={clockOffsetMs}
+                      compact
+                    />
                   ) : (
                     <span />
                   )}
-                  {isOffline && <span className="font-semibold text-amber-800">{STRINGS.play.statusOffline}</span>}
+                  {isOffline && (
+                    <span className="font-semibold text-amber-800">
+                      {STRINGS.play.statusOffline}
+                    </span>
+                  )}
                 </div>
               </div>
             );
