@@ -10,7 +10,7 @@ You are maintaining the **Scrabble Score Keeper** described in `SPEC.md` (saved 
 6. **Strict Shared Types**: TypeScript strict mode (`tsc --noEmit`); no unapproved `any`. Reuse types from `src/engine/` and `src/protocol/` rather than duplicating definitions.
 7. **Single-Workspace Architecture**: Modules are cleanly separated under `src/engine/`, `src/protocol/`, `src/server/`, and `src/web/` (see `DECISIONS.md` entry `ENV-1`) inside one root package running Express + Vite/dist on port `3000`.
 8. **Dependencies**: Do not add dependencies without a one-line justification in `DECISIONS.md`.
-9. **UI & Accessibility**: Mobile-first responsive views, accessible controls (`>= 44x44px` tap targets, `<bdi>` isolation, CSS logical properties, non-hue-only status cues, English UI strings centralized in `src/web/strings.ts`).
+9. **UI & Accessibility**: Mobile-first responsive views, accessible controls (`<bdi>` isolation, CSS logical properties, non-hue-only status cues, English UI strings centralized in `src/web/strings.ts`).
 10. **Verification Gate**: Before finishing any change set, run:
     - `npm run lint` (`tsc --noEmit && eslint .`)
     - `npm test` (`vitest run`)

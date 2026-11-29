@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {bulkSplitSymbols, splitGraphemes} from '../../engine/text.ts';
 import {
+  BUILTIN_ARABIC_SET,
   BUILTIN_ENGLISH_SET,
   exportTileSetJson,
   getTileSetTotals,
@@ -1073,9 +1074,9 @@ export const TileSetEditorScreen: React.FC = () => {
           </div>
 
           <div>
-            {BUILTIN_ENGLISH_SET.name}: {getTileSetTotals(BUILTIN_ENGLISH_SET).tiles} tiles
+            {BUILTIN_ENGLISH_SET.name}: {getTileSetTotals(BUILTIN_ENGLISH_SET).tileCount} tiles
             <br />
-            {BUILTIN_ARABIC_SET.name}: {getTileSetTotals(BUILTIN_ARABIC_SET).tiles} tiles
+            {BUILTIN_ARABIC_SET.name}: {getTileSetTotals(BUILTIN_ARABIC_SET).tileCount} tiles
           </div>
         </aside>
       </form>

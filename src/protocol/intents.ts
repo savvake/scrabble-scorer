@@ -94,6 +94,11 @@ export const IntentSchema = z.discriminatedUnion('type', [
     symbols: z.array(z.string().min(1).max(32)).max(10),
   }),
   z.object({
+    type: z.literal('REORDER_RACK'),
+    clientIntentId: z.string().max(64).optional(),
+    symbols: z.array(z.string().min(1).max(32)).max(10),
+  }),
+  z.object({
     type: z.literal('PAUSE'),
     clientIntentId: z.string().max(64).optional(),
   }),

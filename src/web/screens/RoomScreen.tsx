@@ -123,6 +123,7 @@ export const RoomScreen: React.FC = () => {
       }
       onEndGame={(declaredBy) => sendIntent({type: 'BEGIN_ENDING', declaredBy})}
       onSetRack={(symbols) => sendIntent({type: 'SET_RACK', symbols})}
+      onReorderRack={(symbols) => sendIntent({type: 'REORDER_RACK', symbols})}
       onHostSetRack={(playerId, symbols) => sendIntent({type: 'HOST_SET_RACK', playerId, symbols})}
       onKick={(memberId) => sendIntent({type: 'KICK', memberId})}
       onTransferHost={(memberId) => sendIntent({type: 'TRANSFER_HOST', memberId})}

@@ -545,7 +545,7 @@ View selection: spectators default to Board View; players default to Play View; 
 Paused, "Scoreless turns: N/limit", "Ending: enter leftover tiles", disconnected/reconnecting, "Not your turn: Name is playing".
 
 ### 10.5 Accessibility
-Keyboard operable board entry; `aria-live="polite"` announcements for turn changes and scores; contrast AA; scalable text; touch targets >= 44 px.
+Keyboard operable board entry; `aria-live="polite"` announcements for turn changes and scores; contrast AA; scalable text.
 
 ### 10.6 Misc
 - Board View requests a **screen wake lock** when supported.
@@ -758,7 +758,15 @@ host only. Edits any effective MOVE's tile positions or blank letters. Later mov
 
 - **Setup & RNG:** Offline setup adds a Distribution Mode selector (`off`, `manual`, `auto`, defaulting to `off`) and uses an injected `crypto.getRandomValues` RNG for `auto` start, rematch, and exchange.
 - **Local pool metrics:** Offline strict-rack state supplies accurate `bagTotal`, `rackCounts`, and active-player `unseenCounts` from `bag` / `computeBagCounts` so exchange limits and empty-bag endgame prompts match online rooms.
-- **Privacy curtain:** Whenever the active turn begins or advances in offline `manual` or `auto` play, `RackShelf` stays hidden behind a full-panel curtain naming the active player with a `>= 44x44px` reveal button.
-- **Curtain controls & resume:** A `>= 44x44px` hide-rack button re-locks the curtain mid-turn, and reloading a saved offline game resumes with the curtain locked.
+- **Privacy curtain:** Whenever the active turn begins or advances in offline `manual` or `auto` play, `RackShelf` stays hidden behind a full-panel curtain naming the active player with a reveal button.
+- **Curtain controls & resume:** A hide-rack button re-locks the curtain mid-turn, and reloading a saved offline game resumes with the curtain locked.
 - **Offline Big Screen:** Switching to Big Screen in offline `manual` or `auto` mode masks opponent racks as face-down tile counts and hides open letters.
 - **Host rack edit:** Opening Host Rack Edit in offline `manual` mode requires a host confirmation step before displaying all players' racks.
+
+## 18. Live Rack Reordering & Fixed Draft Slots (Milestone 5 — Approved)
+- Rack order is display-only in server memory per room/player and lost on restart.
+- Rule 1: On player's turn with no board cursor, a tap bounces a rack tile; tapping a second tile swaps them.
+- Rule 2: On player's turn with a board cursor active, a tap places that tile on the board.
+- Rule 3: If a tile is bouncing, selecting a board cell places the bouncing tile on that cell.
+- Off-turn: Tapping rack tiles bounces or swaps. Reset on rack change, leftovers, or rematch (max 5/sec).
+

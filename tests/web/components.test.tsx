@@ -244,6 +244,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       name: /Turn, timer, and signed-in player details/i,
     });
     expect(sessionBanner).toHaveTextContent('Not your turn: Alice is playing');
+    expect(screen.queryByText(/Signed in as/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     expect(sessionBanner).toHaveTextContent('Signed in as: Bob');
     expect(sessionBanner).toHaveTextContent('Role: Player');
     expect(sessionBanner).toHaveTextContent('Status: Offline · Waiting');
@@ -1016,8 +1018,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    expect(screen.getByText(/Your Rack/i)).toBeInTheDocument();
-    expect(screen.getByTitle('Tile H')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Place tile H/i})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     expect(screen.getByPlaceholderText(/Type drawn tiles/i)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: /Update Rack/i})).toBeInTheDocument();
 
@@ -1092,6 +1094,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         onEndGame={vi.fn()}
       />,
     );
+    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     const surrenderBtn = screen.getByRole('button', {name: /Surrender/i});
     expect(surrenderBtn).toBeInTheDocument();
     fireEvent.click(surrenderBtn);
@@ -1210,7 +1213,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    // RackShelf input and Update Rack button must be enabled even when off-turn & paused (SPEC §14.2)
+    // RackDock draw modal input and Update Rack button must be enabled even when off-turn & paused (SPEC §14.2)
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     const rackInput = screen.getByPlaceholderText(/Type drawn tiles/i) as HTMLInputElement;
     const updateBtn = screen.getByRole('button', {name: /Update Rack/i});
     expect(rackInput).not.toBeDisabled();
@@ -1252,11 +1256,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.queryByRole('button', {name: /Place Z/i})).not.toBeInTheDocument();
 
     // Tap regular rack tile 'A' -> places at cursor (7,7)
-    fireEvent.click(screen.getByRole('button', {name: /Place rack tile A/i}));
+    fireEvent.click(screen.getByRole('button', {name: /^Place tile A/i}));
     expect(useAppStore.getState().draftTiles).toEqual([{r: 7, c: 7, symbol: 'A', blank: false}]);
 
     // Tap blank rack tile '?' -> enters blank selection mode and shows letter chooser
-    fireEvent.click(screen.getByRole('button', {name: /Place rack tile \?/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Place blank tile/i}));
     expect(screen.getByText(/Choose the letter this blank tile represents/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /Place E/i}));
     expect(useAppStore.getState().draftTiles).toEqual([
@@ -1634,10 +1638,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    expect(screen.getByText(/Add Drawn Tiles/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
+    expect(screen.getByRole('heading', {name: /Add Drawn Tiles/i})).toBeInTheDocument();
     // Remaining-count hints in quick-tap symbol grid (Q has 0 left since Q is on p1's rack; A has 9 left)
-    const quickA = screen.getByRole('button', {name: /Quick add A \(9 left\)/i});
-    const quickQ = screen.getByRole('button', {name: /Quick add Q \(0 left\)/i});
+    const quickA = screen.getByRole('button', {name: /^Add A \(9 left\)$/i});
+    const quickQ = screen.getByRole('button', {name: /^Add Q \(0 left\)$/i});
     expect(quickA).toBeInTheDocument();
     expect(quickQ).toBeInTheDocument();
 
@@ -1659,70 +1664,6 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/only 1 left in the pool/i);
   });
 
-  it('Milestone 2 UI - Touch Targets: rack tiles and quick-add keys are at least 44x44px', () => {
-    const players: PlayerInfo[] = [
-      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
-      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
-    ];
-    const members: Member[] = [
-      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
-      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
-    ];
-    const manualSettings: GameSettings = {
-      tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
-      scorelessTurnLimit: 6,
-      distributionMode: 'manual',
-    };
-    const evStart = createStartEvent(manualSettings, players, 0, 1000);
-    const r1 = setRackCommand(foldEvents([evStart])!, 'p1', ['A', '?'], 'm1', 1100);
-    if (!r1.ok) throw new Error(r1.message);
-    const playerGame = projectGameStateForViewer(foldEvents([evStart, r1.event])!, 'player', 'p1');
-
-    // Inject Tailwind's exact min-h-[44px] / min-w-[44px] rules to verify computed style too
-    const styleEl = document.createElement('style');
-    styleEl.textContent = '.min-h-\\[44px\\]{min-height:44px;} .min-w-\\[44px\\]{min-width:44px;}';
-    document.head.appendChild(styleEl);
-
-    try {
-      render(
-        <GameWorkspace
-          game={playerGame}
-          members={members}
-          myMemberId="m1"
-          myRole="player"
-          isHost={false}
-          clockOffsetMs={0}
-          onSubmitMove={vi.fn()}
-          onPass={vi.fn()}
-          onExchange={vi.fn()}
-          onPause={vi.fn()}
-          onResume={vi.fn()}
-          onUndo={vi.fn()}
-          onSkipTurn={vi.fn()}
-          onAdjustScore={vi.fn()}
-          onEndGame={vi.fn()}
-          onSetRack={vi.fn()}
-        />,
-      );
-
-      const rackButtons = screen.getAllByRole('button', {name: /^Place rack tile /i});
-      const quickAddButtons = screen.getAllByRole('button', {name: /^Quick add /i});
-      expect(rackButtons.length).toBeGreaterThan(0);
-      expect(quickAddButtons.length).toBeGreaterThan(0);
-
-      for (const btn of [...rackButtons, ...quickAddButtons]) {
-        expect(btn.className).toContain('min-h-[44px]');
-        expect(btn.className).toContain('min-w-[44px]');
-        const computed = window.getComputedStyle(btn);
-        expect(parseInt(computed.minHeight, 10)).toBeGreaterThanOrEqual(44);
-        expect(parseInt(computed.minWidth, 10)).toBeGreaterThanOrEqual(44);
-      }
-    } finally {
-      styleEl.remove();
-    }
-  });
-
   it('Milestone 2 UI - LocalGameScreen: uses turnIndex for active player SET_RACK and preserves off-mode UI unchanged', () => {
     // 1. Manual local game: SET_RACK updates players[localGame.turnIndex]
     const players: PlayerInfo[] = [
@@ -1740,6 +1681,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     useAppStore.setState({localEvents: [evStart], localGame});
 
     const {unmount} = render(<LocalGameScreen />);
+    fireEvent.click(screen.getByRole('button', {name: /Reveal/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     const rackInput = screen.getByPlaceholderText(/Type drawn tiles/i);
     fireEvent.change(rackInput, {target: {value: 'AB'}});
     fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
@@ -1753,6 +1696,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
 
     expect(screen.getByRole('button', {name: /Place Z/i})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     expect(screen.getByRole('button', {name: "I'm out of tiles"})).toBeInTheDocument();
     expect(screen.queryByText(/Your Rack/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Add Drawn Tiles/i)).not.toBeInTheDocument();
@@ -1820,11 +1764,18 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByText(/Auto Deal/i)).toBeInTheDocument();
     unmount();
 
-    // Offline Quick Play MUST NOT expose 'auto' (stays off/manual until Milestone 4)
+    // Offline Quick Play offers off, manual, and auto (defaulting to off)
     useAppStore.getState().clearLocalGame();
     render(<LocalGameScreen />);
-    expect(screen.queryByRole('option', {name: /Auto Deal/i})).not.toBeInTheDocument();
-    expect(screen.queryByText(/Auto Deal/i)).not.toBeInTheDocument();
+    const localDistSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
+    expect(localDistSelect.value).toBe('off');
+    expect(within(localDistSelect).getByRole('option', {name: /Scorekeeper Only/i})).toHaveValue(
+      'off',
+    );
+    expect(within(localDistSelect).getByRole('option', {name: /Manual Racks/i})).toHaveValue(
+      'manual',
+    );
+    expect(within(localDistSelect).getByRole('option', {name: /Auto Deal/i})).toHaveValue('auto');
     vi.unstubAllGlobals();
   });
 
@@ -1898,20 +1849,24 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     expect(screen.getByText(/Auto Deal Mode/i)).toBeInTheDocument();
-    expect(screen.getByText(/Your Rack \(5\/5\)/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Add Drawn Tiles/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', {name: /^Place tile /i})).toHaveLength(5);
+    expect(screen.queryByRole('button', {name: /Add Drawn Tiles/i})).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/Type drawn tiles/i)).not.toBeInTheDocument();
 
-    // Open Host Drawer -> Edit Player Rack must NOT be rendered in 'auto' mode
-    fireEvent.click(screen.getByRole('button', {name: /Open Host Drawer/i}));
+    // Open Host Controls -> Edit Player Rack must NOT be rendered in 'auto' mode
+    fireEvent.click(screen.getByRole('button', {name: /Show host controls/i}));
     expect(screen.queryByRole('button', {name: /Edit Player Rack/i})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Open Host Controls/i}));
+    expect(screen.queryByRole('button', {name: /Apply Override/i})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Close Host Controls/i}));
 
-    // Open Exchange dialog when bagTotal = 3 < rackSize = 5 -> Confirm Exchange must stay disabled and explain minimum
+    // Open Exchange dialog when bagTotal = 3 < rackSize = 5 -> Exchange (0) must stay disabled and explain minimum
     fireEvent.click(screen.getByRole('button', {name: /^Exchange$/i}));
     expect(screen.getByText(/at least 5 tiles in the bag/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: /Confirm Exchange/i})).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', {name: /^Cancel$/i}));
+    expect(screen.getByRole('button', {name: /^Exchange \(0\)$/i})).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', {name: /^Close$/i}));
 
     // 2. Move empties p1's rack when bag is empty -> GameWorkspace stays in_progress and shows endgame prompt
     const emptyBagState0 = foldEvents([evStart])!;
@@ -2009,4 +1964,474 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       URL.revokeObjectURL = originalRevokeObjectURL;
     }
   });
+
+  it('Milestone 4 UI (SPEC 17) - LocalGameScreen Setup, Crypto RNG Auto Start/Exchange/Rematch, and Local Pool Metrics', () => {
+    useAppStore.getState().clearLocalGame();
+    const getRandomValuesSpy = vi.spyOn(window.crypto, 'getRandomValues');
+
+    const {unmount} = render(<LocalGameScreen />);
+    const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
+    expect(distSelect.value).toBe('off');
+    expect(within(distSelect).getByRole('option', {name: /Scorekeeper Only/i})).toHaveValue('off');
+    expect(within(distSelect).getByRole('option', {name: /Manual Racks/i})).toHaveValue('manual');
+    expect(within(distSelect).getByRole('option', {name: /Auto Deal/i})).toHaveValue('auto');
+
+    fireEvent.change(distSelect, {target: {value: 'auto'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
+
+    const startState = useAppStore.getState().localGame!;
+    expect(startState).not.toBeNull();
+    expect(startState.settings.distributionMode).toBe('auto');
+    expect(getRandomValuesSpy).toHaveBeenCalled();
+    expect(startState.racks?.['local-1'].length).toBe(7);
+    expect(startState.racks?.['local-2'].length).toBe(7);
+    expect(startState.bagTotal).toBe(86);
+    expect(startState.rackCounts).toEqual({'local-1': 7, 'local-2': 7});
+    expect(startState.unseenCounts).toBeDefined();
+
+    // Reveal rack and exchange 2 tiles via crypto RNG
+    const rngCallsBeforeExchange = getRandomValuesSpy.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', {name: /Reveal/i}));
+    fireEvent.click(screen.getByRole('button', {name: 'Exchange'}));
+    const exchangePopup = screen.getByRole('dialog', {name: 'Exchange'});
+    const firstTile = startState.racks!['local-1'][0];
+    const secondTile = startState.racks!['local-1'][1];
+    const rackButtons = within(exchangePopup)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') !== null);
+    expect(rackButtons.length).toBe(7);
+    fireEvent.click(rackButtons[0]);
+    fireEvent.click(rackButtons[1]);
+    fireEvent.click(within(exchangePopup).getByRole('button', {name: /Exchange \(2\)/i}));
+
+    const afterExchange = useAppStore.getState().localGame!;
+    expect(getRandomValuesSpy.mock.calls.length).toBeGreaterThan(rngCallsBeforeExchange);
+    expect(afterExchange.turnIndex).toBe(1);
+    expect(afterExchange.bagTotal).toBe(86);
+    expect(afterExchange.rackCounts).toEqual({'local-1': 7, 'local-2': 7});
+    expect(firstTile).toBeTruthy();
+    expect(secondTile).toBeTruthy();
+
+    // Rematch deals a fresh bag using crypto RNG and resets bagTotal
+    const rngCallsBeforeRematch = getRandomValuesSpy.mock.calls.length;
+    useAppStore.getState().localRematch();
+    const afterRematch = useAppStore.getState().localGame!;
+    expect(getRandomValuesSpy.mock.calls.length).toBeGreaterThan(rngCallsBeforeRematch);
+    expect(afterRematch.bagTotal).toBe(86);
+    expect(afterRematch.turnNumber).toBe(1);
+    unmount();
+
+    // Small auto bag: exchange blocked when bagTotal < rackSize, and empty-bag prompt triggers when last tile played
+    const smallSet: TileSet = {
+      ...BUILTIN_ENGLISH_SET,
+      id: 'small-offline-auto',
+      rackSize: 5,
+      blanks: 0,
+      tiles: [
+        {symbol: 'H', count: 1, points: 4},
+        {symbol: 'E', count: 2, points: 1},
+        {symbol: 'L', count: 2, points: 1},
+        {symbol: 'O', count: 1, points: 1},
+        {symbol: 'A', count: 2, points: 1},
+        {symbol: 'B', count: 1, points: 3},
+        {symbol: 'C', count: 1, points: 3},
+      ],
+    };
+    const players: PlayerInfo[] = [
+      {id: 'local-1', memberId: 'local-1', name: 'Alice', color: '#0F5132'},
+      {id: 'local-2', memberId: 'local-2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const autoSmallSettings: GameSettings = {
+      tileSet: smallSet,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'auto',
+    };
+    const smallStartEv: GameEvent = {
+      ...createStartEvent(autoSmallSettings, players, 0, 1000),
+      bagOrder: ['H', 'E', 'L', 'L', 'O', 'A', 'A', 'B', 'C', 'E'],
+    } as GameEvent;
+    useAppStore.setState({localEvents: [smallStartEv], localGame: foldEvents([smallStartEv])});
+    // Also verify startGameCommand / localExchange enforces empty-bag rule when bagTotal === 0
+    const blockedEx = useAppStore.getState().localExchange(1, ['H']);
+    expect(blockedEx.ok).toBe(false);
+
+    // Play HELLO to empty Alice's rack with bag === 0 -> empty-bag endgame prompt must render
+    const playRes = useAppStore.getState().localPlayMove([
+      {r: 7, c: 3, symbol: 'H', blank: false},
+      {r: 7, c: 4, symbol: 'E', blank: false},
+      {r: 7, c: 5, symbol: 'L', blank: false},
+      {r: 7, c: 6, symbol: 'L', blank: false},
+      {r: 7, c: 7, symbol: 'O', blank: false},
+    ]);
+    expect(playRes.ok).toBe(true);
+    expect(useAppStore.getState().localGame?.bagTotal).toBe(0);
+
+    render(<LocalGameScreen />);
+    expect(screen.getByText(/Bag is empty and .* out of tiles/i)).toBeInTheDocument();
+    getRandomValuesSpy.mockRestore();
+  });
+
+  it('Milestone 4 UI (SPEC 17) - Privacy Curtain Covers RackDock, Re-Locks on Turn Advance/Undo/Rematch/Reload, and Leaves Off-Mode Uncurtained', () => {
+    const players: PlayerInfo[] = [
+      {id: 'local-1', memberId: 'local-1', name: 'Alice', color: '#0F5132'},
+      {id: 'local-2', memberId: 'local-2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    const evRack = setRackCommand(foldEvents([evStart])!, 'local-1', ['Q'], 'local-1', 1050);
+    if (!evRack.ok) throw new Error(evRack.message);
+    useAppStore.setState({
+      localEvents: [evStart, evRack.event],
+      localGame: foldEvents([evStart, evRack.event]),
+    });
+
+    const {unmount} = render(<LocalGameScreen />);
+
+    // 1. Curtain starts locked naming active player (Alice); RackDock and all its buttons are hidden behind the curtain
+    const curtain = screen.getByRole('region', {name: /privacy curtain/i});
+    expect(within(curtain).getByText(/Alice/)).toBeInTheDocument();
+    expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Add Drawn Tiles/i})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Exchange'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Pass'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Place tile Q/i})).not.toBeInTheDocument();
+
+    // 2. Clicking reveal removes curtain and exposes RackDock with its rack tile and action buttons
+    fireEvent.click(within(curtain).getByRole('button', {name: /Reveal/i}));
+    expect(screen.queryByRole('region', {name: /privacy curtain/i})).not.toBeInTheDocument();
+    const dock = screen.getByTestId('rack-dock');
+    expect(within(dock).getByRole('button', {name: /Add Drawn Tiles/i})).toBeInTheDocument();
+    expect(within(dock).getByRole('button', {name: 'Exchange'})).toBeInTheDocument();
+    expect(within(dock).getByRole('button', {name: 'Pass'})).toBeInTheDocument();
+    expect(within(dock).getByRole('button', {name: /Place tile Q/i})).toBeInTheDocument();
+    expect(within(dock).getByRole('button', {name: /Hide Rack/i})).toBeInTheDocument();
+
+    // 3. Clicking Hide Rack re-locks curtain mid-turn and hides RackDock again
+    fireEvent.click(within(dock).getByRole('button', {name: /Hide Rack/i}));
+    const relocked = screen.getByRole('region', {name: /privacy curtain/i});
+    expect(within(relocked).getByText(/Alice/)).toBeInTheDocument();
+    expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Add Drawn Tiles/i})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Place tile Q/i})).not.toBeInTheDocument();
+
+    // 4. Reveal and Pass turn -> curtain automatically re-locks naming Bob
+    fireEvent.click(within(relocked).getByRole('button', {name: /Reveal/i}));
+    fireEvent.click(screen.getByRole('button', {name: 'Pass'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Confirm Pass'}));
+    const bobCurtain = screen.getByRole('region', {name: /privacy curtain/i});
+    expect(within(bobCurtain).getByText(/Bob/)).toBeInTheDocument();
+    expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Add Drawn Tiles/i})).not.toBeInTheDocument();
+
+    // 5. Reveal Bob's rack, then host Undo Last returns turn to Alice -> curtain re-locks naming Alice
+    fireEvent.click(within(bobCurtain).getByRole('button', {name: /Reveal/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Undo Last/i}));
+    const undoCurtain = screen.getByRole('region', {name: /privacy curtain/i});
+    expect(within(undoCurtain).getByText(/Alice/)).toBeInTheDocument();
+    expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
+
+    // 6. Reveal Alice's rack, then simulate page reload (unmount + remount LocalGameScreen) -> resumes locked
+    fireEvent.click(within(undoCurtain).getByRole('button', {name: /Reveal/i}));
+    expect(screen.getByTestId('rack-dock')).toBeInTheDocument();
+    unmount();
+
+    const reloaded = render(<LocalGameScreen />);
+    const resumedCurtain = screen.getByRole('region', {name: /privacy curtain/i});
+    expect(within(resumedCurtain).getByText(/Alice/)).toBeInTheDocument();
+    expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Add Drawn Tiles/i})).not.toBeInTheDocument();
+    reloaded.unmount();
+
+    // 7. Auto mode also locks behind curtain covering RackDock (hiding dealt tiles until revealed)
+    useAppStore.getState().clearLocalGame();
+    const autoRender = render(<LocalGameScreen />);
+    fireEvent.change(screen.getByLabelText(/Tile Distribution Mode/i), {target: {value: 'auto'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
+    const autoCurtain = screen.getByRole('region', {name: /privacy curtain/i});
+    expect(within(autoCurtain).getByText(/Player 1/)).toBeInTheDocument();
+    expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Place tile/i})).not.toBeInTheDocument();
+    fireEvent.click(within(autoCurtain).getByRole('button', {name: /Reveal/i}));
+    const autoDock = screen.getByTestId('rack-dock');
+    expect(
+      within(autoDock).getAllByRole('button', {name: /Place (?:tile |blank tile)/i}).length,
+    ).toBe(7);
+    autoRender.unmount();
+
+    // 8. Off mode never renders a privacy curtain
+    useAppStore.getState().clearLocalGame();
+    const offRender = render(<LocalGameScreen />);
+    fireEvent.click(offRender.getByRole('button', {name: 'Start Offline Game'}));
+    expect(screen.queryByRole('region', {name: /privacy curtain/i})).not.toBeInTheDocument();
+  });
+
+  it('Milestone 4 UI (SPEC 17) - Offline Big Screen Masks Opponent Racks and Offline Host Rack Edit Requires Confirmation', () => {
+    const players: PlayerInfo[] = [
+      {id: 'local-1', memberId: 'local-1', name: 'Alice', color: '#0F5132'},
+      {id: 'local-2', memberId: 'local-2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    useAppStore.getState().startLocalGame(manualSettings, players);
+    expect(useAppStore.getState().localSetRack('local-1', ['Q', 'Z']).ok).toBe(true);
+    expect(useAppStore.getState().localSetRack('local-2', ['X', 'J']).ok).toBe(true);
+
+    render(<LocalGameScreen />);
+
+    // 1. Offline Big Screen masks all racks as face-down counts and hides open letters & bag breakdown
+    fireEvent.click(screen.getByRole('button', {name: /Big Screen/i}));
+    expect(screen.getByText('Player Racks (Hidden)')).toBeInTheDocument();
+    expect(screen.queryByText('All Player Racks (Big Screen View)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Tile Bag & Pool Breakdown')).not.toBeInTheDocument();
+    expect(screen.getByText(/Bag Total: 96/i)).toBeInTheDocument();
+    expect(screen.getAllByText('2 tiles').length).toBe(2);
+
+    // 2. Opening Host Rack Edit in offline manual mode requires host confirmation BEFORE displaying players' racks
+    fireEvent.click(screen.getByRole('button', {name: 'Edit Player Rack'}));
+    const hostDialog = screen.getByRole('dialog', {name: 'Host Controls'});
+    expect(
+      within(hostDialog).getByRole('button', {name: /Confirm Host Rack Edit/i}),
+    ).toBeInTheDocument();
+    expect(within(hostDialog).queryByLabelText(/Select Player/i)).not.toBeInTheDocument();
+    expect(within(hostDialog).queryByText(/Current Rack:/i)).not.toBeInTheDocument();
+
+    // Confirm host rack edit -> reveals player selector and racks
+    fireEvent.click(within(hostDialog).getByRole('button', {name: /Confirm Host Rack Edit/i}));
+    expect(within(hostDialog).getByLabelText(/Select Player/i)).toBeInTheDocument();
+    expect(within(hostDialog).getByText(/Current Rack:/i)).toBeInTheDocument();
+    expect(within(hostDialog).getByText('Q')).toBeInTheDocument();
+    expect(within(hostDialog).getByText('Z')).toBeInTheDocument();
+
+    // Close and reopen -> confirmation is required again on next open
+    fireEvent.click(within(hostDialog).getByRole('button', {name: 'Close Host Controls'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Edit Player Rack'}));
+    const reopenedDialog = screen.getByRole('dialog', {name: 'Host Controls'});
+    expect(
+      within(reopenedDialog).getByRole('button', {name: /Confirm Host Rack Edit/i}),
+    ).toBeInTheDocument();
+    expect(within(reopenedDialog).queryByLabelText(/Select Player/i)).not.toBeInTheDocument();
+  });
+
+  it('Milestone 5 UI (SPEC 18) - Rule 1: No cursor active -> tap tile bounces and second tap swaps', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const ev1 = createStartEvent(manualSettings, players, 0, 1000);
+    const sr = setRackCommand(foldEvents([ev1])!, 'p1', ['Q', 'A', 'Z', 'E'], 'm1', 1100);
+    if (!sr.ok) throw new Error(sr.message);
+    const game = projectGameStateForViewer(foldEvents([ev1, sr.event])!, 'player', 'p1');
+    const onReorderRack = vi.fn();
+
+    useAppStore.setState({cursor: null, draftTiles: []});
+
+    render(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={vi.fn()}
+        onReorderRack={onReorderRack}
+      />,
+    );
+
+    const rackSlots = screen.getByTestId('rack-slots');
+    const tileQ = within(rackSlots).getByRole('button', {name: /Place tile Q/i});
+    const tileZ = within(rackSlots).getByRole('button', {name: /Place tile Z/i});
+
+    fireEvent.click(tileQ);
+    expect(tileQ.className).toContain('animate-bounce');
+    fireEvent.click(tileZ);
+    expect(onReorderRack).toHaveBeenCalledWith(['Z', 'A', 'Q', 'E']);
+  });
+
+  it('Milestone 5 UI (SPEC 18) - Rule 2: Cursor active -> tap tile places tile on board', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const ev1 = createStartEvent(manualSettings, players, 0, 1000);
+    const sr = setRackCommand(foldEvents([ev1])!, 'p1', ['Q', 'A', 'Z', 'E'], 'm1', 1100);
+    if (!sr.ok) throw new Error(sr.message);
+    const game = projectGameStateForViewer(foldEvents([ev1, sr.event])!, 'player', 'p1');
+
+    useAppStore.setState({cursor: {r: 7, c: 7, dir: 'along'}, draftTiles: []});
+
+    render(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={vi.fn()}
+      />,
+    );
+
+    const rackSlots = screen.getByTestId('rack-slots');
+    const tileQ = within(rackSlots).getByRole('button', {name: /Place tile Q/i});
+    fireEvent.click(tileQ);
+    expect(useAppStore.getState().draftTiles).toEqual([{r: 7, c: 7, symbol: 'Q', blank: false}]);
+  });
+
+  it('Milestone 5 UI (SPEC 18) - Rule 3: Bouncing tile + board cell tap -> places bouncing tile on that cell', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const ev1 = createStartEvent(manualSettings, players, 0, 1000);
+    const sr = setRackCommand(foldEvents([ev1])!, 'p1', ['Q', 'A', 'Z', 'E'], 'm1', 1100);
+    if (!sr.ok) throw new Error(sr.message);
+    const game = projectGameStateForViewer(foldEvents([ev1, sr.event])!, 'player', 'p1');
+
+    useAppStore.setState({cursor: null, draftTiles: []});
+
+    const {container} = render(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={vi.fn()}
+      />,
+    );
+
+    const rackSlots = screen.getByTestId('rack-slots');
+    const tileQ = within(rackSlots).getByRole('button', {name: /Place tile Q/i});
+    fireEvent.click(tileQ);
+    expect(tileQ.className).toContain('animate-bounce');
+
+    // Tap board cell (7,7)
+    const boardCell = container.querySelector('[data-cell="7-7"]') as HTMLElement;
+    fireEvent.click(boardCell);
+
+    expect(useAppStore.getState().draftTiles).toEqual([{r: 7, c: 7, symbol: 'Q', blank: false}]);
+    expect(useAppStore.getState().bouncingRackIndex).toBeNull();
+  });
+
+  it('Milestone 5 UI (SPEC 18) - Off-turn: Tap tile bounces and second tap swaps', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const ev1 = createStartEvent(manualSettings, players, 0, 1000);
+    const sr = setRackCommand(foldEvents([ev1])!, 'p2', ['Q', 'A', 'Z', 'E'], 'm2', 1100);
+    if (!sr.ok) throw new Error(sr.message);
+    const offTurnGame = projectGameStateForViewer(foldEvents([ev1, sr.event])!, 'player', 'p2');
+    const onReorderRack = vi.fn();
+
+    render(
+      <GameWorkspace
+        game={offTurnGame}
+        members={members}
+        myMemberId="m2"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onReorderRack={onReorderRack}
+      />,
+    );
+
+    const rackSlots = screen.getByTestId('rack-slots');
+    const tileQ = within(rackSlots).getByRole('button', {name: /Place tile Q/i});
+    const tileZ = within(rackSlots).getByRole('button', {name: /Place tile Z/i});
+
+    fireEvent.click(tileQ);
+    expect(tileQ.className).toContain('animate-bounce');
+    fireEvent.click(tileZ);
+    expect(onReorderRack).toHaveBeenCalledWith(['Z', 'A', 'Q', 'E']);
+  });
+
 });

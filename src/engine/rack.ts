@@ -187,6 +187,40 @@ export function validateRackSymbols(
   return {ok: true, normalized: normCheck.normalized};
 }
 
+export function validateRackReorder(
+  currentRack: string[],
+  proposedSymbols: string[],
+  tileSet: TileSet,
+): {ok: true; normalized: string[]} | {ok: false; message: string} {
+  if (currentRack.length !== proposedSymbols.length) {
+    return {
+      ok: false,
+      message: 'Reordered rack must contain the exact same tiles as your current rack.',
+    };
+  }
+
+  const normProposed = normalizeRackSymbols(proposedSymbols, tileSet);
+  if (!normProposed.ok) return normProposed;
+
+  const counts = new Map<string, number>();
+  for (const raw of currentRack) {
+    const sym = raw === '?' ? '?' : normalizeSymbol(raw, tileSet.locale);
+    counts.set(sym, (counts.get(sym) ?? 0) + 1);
+  }
+  for (const sym of normProposed.normalized) {
+    const remaining = counts.get(sym) ?? 0;
+    if (remaining <= 0) {
+      return {
+        ok: false,
+        message: 'Reordered rack must contain the exact same tiles as your current rack.',
+      };
+    }
+    counts.set(sym, remaining - 1);
+  }
+
+  return {ok: true, normalized: normProposed.normalized};
+}
+
 export function consumeRackForMove(
   rack: string[],
   placedTiles: PlacedTile[],
@@ -327,3 +361,41 @@ export function projectGameStateForViewer(
     bagTotal,
   };
 }
+
+export function withLocalStrictRackMetrics(game: GameState | null): GameState | null {
+  if (!game || !isStrictRackMode(game.settings.distributionMode)) {
+    return game;
+  }
+
+  const racks = game.racks ?? {};
+  const rackCounts: Record<PlayerId, number> = {};
+  for (const p of game.players) {
+    rackCounts[p.id] = (racks[p.id] ?? []).length;
+  }
+
+  const bagTotal =
+    game.settings.distributionMode === 'auto'
+      ? (game.bag?.length ?? 0)
+      : getBagTotal(computeBagCounts(game.settings.tileSet, game.board, racks));
+
+  const activePlayer = game.players[game.turnIndex];
+  const activeRack = activePlayer ? (racks[activePlayer.id] ?? []) : [];
+  const unseenCounts = computeUnseenCounts(game.settings.tileSet, game.board, activeRack);
+
+  return {
+    ...game,
+    rackCounts,
+    unseenCounts,
+    bagTotal,
+  };
+}
+
+export function swapRackSlots(order: string[], a: number, b: number): string[] {
+  const next = [...order];
+  if (a < 0 || a >= next.length || b < 0 || b >= next.length) return next;
+  const tmp = next[a]!;
+  next[a] = next[b]!;
+  next[b] = tmp;
+  return next;
+}
+

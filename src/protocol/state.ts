@@ -1,4 +1,9 @@
-import type {GameState, LobbySettings, Member, MemberId} from '../engine/types.ts';
+import type {GameState, LobbySettings, Member, MemberId, PlayerId} from '../engine/types.ts';
+
+export interface RackOrderUpdate {
+  playerId: PlayerId;
+  symbols: string[];
+}
 
 export interface RoomStateSnapshot {
   version: number;

@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Check, Pencil, RefreshCw, SkipForward, Undo2, X} from 'lucide-react';
+import {ArrowLeftRight, Check, EyeOff, Pencil, RefreshCw, SkipForward, Undo2, X} from 'lucide-react';
 import {
   buildSymbolMap,
   computeUnseenCounts,
@@ -10,6 +10,7 @@ import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
 import type {Board, GameSettings, PlacedTile} from '../../engine/types.ts';
 import {STRINGS} from '../strings.ts';
+import {useAppStore} from '../store/appStore.ts';
 import {ConfirmDialog} from './ConfirmDialog.tsx';
 import {parseRackInput} from './RackShelf.tsx';
 
@@ -20,21 +21,20 @@ interface RackDockProps {
   unseenCounts?: Record<string, number>;
   bagTotal: number;
   draftTiles: PlacedTile[];
+  draftSlotIndices?: number[];
   entryError: string | null;
   canAct: boolean;
   canEditRack: boolean;
-  onPlaceTile: (symbol: string) => void;
+  hasCursor?: boolean;
+  onPlaceTile: (symbol: string, slotIndex: number) => void;
   onRecallDraft: () => void;
   onSetRack: (symbols: string[]) => void;
+  onReorderRack?: (symbols: string[]) => void;
   onSubmit: () => void;
   onPass: () => void;
   onExchange: (count?: number, symbols?: string[]) => void;
+  onLockRack?: () => void;
 }
-
-type Slot =
-  | {kind: 'tile'; sym: string; idx: number}
-  | {kind: 'recall'; count: number}
-  | {kind: 'empty'; key: number};
 
 function Popup({
   title,
@@ -78,11 +78,13 @@ function Badge({
   label,
   onClick,
   disabled,
+  active,
   children,
 }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  active?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -90,9 +92,14 @@ function Badge({
       type="button"
       aria-label={label}
       title={label}
+      aria-pressed={active}
       onClick={onClick}
       disabled={disabled}
-      className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-800 shadow-lg hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+      className={`relative flex h-11 w-11 items-center justify-center rounded-full border shadow-lg cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+        active
+          ? 'border-emerald-700 bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
+          : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+      }`}
     >
       {children}
     </button>
@@ -106,15 +113,19 @@ export function RackDock({
   unseenCounts,
   bagTotal,
   draftTiles,
+  draftSlotIndices,
   entryError,
   canAct,
   canEditRack,
+  hasCursor = false,
   onPlaceTile,
   onRecallDraft,
   onSetRack,
+  onReorderRack,
   onSubmit,
   onPass,
   onExchange,
+  onLockRack,
 }: RackDockProps) {
   const [updateOpen, setUpdateOpen] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
@@ -122,6 +133,8 @@ export function RackDock({
   const [inputText, setInputText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [exchangeIdx, setExchangeIdx] = useState<number[]>([]);
+  const [swapSelection, setSwapSelection] = useState<{key: string; idx: number} | null>(null);
+  const [reorderToggled, setReorderToggled] = useState<{cursorKey: string} | null>(null);
 
   const {tileSet} = settings;
   const isAuto = settings.distributionMode === 'auto';
@@ -129,39 +142,74 @@ export function RackDock({
   const symbolMap = buildSymbolMap(tileSet);
   const effectiveUnseen = unseenCounts ?? computeUnseenCounts(tileSet, board, rack);
 
-  // Which rack slots are currently staged on the board
-  const remaining = new Map<string, number>();
-  for (const d of draftTiles) {
-    const key = d.blank ? '?' : normalizeSymbol(d.symbol, tileSet.locale);
-    remaining.set(key, (remaining.get(key) ?? 0) + 1);
-  }
-  const stagedFlags = rack.map((sym) => {
-    const key = sym === '?' ? '?' : normalizeSymbol(sym, tileSet.locale);
-    const c = remaining.get(key) ?? 0;
-    if (c > 0) {
-      remaining.set(key, c - 1);
-      return true;
-    }
-    return false;
-  });
-  const stagedCount = stagedFlags.filter(Boolean).length;
-
-  // Build the row: staged tiles collapse into one Recall button in their place
-  const slots: Slot[] = [];
-  let recallAdded = false;
-  rack.forEach((sym, idx) => {
-    if (stagedFlags[idx]) {
-      if (!recallAdded) {
-        slots.push({kind: 'recall', count: stagedCount});
-        recallAdded = true;
+  // Map staged draft tiles to fixed rack slots (preferring tracked draftSlotIndices, with greedy fallback)
+  const stagedFlags = new Array<boolean>(rack.length).fill(false);
+  const draftMatched = new Array<boolean>(draftTiles.length).fill(false);
+  const draftKeys = draftTiles.map((d) =>
+    d.blank ? '?' : normalizeSymbol(d.symbol, tileSet.locale),
+  );
+  for (let i = 0; i < draftTiles.length; i++) {
+    const slotIdx = draftSlotIndices?.[i];
+    if (slotIdx !== undefined && slotIdx >= 0 && slotIdx < rack.length && !stagedFlags[slotIdx]) {
+      const rackSym = rack[slotIdx]!;
+      const rackKey = rackSym === '?' ? '?' : normalizeSymbol(rackSym, tileSet.locale);
+      if (rackKey === draftKeys[i]) {
+        stagedFlags[slotIdx] = true;
+        draftMatched[i] = true;
       }
+    }
+  }
+  for (let i = 0; i < draftTiles.length; i++) {
+    if (draftMatched[i]) continue;
+    for (let idx = 0; idx < rack.length; idx++) {
+      if (stagedFlags[idx]) continue;
+      const rackSym = rack[idx]!;
+      const rackKey = rackSym === '?' ? '?' : normalizeSymbol(rackSym, tileSet.locale);
+      if (rackKey === draftKeys[i]) {
+        stagedFlags[idx] = true;
+        draftMatched[i] = true;
+        break;
+      }
+    }
+  }
+
+  const rackIdentityKey = rack.join('\u0000');
+  const stagedKey = stagedFlags.map((f) => (f ? '1' : '0')).join('');
+  const swapStateKey = `${rackIdentityKey}|${cursorKey}|${stagedKey}`;
+  const manualReorderOn = Boolean(canAct && hasCursor) && reorderToggled?.cursorKey === cursorKey;
+  const reorderActive = !canAct || !hasCursor || manualReorderOn;
+  const selectedSwapIdx =
+    reorderActive &&
+    swapSelection &&
+    swapSelection.key === swapStateKey &&
+    swapSelection.idx >= 0 &&
+    swapSelection.idx < rack.length &&
+    !stagedFlags[swapSelection.idx]
+      ? swapSelection.idx
+      : null;
+
+  const handleTileClick = (sym: string, idx: number) => {
+    if (!reorderActive) {
+      onPlaceTile(sym, idx);
       return;
     }
-    slots.push({kind: 'tile', sym, idx});
-  });
-  for (let i = rack.length; i < tileSet.rackSize; i++) {
-    slots.push({kind: 'empty', key: i});
-  }
+    if (selectedSwapIdx === null) {
+      setSwapSelection({key: swapStateKey, idx});
+      return;
+    }
+    if (selectedSwapIdx === idx) {
+      setSwapSelection(null);
+      return;
+    }
+    const nextRack = [...rack];
+    const tmp = nextRack[selectedSwapIdx]!;
+    nextRack[selectedSwapIdx] = nextRack[idx]!;
+    nextRack[idx] = tmp;
+    setSwapSelection(null);
+    onReorderRack?.(nextRack);
+  };
+
+  const totalSlots = Math.max(tileSet.rackSize, rack.length);
 
   const scored =
     draftTiles.length > 0 ? scoreMove(board, STANDARD_LAYOUT, tileSet, draftTiles) : null;
@@ -240,7 +288,10 @@ export function RackDock({
   };
 
   return (
-    <div className="fixed inset-x-2 bottom-2 z-30 mx-auto flex max-w-lg flex-col gap-2 pb-[env(safe-area-inset-bottom)] lg:static lg:max-w-none">
+    <div
+      data-testid="rack-dock"
+      className="fixed inset-x-2 bottom-2 z-30 mx-auto flex max-w-lg flex-col gap-2 pb-[env(safe-area-inset-bottom)] lg:static lg:max-w-none"
+    >
       {(entryError || (scored && !scored.ok)) && (
         <p
           role="status"
@@ -250,16 +301,19 @@ export function RackDock({
         </p>
       )}
 
-      {/* Row above the rack: badges on the left, Skip/Submit on the right */}
-      <div className="flex items-end justify-between gap-2">
-        <div className="flex gap-2">
-          {!isAuto && (
+      {/* Row above the rack: action bar with badges on the left, Pass/Submit on the right */}
+      <div data-testid="rack-action-bar" className="flex items-end justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {settings.distributionMode === 'manual' && (
             <Badge
-              label={STRINGS.play.addDrawnTilesTitle}
+              label={`${STRINGS.play.addDrawnTilesTitle} (${rack.length}/${tileSet.rackSize})`}
               onClick={() => setUpdateOpen(true)}
               disabled={!canEditRack}
             >
               <Pencil className="h-5 w-5" aria-hidden="true" />
+              <span className="absolute -end-1.5 -top-1.5 rounded-full bg-emerald-900 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums shadow">
+                {rack.length}/{tileSet.rackSize}
+              </span>
             </Badge>
           )}
           <Badge
@@ -272,6 +326,31 @@ export function RackDock({
           >
             <RefreshCw className="h-5 w-5" aria-hidden="true" />
           </Badge>
+          <Badge
+            label={STRINGS.play.rackRecallDraft}
+            onClick={onRecallDraft}
+            disabled={draftTiles.length === 0}
+          >
+            <Undo2 className="h-5 w-5" aria-hidden="true" />
+          </Badge>
+          {canAct && hasCursor && (
+            <Badge
+              label={STRINGS.play.reorderRack}
+              active={manualReorderOn}
+              onClick={() => {
+                setSwapSelection(null);
+                setReorderToggled(manualReorderOn ? null : {cursorKey});
+              }}
+              disabled={rack.length < 2}
+            >
+              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
+            </Badge>
+          )}
+          {onLockRack && (
+            <Badge label={STRINGS.play.hideRack} onClick={onLockRack}>
+              <EyeOff className="h-5 w-5" aria-hidden="true" />
+            </Badge>
+          )}
         </div>
 
         {draftTiles.length === 0 ? (
@@ -301,53 +380,55 @@ export function RackDock({
 
       {/* The rack */}
       <div
+        data-testid="rack-slots"
         dir={tileSet.direction}
-        className="flex items-stretch gap-1.5 rounded-2xl bg-emerald-700 p-2 shadow-2xl ring-1 ring-emerald-950/40"
+        className="flex items-stretch gap-1.5 rounded-2xl bg-amber-900 p-2 shadow-2xl ring-1 ring-amber-950/40"
       >
-        {slots.map((slot) => {
-          if (slot.kind === 'recall') {
-            return (
-              <button
-                key="recall"
-                type="button"
-                onClick={onRecallDraft}
-                aria-label={STRINGS.play.rackRecallDraft}
-                style={{flexGrow: slot.count, flexBasis: 0}}
-                className="flex min-w-0 items-center justify-center gap-1 rounded-xl border-2 border-dashed border-rose-300 bg-rose-500/20 text-xs font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer"
-              >
-                <Undo2 className="h-4 w-4" aria-hidden="true" />
-                {STRINGS.play.rackRecallDraft}
-              </button>
-            );
-          }
-
-          if (slot.kind === 'empty') {
+        {Array.from({length: totalSlots}, (_, idx) => {
+          if (idx >= rack.length) {
             return (
               <div
-                key={`empty-${slot.key}`}
-                className="aspect-square flex-1 basis-0 rounded-lg border-2 border-dashed border-amber-300/30"
+                key={`empty-${idx}`}
+                data-rack-slot={idx}
+                data-slot-state="empty"
+                aria-hidden="true"
+                className="aspect-square min-w-0 flex-1 basis-0 rounded-lg border-2 border-dashed border-amber-300/30"
               />
             );
           }
 
+          if (stagedFlags[idx]) {
+            return (
+              <div
+                key={`gap-${idx}`}
+                data-rack-slot={idx}
+                data-slot-state="gap"
+                aria-hidden="true"
+                className="aspect-square min-w-0 flex-1 basis-0 rounded-lg border-2 border-dashed border-amber-300/35 bg-amber-950/35 opacity-45"
+              />
+            );
+          }
+
+          const sym = rack[idx]!;
           const pts =
-            slot.sym === '?'
-              ? 0
-              : (symbolMap.get(normalizeSymbol(slot.sym, tileSet.locale))?.points ?? 0);
+            sym === '?' ? 0 : (symbolMap.get(normalizeSymbol(sym, tileSet.locale))?.points ?? 0);
+          const isBouncing = reorderActive && selectedSwapIdx === idx;
           return (
             <button
-              key={`tile-${slot.idx}`}
+              key={`tile-${idx}`}
               type="button"
-              disabled={!canAct}
+              data-rack-slot={idx}
+              data-slot-state="tile"
+              data-bouncing={isBouncing ? 'true' : undefined}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onPlaceTile(slot.sym)}
-              aria-label={
-                slot.sym === '?' ? 'Place blank tile' : `Place tile ${slot.sym} (${pts} pts)`
-              }
-              className="relative aspect-square min-w-0 flex-1 basis-0 rounded-lg border border-amber-700/60 bg-[#FEF9E7] text-xl font-black text-amber-950 shadow-[0_3px_0_#92400e] transition-transform active:translate-y-0.5 active:shadow-[0_1px_0_#92400e] disabled:cursor-default disabled:opacity-100 enabled:cursor-pointer sm:text-2xl"
+              onClick={() => handleTileClick(sym, idx)}
+              aria-label={sym === '?' ? 'Place blank tile' : `Place tile ${sym} (${pts} pts)`}
+              className={`relative aspect-square min-w-0 flex-1 basis-0 rounded-lg border border-amber-700/60 bg-[#FEF9E7] text-xl font-black text-amber-950 shadow-[0_3px_0_#92400e] transition-transform cursor-pointer active:translate-y-0.5 active:shadow-[0_1px_0_#92400e] sm:text-2xl ${
+                isBouncing ? 'animate-bounce -translate-y-1 ring-2 ring-emerald-400' : ''
+              }`}
             >
-              <bdi>{slot.sym}</bdi>
-              {slot.sym !== '?' && (
+              <bdi>{sym}</bdi>
+              {sym !== '?' && (
                 <span className="absolute bottom-0.5 end-1 font-mono text-[9px] font-semibold leading-none text-amber-900/80">
                   {pts}
                 </span>
