@@ -408,22 +408,26 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
       {emptiedByLastMove && (
         <div
-          role="status"
-          className="rounded-lg border border-emerald-400 bg-emerald-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm text-emerald-950"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Game end"
         >
-          <span>
-            Bag is empty and <bdi className="font-semibold">{emptiedByLastMove.name}</bdi> is out of
-            tiles — declare game end when ready.
-          </span>
-          {(isHost || emptiedByLastMove.memberId === myMemberId) && (
-            <button
-              type="button"
-              onClick={() => onEndGame(emptiedByLastMove.id)}
-              className="min-h-[44px] rounded-md bg-emerald-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
-            >
-              {STRINGS.play.declareGameEnd}
-            </button>
-          )}
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
+            <p className="text-lg font-bold text-slate-900">Bag is empty</p>
+            <p className="mt-2 text-sm text-slate-700">
+              <bdi className="font-semibold">{emptiedByLastMove.name}</bdi> is out of tiles.
+            </p>
+            {(isHost || emptiedByLastMove.memberId === myMemberId) && (
+              <button
+                type="button"
+                onClick={() => onEndGame(emptiedByLastMove.id)}
+                className="mt-5 min-h-[52px] w-full rounded-xl bg-emerald-900 px-4 text-base font-bold text-white hover:bg-emerald-800 cursor-pointer"
+              >
+                {STRINGS.play.declareGameEnd}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
