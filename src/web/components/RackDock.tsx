@@ -5,6 +5,7 @@ import {
   computeUnseenCounts,
   normalizeRackSymbols,
   normalizeSymbol,
+  swapRackSlots,
 } from '../../engine/index.ts';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
@@ -201,10 +202,7 @@ export function RackDock({
       setSwapSelection(null);
       return;
     }
-    const nextRack = [...rack];
-    const tmp = nextRack[selectedSwapIdx]!;
-    nextRack[selectedSwapIdx] = nextRack[idx]!;
-    nextRack[idx] = tmp;
+    const nextRack = swapRackSlots(rack, selectedSwapIdx, idx);
     setSwapSelection(null);
     onReorderRack?.(nextRack);
   };
