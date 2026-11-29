@@ -1,5 +1,5 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
-import {ZoomIn, ZoomOut} from 'lucide-react';
+import {X, ZoomIn, ZoomOut} from 'lucide-react';
 import {getPremium, STANDARD_LAYOUT} from '../../engine/layout.ts';
 import type {GameState, PlacedTile, Premium} from '../../engine/types.ts';
 import type {EntryCursor} from '../entry/moveEntry.ts';
@@ -18,6 +18,7 @@ interface BoardProps {
   onMoveCursor?: (dr: number, dc: number) => void;
   onSubmitIfValid?: () => void;
   showZoomToggle?: boolean;
+  onClearCursor?: () => void;
 }
 
 const PREMIUM_STYLES: Record<Premium, string> = {
@@ -41,6 +42,7 @@ export const Board: React.FC<BoardProps> = ({
   onMoveCursor,
   onSubmitIfValid,
   showZoomToggle = false,
+  onClearCursor,
 }) => {
   const {tileSet} = game.settings;
   const isRtl = tileSet.direction === 'rtl';
@@ -154,6 +156,27 @@ export const Board: React.FC<BoardProps> = ({
     }
   };
 
+  const cursorActive = interactive && cursor !== null;
+
+  const zoomButton = (
+    <button
+    type="button"
+    onClick={() => setZoomed((z) => !z)}
+    aria-pressed={zoomed}
+    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[36px]"
+    >
+    {zoomed ? (
+      <>
+      <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" /> Fit Board
+      </>
+    ) : (
+      <>
+      <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" /> Zoom Board
+      </>
+    )}
+    </button>
+  );
+
   const cursorArrow = cursor?.dir === 'down' ? '↓' : isRtl ? '←' : '→';
 
   return (
@@ -163,31 +186,32 @@ export const Board: React.FC<BoardProps> = ({
           <span>
             Direction: <strong>{isRtl ? 'RTL (mirrored)' : 'LTR'}</strong>
           </span>
-          <button
-            type="button"
-            onClick={() => setZoomed((z) => !z)}
-            aria-pressed={zoomed}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[36px]"
-          >
-            {zoomed ? (
-              <>
-                <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" /> Fit Board
-              </>
-            ) : (
-              <>
-                <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" /> Zoom Board
-              </>
-            )}
-          </button>
+          {zoomButton}
         </div>
       )}
 
-      <div
-        ref={scrollContainerRef}
-        className={`relative rounded-xl border-2 border-emerald-950 bg-emerald-950 p-1 sm:p-1.5 shadow-sm ${
-          zoomed ? 'overflow-auto max-h-[60vh]' : 'overflow-hidden'
-        }`}
-      >
+      <div className="relative">
+        {cursorActive && (
+          <button
+            type="button"
+            onClick={onClearCursor}
+            aria-label="Deselect cell"
+            className="absolute -start-2 -top-2 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-800 shadow-lg cursor-pointer"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
+        <div
+          ref={scrollContainerRef}
+          onClick={(e) => {
+            if (cursorActive && e.target === e.currentTarget) onClearCursor?.();
+          }}
+          className={`relative rounded-xl border-2 border-emerald-950 bg-emerald-950 p-1 sm:p-1.5 ${
+            cursorActive
+              ? 'ring-2 ring-emerald-300 shadow-[0_0_20px_6px_rgba(52,211,153,0.6)]'
+              : 'shadow-sm'
+          } ${zoomed ? 'overflow-auto max-h-[60vh]' : 'overflow-hidden'}`}
+        >
         {interactive && (
           <input
             id={inputId}
@@ -331,6 +355,8 @@ export const Board: React.FC<BoardProps> = ({
           )}
         </div>
       </div>
+      </div>
+      {showZoomToggle && <div className="flex justify-end">{zoomButton}</div>}
     </div>
   );
 };

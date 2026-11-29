@@ -303,7 +303,7 @@ export function RackDock({
             >
               <Pencil className="h-5 w-5" aria-hidden="true" />
               <span className="absolute -end-1.5 -top-1.5 rounded-full bg-emerald-900 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums shadow">
-                {rack.length}/{tileSet.rackSize}
+                {bagTotal}
               </span>
             </Badge>
           )}

@@ -86,6 +86,7 @@ interface AppStoreState {
   setViewModeOverride: (mode: ViewMode | null) => void;
   setSoundEnabled: (enabled: boolean) => void;
   setBouncingRackIndex: (index: number | null) => void;
+  clearCursor: () => void;
 
   // Draft entry actions
   tapCell: (game: GameState, r: number, c: number) => void;
@@ -394,6 +395,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setViewModeOverride: (mode) => set({viewModeOverride: mode}),
   setSoundEnabled: (enabled) => set({soundEnabled: enabled}),
   setBouncingRackIndex: (index) => set({bouncingRackIndex: index}),
+  clearCursor: () => set({cursor: null, entryError: null}),
 
   tapCell: (game, r, c) => {
     const {draftTiles, draftSlotIndices, cursor, bouncingRackIndex} = get();
