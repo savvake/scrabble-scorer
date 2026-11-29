@@ -41,6 +41,7 @@ import {Board} from '../../src/web/components/Board.tsx';
 import {HostControls} from '../../src/web/components/HostControls.tsx';
 import {MoveHistory} from '../../src/web/components/MoveHistory.tsx';
 import {MovePreview} from '../../src/web/components/MovePreview.tsx';
+import {TimerDisplay} from '../../src/web/components/TimerDisplay.tsx';
 import * as tilesetApi from '../../src/web/net/tilesetApi.ts';
 import {EndingView} from '../../src/web/screens/EndingView.tsx';
 import {GameWorkspace} from '../../src/web/screens/GameWorkspace.tsx';
@@ -1909,7 +1910,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    expect(screen.getByText(/Bag is empty and .* out of tiles/i)).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', {name: 'Game end'});
+    expect(within(dialog).getByText(/Bag is empty/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/out of tiles/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /Declare Game End/i}));
     expect(onEndGameSpy).toHaveBeenCalledWith('p1');
 
@@ -2068,7 +2071,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(useAppStore.getState().localGame?.bagTotal).toBe(0);
 
     render(<LocalGameScreen />);
-    expect(screen.getByText(/Bag is empty and .* out of tiles/i)).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', {name: 'Game end'});
+    expect(within(dialog).getByText(/Bag is empty/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/out of tiles/i)).toBeInTheDocument();
     getRandomValuesSpy.mockRestore();
   });
 
@@ -2434,4 +2439,101 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(onReorderRack).toHaveBeenCalledWith(['Z', 'A', 'Q', 'E']);
   });
 
+  it('Collapsible banner includes Leave Room button in online rooms (hidden when collapsed or localMode)', () => {
+    const game = makeGame('none');
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const leaveRoomSpy = vi.fn();
+    useAppStore.setState({leaveRoom: leaveRoomSpy});
+
+    const {rerender} = render(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        roomCode="ROOM1"
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    // Collapsed by default -> Leave Room is not visible yet
+    expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
+
+    // Expand details -> Leave Room appears and invokes leaveRoom()
+    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
+    const leaveBtn = screen.getByRole('button', {name: 'Leave Room'});
+    expect(leaveBtn).toBeInTheDocument();
+    fireEvent.click(leaveBtn);
+    expect(leaveRoomSpy).toHaveBeenCalledTimes(1);
+
+    // In localMode -> Leave Room is not rendered inside expanded details
+    rerender(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        localMode
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
+  });
+
+  it('TimerDisplay renders total cumulative overtime penalty across turns', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const settings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+    };
+    const now = Date.now();
+    const t0 = now - 200_000;
+    const evStart = createStartEvent(settings, players, 0, t0);
+    // Turn 1 (p1): 100s elapsed -> 40s overtime -> -10 pts penalty, cumulativeOvertime['p1'] = 40
+    const r1 = passCommand(foldEvents([evStart])!, 'p1', 'm1', t0 + 100_000);
+    if (!r1.ok) throw new Error(r1.message);
+    // Turn 2 (p2): 10s elapsed -> 0 overtime, back to p1 at t0 + 110_000
+    const r2 = passCommand(foldEvents([evStart, r1.event])!, 'p2', 'm2', t0 + 110_000);
+    if (!r2.ok) throw new Error(r2.message);
+
+    // Now at `now = t0 + 200_000`, p1 has 90s elapsed on Turn 3 -> 30s current turn overtime
+    // Cumulative overtime for p1 = 40 + 30 = 70s -> ceil(70/60) * 10 = 20 pts total!
+    const state = foldEvents([evStart, r1.event, r2.event])!;
+    const {rerender} = render(<TimerDisplay game={state} playerId="p1" clockOffsetMs={0} />);
+    expect(screen.getByText('(-20 pts)')).toBeInTheDocument();
+
+    // Also verify cumulative penalty stays displayed when paused in overtime
+    const pausedRes = pauseCommand(state, 'm1', now);
+    if (!pausedRes.ok) throw new Error(pausedRes.message);
+    const pausedState = foldEvents([evStart, r1.event, r2.event, pausedRes.event])!;
+    rerender(<TimerDisplay game={pausedState} playerId="p1" clockOffsetMs={0} />);
+    expect(screen.getByText('(-20 pts)')).toBeInTheDocument();
+  });
 });

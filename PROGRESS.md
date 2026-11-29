@@ -88,3 +88,11 @@
 - Tests: Added 5 failing-first M5 tests covering `validateRackReorder`, server multiset/socket-isolation/reset/rate-limit rules (`tests/server/protocol.test.ts`), and fixed draft gaps + Recall action bar + off-turn tap-to-bounce/swap UI (`tests/web/components.test.tsx`).
 - Deviations: None.
 
+### 2026-11-29  Minor Adjustments: Collapsible Banner Leave Room & Cumulative Overtime Penalties
+- Done:
+  - Updated `SPEC.md` §§6.1–6.3 for cumulative overtime tracking across turns, total cumulative penalty UI display, and the collapsible banner Exit/Leave Room button.
+  - Added `cumulativeOvertime` to `ClockState` (`src/engine/types.ts`), updated `createInitialClock`, `getProjectedPenalty`, and `applyTurnEndClock` (`src/engine/timer.ts`) to compute incremental turn penalties from cumulative overtime (`ceil(totalOvertime / 60) * penaltyPerMinute`), and preserved `cumulativeOvertime` across pause/resume/ending/undo transitions in `src/engine/reducer.ts`.
+  - Updated `TimerDisplay` (`src/web/components/TimerDisplay.tsx`) to display each player's total cumulative penalty (`(-N pts)`), including while paused in overtime.
+  - Added `Leave Room` inside the collapsible details section of the `GameWorkspace` (`src/web/screens/GameWorkspace.tsx`) notification banner for online rooms.
+- Tests: Updated `tests/engine/timer.test.ts` for cumulative multi-turn overtime penalties (chess & fixed) and added component tests in `tests/web/components.test.tsx` for the collapsible `Leave Room` button and `TimerDisplay` cumulative penalty rendering.
+- Deviations: None.

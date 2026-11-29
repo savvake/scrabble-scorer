@@ -227,6 +227,7 @@ function applySingleEffectiveEvent(
           banks: {...state.clock.banks},
           carrySeconds: elapsed,
           turnStartedAtMs: null,
+          cumulativeOvertime: {...state.clock.cumulativeOvertime},
         };
         state.status = 'paused';
       }
@@ -238,6 +239,7 @@ function applySingleEffectiveEvent(
           banks: {...state.clock.banks},
           carrySeconds: state.clock.carrySeconds,
           turnStartedAtMs: state.settings.timer.mode === 'none' ? null : event.atMs,
+          cumulativeOvertime: {...state.clock.cumulativeOvertime},
         };
         state.status = 'in_progress';
       }
@@ -251,6 +253,7 @@ function applySingleEffectiveEvent(
             banks: {...state.clock.banks},
             carrySeconds: elapsed,
             turnStartedAtMs: null,
+            cumulativeOvertime: {...state.clock.cumulativeOvertime},
           };
         }
         const leftovers: Record<PlayerId, string[]> = {};
@@ -272,6 +275,7 @@ function applySingleEffectiveEvent(
           banks: {...state.clock.banks},
           carrySeconds: state.clock.carrySeconds,
           turnStartedAtMs: state.settings.timer.mode === 'none' ? null : event.atMs,
+          cumulativeOvertime: {...state.clock.cumulativeOvertime},
         };
         state.status = 'in_progress';
       }
@@ -393,6 +397,7 @@ export function foldEvents(events: GameEvent[]): GameState | null {
           carrySeconds: target.elapsedSeconds,
           turnStartedAtMs:
             rebuilt.settings.timer.mode === 'none' || rebuilt.status === 'paused' ? null : ev.atMs,
+          cumulativeOvertime: {...rebuilt.clock.cumulativeOvertime},
         };
       } else {
         // ADJUST / SET_RACK undo: keep current clock running undisturbed
@@ -401,6 +406,7 @@ export function foldEvents(events: GameEvent[]): GameState | null {
           banks: {...prevClock.banks},
           carrySeconds: prevClock.carrySeconds,
           turnStartedAtMs: prevClock.turnStartedAtMs,
+          cumulativeOvertime: {...prevClock.cumulativeOvertime},
         };
       }
       state = rebuilt;

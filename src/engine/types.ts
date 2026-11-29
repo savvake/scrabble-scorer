@@ -81,6 +81,7 @@ export interface ClockState {
   banks: Record<PlayerId, number>;
   turnStartedAtMs: number | null;
   carrySeconds: number;
+  cumulativeOvertime: Record<PlayerId, number>;
 }
 
 export interface PlayerInfo {

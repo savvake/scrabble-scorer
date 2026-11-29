@@ -6,13 +6,16 @@ export function createInitialClock(
   startedAtMs: number | null,
 ): ClockState {
   const banks: Record<PlayerId, number> = {};
+  const cumulativeOvertime: Record<PlayerId, number> = {};
   for (const p of players) {
     banks[p.id] = timer.mode === 'chess' ? timer.seconds : 0;
+    cumulativeOvertime[p.id] = 0;
   }
   return {
     banks,
     turnStartedAtMs: timer.mode === 'none' ? null : startedAtMs,
     carrySeconds: 0,
+    cumulativeOvertime,
   };
 }
 
@@ -64,7 +67,9 @@ export function getProjectedPenalty(
 ): number {
   if (timer.mode === 'none') return 0;
   const overtime = getOvertimeSeconds(clock, activePlayerId, timer, nowMs);
-  return computePenaltyFromOvertime(overtime, timer.penaltyPerMinute);
+  const prevCumulative = clock.cumulativeOvertime?.[activePlayerId] ?? 0;
+  const totalOvertime = prevCumulative + overtime;
+  return computePenaltyFromOvertime(totalOvertime, timer.penaltyPerMinute);
 }
 
 export function applyTurnEndClock(
@@ -81,19 +86,31 @@ export function applyTurnEndClock(
         banks: {...clock.banks},
         turnStartedAtMs: null,
         carrySeconds: 0,
+        cumulativeOvertime: {...(clock.cumulativeOvertime ?? {})},
       },
     };
   }
 
   const elapsedSeconds = getElapsedSeconds(clock, nowMs);
   const allowed = getAllowedSeconds(clock, activePlayerId, timer);
-  const overtime = Math.max(0, elapsedSeconds - allowed);
-  const penalty = computePenaltyFromOvertime(overtime, timer.penaltyPerMinute);
+  const turnOvertime = Math.max(0, elapsedSeconds - allowed);
+
+  const prevCumulative = clock.cumulativeOvertime?.[activePlayerId] ?? 0;
+  const newCumulative = prevCumulative + turnOvertime;
+
+  const prevTotalPenalty = computePenaltyFromOvertime(prevCumulative, timer.penaltyPerMinute);
+  const newTotalPenalty = computePenaltyFromOvertime(newCumulative, timer.penaltyPerMinute);
+  const penalty = Math.max(0, newTotalPenalty - prevTotalPenalty);
 
   const nextBanks = {...clock.banks};
   if (timer.mode === 'chess') {
     nextBanks[activePlayerId] = Math.max(0, (nextBanks[activePlayerId] ?? 0) - elapsedSeconds);
   }
+
+  const nextCumulativeOvertime = {
+    ...(clock.cumulativeOvertime ?? {}),
+    [activePlayerId]: newCumulative,
+  };
 
   return {
     elapsedSeconds,
@@ -102,6 +119,7 @@ export function applyTurnEndClock(
       banks: nextBanks,
       turnStartedAtMs: nowMs,
       carrySeconds: 0,
+      cumulativeOvertime: nextCumulativeOvertime,
     },
   };
 }

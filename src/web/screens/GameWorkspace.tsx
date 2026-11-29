@@ -109,6 +109,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     backspaceDraft,
     toggleBlankPending,
     clearDraft,
+    leaveRoom,
   } = useAppStore();
 
   const [hostModalOpen, setHostModalOpen] = useState(false);
@@ -615,11 +616,20 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                     : STRINGS.lobby.distributionOff}
               </span>
             </span>
+            {!localMode && (
+              <button
+                type="button"
+                onClick={() => leaveRoom()}
+                className={`${showSurrender ? '' : 'ms-auto'} inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer`}
+              >
+                {STRINGS.lobby.leaveRoom}
+              </button>
+            )}
             {showSurrender && (
               <button
                 type="button"
                 onClick={() => setConfirmOutOpen(true)}
-                className="ms-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-950 cursor-pointer"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-950 cursor-pointer"
               >
                 <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                 {hasTilesOnRack ? STRINGS.play.surrender : STRINGS.play.outOfTiles}

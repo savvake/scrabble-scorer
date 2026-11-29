@@ -329,19 +329,22 @@ ClockState = {
   banks: Record<PlayerId, number>;   // chess: seconds left at start of this player's next/current turn
   turnStartedAtMs: number | null;    // null when paused, ending, lobby, or finished
   carrySeconds: number;              // seconds of the current turn already elapsed before turnStartedAtMs
+  cumulativeOvertime: Record<PlayerId, number>; // total accumulated overtime seconds across turns per player
 }
 elapsed(now)  = carrySeconds + (turnStartedAtMs ? (now - turnStartedAtMs)/1000 : 0)
 allowed       = chess ? banks[active] : seconds
-overtime(now) = max(0, elapsed - allowed)
-projectedPenalty(now) = ceil(overtime/60) * penaltyPerMinute
+turnOvertime(now) = max(0, elapsed - allowed)
+totalOvertime(active) = (cumulativeOvertime[active] || 0) + turnOvertime(now)
+projectedPenalty(active, now) = ceil(totalOvertime(active) / 60) * penaltyPerMinute
 ```
 When a turn ends (MOVE/PASS/EXCHANGE/SKIP_TURN):
-- `penalty = ceil(max(0, elapsed - allowed) / 60) * penaltyPerMinute`
-- chess: `banks[active] = max(0, banks[active] - elapsed)` (clamped, so overtime is never penalized twice)
+- Cumulative overtime is updated: `newCumulative = prevCumulative + turnOvertime`.
+- `penalty = ceil(newCumulative / 60) * penaltyPerMinute - ceil(prevCumulative / 60) * penaltyPerMinute` (incremental penalty based on cumulative overtime).
+- chess: `banks[active] = max(0, banks[active] - elapsed)` (clamped, so overtime is never penalized twice).
 - next player's `carrySeconds = 0`, `turnStartedAtMs = event.atMs`.
 
 **Required tests:**
-- Chess, bank 60 s, penalty 10: turn uses 130 s -> overtime 70 -> ceil(70/60) = 2 -> **-20**, bank becomes 0. Next turn of 45 s -> **-10**.
+- Chess, bank 60 s, penalty 10: turn uses 130 s -> overtime 70 -> ceil(70/60) = 2 -> **-20**, bank becomes 0. Next turn of 45 s (total cumulative 115 s -> ceil(115/60) = 2 -> 20 total, incremental 0).
 - Fixed 120 s: 120 s exactly -> 0; 121 s -> **-10**; 241 s -> **-30**.
 - Pause: PAUSE at 30 s elapsed, RESUME later: elapsed stays 30 s plus time after resume.
 - Undo carry behavior from 5.9.
@@ -349,11 +352,12 @@ When a turn ends (MOVE/PASS/EXCHANGE/SKIP_TURN):
 
 ### 6.2 Sync
 - Server events carry server time (`atMs`). Every state broadcast includes `serverNowMs`. Clients compute `offset = serverNowMs - Date.now()` on receipt and render with `Date.now() + offset`. UI ticks every 250 ms. The client never decides a penalty; the server computes it when the turn ends.
-- Timer expiry **MUST NOT** auto-skip in v1. The clock shows overtime in red with the projected penalty.
+- Timer expiry **MUST NOT** auto-skip in v1. The clock shows overtime in red with the total cumulative penalty.
 
 ### 6.3 UI
-- Active player's phone: full-width banner "YOUR TURN" with big countdown (bank or turn time), pulsing border; turns red in overtime with "-N pts" projected.
+- Active player's phone: full-width banner "YOUR TURN" with big countdown (bank or turn time), pulsing border; turns red in overtime with total cumulative penalty (-N pts).
 - Big screen: all banks (chess) or the active timer (fixed); active player's row highlighted.
+- Collapsible notification top banner includes player details and an Exit Room / Leave Room button for online rooms.
 - Optional later: beep at 10 s remaining.
 
 ---

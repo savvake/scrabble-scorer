@@ -56,9 +56,13 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
     remaining = timer.seconds;
   }
 
-  const overtime = Math.max(0, -remaining);
-  const projectedPenalty = computePenaltyFromOvertime(overtime, timer.penaltyPerMinute);
-  const inOvertime = overtime > 0;
+  const isActiveOrPausedTurn =
+    activePlayer?.id === playerId && (game.status === 'in_progress' || game.status === 'paused');
+  const turnOvertime = Math.max(0, -remaining);
+  const prevCumulative = game.clock.cumulativeOvertime?.[playerId] ?? 0;
+  const totalOvertime = prevCumulative + (isActiveOrPausedTurn ? turnOvertime : 0);
+  const totalPenalty = computePenaltyFromOvertime(totalOvertime, timer.penaltyPerMinute);
+  const inOvertime = isActiveOrPausedTurn && turnOvertime > 0;
 
   return (
     <span
@@ -67,9 +71,9 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
       } ${inOvertime ? 'text-red-700' : isActive ? 'text-emerald-900' : 'text-slate-600'}`}
     >
       {formatClockSeconds(remaining)}
-      {inOvertime && projectedPenalty > 0 && (
+      {totalPenalty > 0 && (
         <span className="ms-1.5 font-sans text-xs font-semibold text-red-700">
-          (-{projectedPenalty} pts)
+          (-{totalPenalty} pts)
         </span>
       )}
     </span>
