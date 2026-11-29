@@ -745,7 +745,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                     canAct={canAct}
                     canEditRack={canEditMyRack}
                     hasCursor={Boolean(cursor)}
-                    cursorKey={cursor ? `${cursor.r},${cursor.c},${cursor.dir}` : 'none'}
                     onLockRack={onLockRack}
                     onPlaceTile={(sym, slotIndex) => {
                       placeFromRackSlot(game, sym, slotIndex);

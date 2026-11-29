@@ -134,8 +134,8 @@ export function RackDock({
   const [inputText, setInputText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [exchangeIdx, setExchangeIdx] = useState<number[]>([]);
-  const [swapSelection, setSwapSelection] = useState<{key: string; idx: number} | null>(null);
-  const [reorderToggled, setReorderToggled] = useState<{cursorKey: string} | null>(null);
+  const bouncingRackIndex = useAppStore((s) => s.bouncingRackIndex);
+  const setBouncingRackIndex = useAppStore((s) => s.setBouncingRackIndex);
 
   const {tileSet} = settings;
   const isAuto = settings.distributionMode === 'auto';
@@ -174,39 +174,23 @@ export function RackDock({
     }
   }
 
-  const rackIdentityKey = rack.join('\u0000');
-  const stagedKey = stagedFlags.map((f) => (f ? '1' : '0')).join('');
-  const swapStateKey = `${rackIdentityKey}|${cursorKey}|${stagedKey}`;
-  const manualReorderOn = Boolean(canAct && hasCursor) && reorderToggled?.cursorKey === cursorKey;
-  const reorderActive = !canAct || !hasCursor || manualReorderOn;
-  const selectedSwapIdx =
-    reorderActive &&
-    swapSelection &&
-    swapSelection.key === swapStateKey &&
-    swapSelection.idx >= 0 &&
-    swapSelection.idx < rack.length &&
-    !stagedFlags[swapSelection.idx]
-      ? swapSelection.idx
-      : null;
+  const activeBouncingIdx = bouncingRackIndex;
 
   const handleTileClick = (sym: string, idx: number) => {
-    if (!reorderActive) {
+    if (canAct && hasCursor) {
       onPlaceTile(sym, idx);
       return;
     }
-    if (selectedSwapIdx === null) {
-      setSwapSelection({key: swapStateKey, idx});
+    if (activeBouncingIdx === null) {
+      setBouncingRackIndex(idx);
       return;
     }
-    if (selectedSwapIdx === idx) {
-      setSwapSelection(null);
+    if (activeBouncingIdx === idx) {
+      setBouncingRackIndex(null);
       return;
     }
-    const nextRack = [...rack];
-    const tmp = nextRack[selectedSwapIdx]!;
-    nextRack[selectedSwapIdx] = nextRack[idx]!;
-    nextRack[idx] = tmp;
-    setSwapSelection(null);
+    const nextRack = swapRackSlots(rack, activeBouncingIdx, idx);
+    setBouncingRackIndex(null);
     onReorderRack?.(nextRack);
   };
 
@@ -334,19 +318,6 @@ export function RackDock({
           >
             <Undo2 className="h-5 w-5" aria-hidden="true" />
           </Badge>
-          {canAct && hasCursor && (
-            <Badge
-              label={STRINGS.play.reorderRack}
-              active={manualReorderOn}
-              onClick={() => {
-                setSwapSelection(null);
-                setReorderToggled(manualReorderOn ? null : {cursorKey});
-              }}
-              disabled={rack.length < 2}
-            >
-              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
-            </Badge>
-          )}
           {onLockRack && (
             <Badge label={STRINGS.play.hideRack} onClick={onLockRack}>
               <EyeOff className="h-5 w-5" aria-hidden="true" />
@@ -413,7 +384,7 @@ export function RackDock({
           const sym = rack[idx]!;
           const pts =
             sym === '?' ? 0 : (symbolMap.get(normalizeSymbol(sym, tileSet.locale))?.points ?? 0);
-          const isBouncing = reorderActive && selectedSwapIdx === idx;
+          const isBouncing = activeBouncingIdx === idx;
           return (
             <button
               key={`tile-${idx}`}
