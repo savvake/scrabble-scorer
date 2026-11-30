@@ -161,7 +161,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const activePlayer = game.players[game.turnIndex];
   const isMyTurn = localMode || (myRole === 'player' && activePlayer?.memberId === myMemberId);
   const canAct = game.status === 'in_progress' && (isMyTurn || isHost);
-  const myPlayer = game.players.find((p) => p.memberId === myMemberId);
 
   const inOvertime =
     Boolean(activePlayer) &&
