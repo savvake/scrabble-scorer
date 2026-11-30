@@ -16,7 +16,7 @@ export const PWAInstallButton: React.FC = () => {
         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
         <Download className="w-3.5 h-3.5" aria-hidden="true" />
-        <span className="hidden md:inline">Install App<span>
+        <span className="hidden md:inline">Install App</span>
       </button>
     );
   }
@@ -29,7 +29,7 @@ export const PWAInstallButton: React.FC = () => {
           onClick={() => setShowIOSGuide(true)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <span className="hidden md:inline">Install App<span>
+          <span className="hidden md:inline">Install App</span>
         </button>
         {showIOSGuide && (
           <div
