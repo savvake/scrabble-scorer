@@ -183,6 +183,12 @@ export function RackDock({
       : null;
 
   const handleTileClick = (sym: string, idx: number) => {
+    if (updateOpen) {
+      setError(null);
+      setBouncingRackIndex(null);
+      onSetRack(rack.filter((_, i) => i !== idx));
+      return;
+    }
     if (canAct && hasCursor) {
       onPlaceTile(sym, idx);
       return;
@@ -360,7 +366,9 @@ export function RackDock({
       <div
         data-testid="rack-slots"
         dir={tileSet.direction}
-        className="flex items-stretch gap-1.5 rounded-2xl bg-amber-900 p-2 shadow-2xl ring-1 ring-amber-950/40"
+        className={`flex items-stretch gap-1.5 rounded-2xl bg-amber-900 p-2 shadow-2xl ring-1 ring-amber-950/40 ${
+          updateOpen ? 'relative z-50' : ''
+        }`}
       >
         {Array.from({length: totalSlots}, (_, idx) => {
           if (idx >= rack.length) {
