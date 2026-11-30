@@ -161,6 +161,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const activePlayer = game.players[game.turnIndex];
   const isMyTurn = localMode || (myRole === 'player' && activePlayer?.memberId === myMemberId);
   const canAct = game.status === 'in_progress' && (isMyTurn || isHost);
+  const myPlayer = game.players.find((p) => p.memberId === myMemberId);
 
   const inOvertime =
     Boolean(activePlayer) &&
@@ -456,10 +457,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         {/* Row 1: room info, sound cue, view toggle, details chevron */}
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1 truncate text-xs text-slate-700">
-            {roomCode && (
-              <span className="font-mono font-bold text-slate-900">Room {roomCode}</span>
-            )}
-            {localMode && <span className="font-semibold text-slate-900">Offline Quick Play</span>}
+            <span className="hidden md:inline font-medium text-slate-500">{STRINGS.play.signedInAs}: </span>
+            <strong className="text-xl font-semibold text-slate-950">
+              <bdi>{myDisplayName}</bdi>
+            </strong>
           </div>
 
           {game.settings.timer.mode !== 'none' && (
@@ -511,39 +512,48 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           )}
         </div>
 
-        {/* Row 2: turn and timer */}
+        {/* Row 2: turn, and timers */}
         {activePlayer && (
           <div className="flex items-center justify-between gap-3">
-            <div>
-              {isMyTurn ? (
-                <div
-                  className={`flex items-center gap-2 text-xs sm:text-sm font-bold tracking-wide ${
-                    inOvertime ? 'text-red-800' : 'text-emerald-900'
-                  }`}
-                >
-                  {inOvertime && <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
-                  <span>{localMode ? `TURN: ${activePlayer.name}` : STRINGS.play.yourTurn}</span>
-                  {inOvertime && (
-                    <span className="rounded bg-red-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      {STRINGS.play.overtimeBadge}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div className="text-sm font-semibold text-slate-900">
-                  {STRINGS.play.notYourTurn} <bdi>{activePlayer.name}</bdi> is playing
-                </div>
-              )}
-            </div>
-            {game.settings.timer.mode !== 'none' && (
-              <div className="text-end">
-                <TimerDisplay
-                  game={game}
-                  playerId={activePlayer.id}
-                  clockOffsetMs={clockOffsetMs}
-                />
-              </div>
+          <div className="min-w-0">
+          {isMyTurn ? (
+            <div
+            className={`flex items-center gap-2 text-xs sm:text-sm font-bold tracking-wide ${
+              inOvertime ? 'text-red-800' : 'text-emerald-900'
+            }`}
+            >
+            {inOvertime && <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
+            <span>{localMode ? `TURN: ${activePlayer.name}` : STRINGS.play.yourTurn}</span>
+            {inOvertime && (
+              <span className="rounded bg-red-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              {STRINGS.play.overtimeBadge}
+              </span>
             )}
+            </div>
+          ) : (
+            <div className="text-sm font-semibold text-slate-900">
+            <span className="hidden md:inline">{STRINGS.play.notYourTurn} </span>
+            <bdi>{activePlayer.name}</bdi> is playing
+            {game.settings.timer.mode !== 'none' && (
+              <span className="ms-2 inline-block">
+              <TimerDisplay game={game} playerId={activePlayer.id} clockOffsetMs={clockOffsetMs} />
+              </span>
+            )}
+            </div>
+          )}
+          </div>
+
+          {game.settings.timer.mode !== 'none' && myPlayer && (
+            <div
+            className={`text-end tabular-nums rounded px-2 py-1 font-black ${
+              isMyTurn
+              ? `text-2xl ${inOvertime ? 'bg-red-900 text-red-300' : 'bg-emerald-950 text-amber-300'}`
+              : 'text-xl bg-slate-800 text-slate-100'
+            }`}
+            >
+            <TimerDisplay game={game} playerId={myPlayer.id} clockOffsetMs={clockOffsetMs} />
+            </div>
+          )}
           </div>
         )}
 
@@ -575,10 +585,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         {(activeView === 'board' || detailsOpen) && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200/80 pt-2 text-xs text-slate-700">
             <span className="inline-flex items-center gap-1.5">
-              <span className="font-medium text-slate-500">{STRINGS.play.signedInAs}: </span>
-              <strong className="font-semibold text-slate-950">
-                <bdi>{myDisplayName}</bdi>
-              </strong>
+              {roomCode && (
+                <span className="font-mono font-bold text-slate-900">Room: {roomCode}</span>
+              )}
+              {localMode && <span className="font-semibold text-slate-900">Offline Quick Play</span>}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="font-medium text-slate-500">{STRINGS.play.roleLabel}: </span>
