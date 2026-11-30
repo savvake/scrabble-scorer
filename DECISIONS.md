@@ -15,3 +15,4 @@
 - **Arabic built-in set**: `BUILTIN_ARABIC_SET` (`builtin-ar-100`, 100 tiles, `ar`, RTL) seeded in SQLite and exposed in `TileSetsScreen`, `LocalGameScreen`, and `tileSetCache`.
 - **`"Duplicate & Edit"`**: Read-only tile-set editor banner action (plus Library `"Duplicate"` action) allowing one-click cloning of built-in or unowned tile sets into editable copies.
 - **Preview routes (`src/web/screens/preview.tsx`, `src/web/screens/preview2.tsx`, `src/web/screens/previewFixture.ts`)**: Kept intentionally as standalone UI preview fixtures.
+- **Blank letter selection modal (`SPEC.md` §10.2)**: Unified blank letter selection across `'off'`, `'manual'`, and `'auto'` modes into the shared `Popup` modal (`src/web/components/Popup.tsx`) instead of an inline page section.

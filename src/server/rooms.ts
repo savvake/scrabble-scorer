@@ -786,7 +786,11 @@ export class RoomManager {
           };
         }
         const activePlayer = room.game.players[room.game.turnIndex];
-        if (!actor.isHost && (actor.role !== 'player' || actor.id !== activePlayer.memberId)) {
+        const allowHostOverride = !isStrictRackMode(room.game.settings.distributionMode);
+        if (
+          (!allowHostOverride || !actor.isHost) &&
+          (actor.role !== 'player' || actor.id !== activePlayer.memberId)
+        ) {
           if (actor.role === 'player') {
             return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
           }
@@ -806,7 +810,11 @@ export class RoomManager {
           return {ack: err('WRONG_PHASE', 'Cannot pass in this phase.')};
         }
         const activePlayer = room.game.players[room.game.turnIndex];
-        if (!actor.isHost && (actor.role !== 'player' || actor.id !== activePlayer.memberId)) {
+        const allowHostOverride = !isStrictRackMode(room.game.settings.distributionMode);
+        if (
+          (!allowHostOverride || !actor.isHost) &&
+          (actor.role !== 'player' || actor.id !== activePlayer.memberId)
+        ) {
           if (actor.role === 'player') {
             return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
           }
@@ -824,7 +832,11 @@ export class RoomManager {
           return {ack: err('WRONG_PHASE', 'Cannot exchange in this phase.')};
         }
         const activePlayer = room.game.players[room.game.turnIndex];
-        if (!actor.isHost && (actor.role !== 'player' || actor.id !== activePlayer.memberId)) {
+        const allowHostOverride = !isStrictRackMode(room.game.settings.distributionMode);
+        if (
+          (!allowHostOverride || !actor.isHost) &&
+          (actor.role !== 'player' || actor.id !== activePlayer.memberId)
+        ) {
           if (actor.role === 'player') {
             return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
           }

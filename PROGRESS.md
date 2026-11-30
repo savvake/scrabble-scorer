@@ -96,3 +96,23 @@
   - Added `Leave Room` inside the collapsible details section of the `GameWorkspace` (`src/web/screens/GameWorkspace.tsx`) notification banner for online rooms.
 - Tests: Updated `tests/engine/timer.test.ts` for cumulative multi-turn overtime penalties (chess & fixed) and added component tests in `tests/web/components.test.tsx` for the collapsible `Leave Room` button and `TimerDisplay` cumulative penalty rendering.
 - Deviations: None.
+
+### 2026-11-30  Blank Letter Selection Modal (`SPEC.md` §10.2)
+- Done:
+  - Updated `SPEC.md` §10.2 and `DECISIONS.md` to reflect modal blank letter selection across `'off'`, `'manual'`, and `'auto'` modes.
+  - Extracted `Popup` from `src/web/components/RackDock.tsx` into `src/web/components/Popup.tsx`, simplified `src/web/components/TilePalette.tsx`, and rendered the unified blank letter chooser inside `Popup` in `src/web/screens/GameWorkspace.tsx`.
+- Tests: Updated blank-tile test assertions and added strict-rack cancel & `'off'`-mode modal tests in `tests/web/components.test.tsx`.
+- Deviations: None.
+
+### 2026-11-30  Host Rack vs. Host Override Controls (`SPEC.md` §19)
+- Done:
+  - Added `SPEC.md` §19 (and cross-referenced in §14.2) specifying that in strict-rack modes (`manual`, `auto`), the host's personal rack (`RackDock`: tile placement, `Submit Move`, `Pass`, `Exchange`) is strictly for the host's own turn, while host overrides use `HostBubbles` / Host Controls.
+  - Updated `GameWorkspace.tsx` (`canAct`) to require `isMyTurn` in strict-rack modes and updated `RoomManager` (`src/server/rooms.ts`) to reject out-of-turn `PLAY_MOVE`, `PASS`, and `EXCHANGE` intents from non-active hosts in strict-rack modes (`NOT_YOUR_TURN` / `FORBIDDEN`), while keeping `SKIP_TURN` and `'off'`-mode overrides intact.
+- Tests: Added failing-first tests in `tests/web/components.test.tsx` and `tests/server/protocol.test.ts` verifying both UI disabling and server enforcement.
+- Deviations: None.
+
+### 2026-11-30  Specification Archive (`SPEC.v1.0.md`) & Systematic Consolidation (`SPEC.md`)
+- Done: Archived the pre-tidy `SPEC.md` verbatim to `SPEC.v1.0.md` and rewrote `SPEC.md` into a 13-section feature-organized specification consolidating v1.0 (§§1–13), `manual` (§14), `auto` (§15), deferred v1.3 (§16), M4 offline/curtain (§17), M5 live reorder/draft slots (§18), host rack vs. host override separation (§19), cumulative overtime, collapsible banner Leave Room, unified blank modal, and `DECISIONS.md` entries (`ENV-1`, `PWA-1`, `QA-1`, `OPS-1`, `RACK-1..3`, `UNSPEC-1`).
+- Audited: Flagged specification conflicts (D19 vs. `BUILTIN_ARABIC_SET`, `LocalGameScreen` `'rtl'` vs. `'builtin-ar-100'` mismatch, D1 vs. §19, legacy `RackShelf`/`HostControls` vs. `RackDock`/`HostBubbles`/`HostCtlModal`, kicked member history attribution, `UNDO` replay interaction) and unimplemented items (v1.3 deferred `ADJUST_TIME`/`ADJUST_MOVE`, phone auto-zoom on tap, Playwright E2E, offline custom `scorelessTurnLimit` setting).
+- Deviations: Documentation-only change; no source code or tests modified.
+

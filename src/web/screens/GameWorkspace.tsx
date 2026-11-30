@@ -22,6 +22,7 @@ import {MoveHistory} from '../components/MoveHistory.tsx';
 import {MovePreview} from '../components/MovePreview.tsx';
 import {HostBubbles} from '../components/HostBubbles.tsx';
 import {LogDrawer} from '../components/LogDrawer.tsx';
+import {Popup} from '../components/Popup.tsx';
 import {RackDock} from '../components/RackDock.tsx';
 import {Scoreboard} from '../components/Scoreboard.tsx';
 import {SpectatorRackPanel} from '../components/SpectatorRackPanel.tsx';
@@ -158,9 +159,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     };
   }, [activeView]);
 
+  const isStrictRack = isStrictRackMode(game.settings.distributionMode);
   const activePlayer = game.players[game.turnIndex];
   const isMyTurn = localMode || (myRole === 'player' && activePlayer?.memberId === myMemberId);
-  const canAct = game.status === 'in_progress' && (isMyTurn || isHost);
+  const canAct = game.status === 'in_progress' && (isStrictRack ? isMyTurn : isMyTurn || isHost);
 
   const inOvertime =
     Boolean(activePlayer) &&
@@ -294,7 +296,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         STRINGS.play.roleHost)
       : null;
 
-  const isStrictRack = isStrictRackMode(game.settings.distributionMode);
   const currentPlayingPlayer = myPlayer ?? (localMode ? activePlayer : undefined);
   const myRack = currentPlayingPlayer
     ? (game.myRack ??
@@ -801,7 +802,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                   />
                 ))}
 
-              {(!isStrictRack || (blankPending && !rackLocked)) && (
+              {!isStrictRack && (
                 <div className="rounded-xl border border-slate-200 bg-white p-2 lg:p-4">
                   <TilePalette
                     tileSet={game.settings.tileSet}
@@ -887,6 +888,44 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         onKick={onKick}
         onTransferHost={onTransferHost}
       />
+
+      {blankPending && activeView === 'play' && canAct && !rackLocked && (
+        <Popup
+          title={STRINGS.play.blankPrompt}
+          onClose={() => {
+            toggleBlankPending();
+            setFocusTick((t) => t + 1);
+          }}
+        >
+          {entryError && (
+            <p role="alert" className="text-xs font-medium text-rose-700">
+              {entryError}
+            </p>
+          )}
+          <div
+            dir={game.settings.tileSet.direction}
+            className="flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="Blank tile letter choices"
+          >
+            {game.settings.tileSet.tiles.map((t) => (
+              <button
+                key={t.symbol}
+                type="button"
+                aria-label={`Place ${t.symbol} (${t.points} pts)`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  placeFromPalette(game, t.symbol);
+                  setFocusTick((tTick) => tTick + 1);
+                }}
+                className="min-h-[44px] min-w-[44px] px-2 flex items-center justify-center rounded-lg border border-dashed border-amber-400 bg-amber-50 font-bold text-base text-amber-950 shadow-xs hover:bg-amber-100 active:scale-95 transition-transform cursor-pointer"
+              >
+                <bdi>{t.symbol}</bdi>
+              </button>
+            ))}
+          </div>
+        </Popup>
+      )}
     </main>
   );
 };

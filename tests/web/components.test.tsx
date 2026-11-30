@@ -1260,14 +1260,23 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.click(screen.getByRole('button', {name: /^Place tile A/i}));
     expect(useAppStore.getState().draftTiles).toEqual([{r: 7, c: 7, symbol: 'A', blank: false}]);
 
-    // Tap blank rack tile '?' -> enters blank selection mode and shows letter chooser
+    // Tap blank rack tile '?' -> opens blank selection modal dialog without inline TilePalette
     fireEvent.click(screen.getByRole('button', {name: /Place blank tile/i}));
-    expect(screen.getByText(/Choose the letter this blank tile represents/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /Place E/i}));
+    const blankDialog = screen.getByRole('dialog', {
+      name: /Choose the letter this blank tile represents/i,
+    });
+    expect(blankDialog).toBeInTheDocument();
+    expect(
+      within(blankDialog).queryByRole('button', {name: /Backspace last placed tile/i}),
+    ).not.toBeInTheDocument();
+    fireEvent.click(within(blankDialog).getByRole('button', {name: /Place E/i}));
     expect(useAppStore.getState().draftTiles).toEqual([
       {r: 7, c: 7, symbol: 'A', blank: false},
       {r: 7, c: 8, symbol: 'E', blank: true},
     ]);
+    expect(
+      screen.queryByRole('dialog', {name: /Choose the letter this blank tile represents/i}),
+    ).not.toBeInTheDocument();
   });
 
   it('Milestone 2 UI - Big Screen Privacy: player switching to Big Screen sees tile-back counts & Unseen Tiles without opponent letters', () => {
@@ -2535,5 +2544,235 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const pausedState = foldEvents([evStart, r1.event, r2.event, pausedRes.event])!;
     rerender(<TimerDisplay game={pausedState} playerId="p1" clockOffsetMs={0} />);
     expect(screen.getByText('(-20 pts)')).toBeInTheDocument();
+  });
+
+  it('Blank letter chooser renders as a modal in both strict-rack and off modes and closes on cancel', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: false, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    const r1 = setRackCommand(foldEvents([evStart])!, 'p1', ['?'], 'm1', 1100);
+    if (!r1.ok) throw new Error(r1.message);
+    const manualGame = projectGameStateForViewer(foldEvents([evStart, r1.event])!, 'player', 'p1');
+
+    useAppStore.setState({
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: {r: 7, c: 7, dir: 'along'},
+      blankPending: false,
+      pendingBlankSlotIndex: null,
+      viewModeOverride: null,
+    });
+
+    const {rerender} = render(
+      <GameWorkspace
+        game={manualGame}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={vi.fn()}
+      />,
+    );
+
+    // Open blank modal via rack '?' tile, then cancel via dialog Close button
+    fireEvent.click(screen.getByRole('button', {name: /Place blank tile/i}));
+    const manualDialog = screen.getByRole('dialog', {
+      name: /Choose the letter this blank tile represents/i,
+    });
+    expect(manualDialog).toBeInTheDocument();
+    fireEvent.click(within(manualDialog).getByRole('button', {name: 'Close'}));
+    expect(useAppStore.getState().blankPending).toBe(false);
+    expect(
+      screen.queryByRole('dialog', {name: /Choose the letter this blank tile represents/i}),
+    ).not.toBeInTheDocument();
+
+    // Switch to 'off' mode: tapping palette '?' opens the same modal rather than an inline banner
+    const offGame = foldEvents([
+      createStartEvent(
+        {
+          tileSet: BUILTIN_ENGLISH_SET,
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          scorelessTurnLimit: 6,
+          distributionMode: 'off',
+        },
+        players,
+        0,
+        2000,
+      ),
+    ])!;
+    useAppStore.setState({
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: {r: 7, c: 7, dir: 'along'},
+      blankPending: false,
+      pendingBlankSlotIndex: null,
+    });
+
+    rerender(
+      <GameWorkspace
+        game={offGame}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTitle('Place a blank tile (0 pts)'));
+    const offDialog = screen.getByRole('dialog', {
+      name: /Choose the letter this blank tile represents/i,
+    });
+    expect(offDialog).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Cancel Blank/i})).not.toBeInTheDocument();
+    fireEvent.click(within(offDialog).getByRole('button', {name: /Place Q/i}));
+    expect(useAppStore.getState().draftTiles).toEqual([{r: 7, c: 7, symbol: 'Q', blank: true}]);
+    expect(
+      screen.queryByRole('dialog', {name: /Choose the letter this blank tile represents/i}),
+    ).not.toBeInTheDocument();
+  });
+
+  it('SPEC 19: host RackDock (tile placement, Submit, Pass, Exchange) is strictly for host own turn; overrides use HostBubbles', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    const r1 = setRackCommand(foldEvents([evStart])!, 'p1', ['A', 'B'], 'm1', 1100);
+    if (!r1.ok) throw new Error(r1.message);
+    const r2 = setRackCommand(foldEvents([evStart, r1.event])!, 'p2', ['C', 'D'], 'm2', 1200);
+    if (!r2.ok) throw new Error(r2.message);
+    const turn0State = foldEvents([evStart, r1.event, r2.event])!;
+    const p1TurnView = projectGameStateForViewer(turn0State, 'player', 'p1');
+
+    // Host's own turn (turnIndex 0): RackDock Pass calls onPass (not onSkipTurn)
+    const onPass = vi.fn();
+    const onSkipTurn = vi.fn();
+    const onSubmitMove = vi.fn();
+    useAppStore.setState({
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: {r: 7, c: 7, dir: 'along'},
+      blankPending: false,
+      pendingBlankSlotIndex: null,
+      bouncingRackIndex: null,
+      viewModeOverride: null,
+    });
+
+    const {rerender} = render(
+      <GameWorkspace
+        game={p1TurnView}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={onSubmitMove}
+        onPass={onPass}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={onSkipTurn}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={vi.fn()}
+      />,
+    );
+
+    const passBtnTurn0 = screen.getByRole('button', {name: /^Pass$/i});
+    expect(passBtnTurn0).not.toBeDisabled();
+    fireEvent.click(passBtnTurn0);
+    fireEvent.click(screen.getByRole('button', {name: /Confirm Pass/i}));
+    expect(onPass).toHaveBeenCalledTimes(1);
+    expect(onSkipTurn).not.toHaveBeenCalled();
+
+    // Advance to Bob's turn (turnIndex 1): host's RackDock turn actions must be disabled,
+    // while HostBubbles Skip Turn remains enabled for overriding Bob's turn.
+    const passRes = passCommand(turn0State, 'p1', 'm1', 1300);
+    if (!passRes.ok) throw new Error(passRes.message);
+    const turn1State = foldEvents([evStart, r1.event, r2.event, passRes.event])!;
+    const bobTurnHostView = projectGameStateForViewer(turn1State, 'player', 'p1');
+
+    useAppStore.setState({
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: null,
+      blankPending: false,
+      pendingBlankSlotIndex: null,
+      bouncingRackIndex: null,
+    });
+
+    rerender(
+      <GameWorkspace
+        game={bobTurnHostView}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={onSubmitMove}
+        onPass={onPass}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={onSkipTurn}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onSetRack={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', {name: /^Pass$/i})).toBeDisabled();
+    expect(screen.getByRole('button', {name: /^Exchange$/i})).toBeDisabled();
+    expect(screen.getByRole('gridcell', {name: /Row 8 Column 8/i})).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', {name: /Show host controls/i}));
+    const skipBubble = screen.getByRole('button', {name: /Skip Turn/i});
+    expect(skipBubble).not.toBeDisabled();
+    fireEvent.click(skipBubble);
+    expect(onSkipTurn).toHaveBeenCalledTimes(1);
   });
 });

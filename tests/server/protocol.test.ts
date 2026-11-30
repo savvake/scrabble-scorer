@@ -1265,4 +1265,84 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     });
     expect(bobRes.ok).toBe(true);
   });
+
+  it('SPEC 19: in strict-rack mode, host PASS on own turn logs normal PASS, out-of-turn PASS/PLAY_MOVE/EXCHANGE from host are rejected, and SKIP_TURN overrides other player', async () => {
+    const {url} = await startTestServer(true);
+    const hostSock = await connectClient(url);
+    const p2Sock = await connectClient(url);
+
+    const cRes = await emitIntent<{roomCode: string; memberId: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    expect(cRes.ok).toBe(true);
+    const roomCode = cRes.ok ? cRes.data!.roomCode : '';
+    const hostId = cRes.ok ? cRes.data!.memberId : '';
+
+    const jRes = await emitIntent<{memberId: string}>(p2Sock, {
+      type: 'JOIN_ROOM',
+      code: roomCode,
+      name: 'Bob',
+      role: 'player',
+    });
+    expect(jRes.ok).toBe(true);
+    const bobId = jRes.ok ? jRes.data!.memberId : '';
+
+    await emitIntent(hostSock, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    });
+
+    const startWait = waitForState(hostSock, (s) => s.game !== null);
+    await emitIntent(hostSock, {type: 'START_GAME'});
+    await startWait;
+
+    expect((await emitIntent(hostSock, {type: 'SET_RACK', symbols: ['H', 'I']})).ok).toBe(true);
+    expect((await emitIntent(p2Sock, {type: 'SET_RACK', symbols: ['A', 'T']})).ok).toBe(true);
+
+    // 1. Host's own turn (turnIndex 0): PASS is recorded as a normal PASS (playerId === byMemberId === hostId)
+    const afterHostPassWait = waitForState(hostSock, (s) => s.game?.turnIndex === 1);
+    expect((await emitIntent(hostSock, {type: 'PASS'})).ok).toBe(true);
+    const afterHostPass = await afterHostPassWait;
+    const lastEv = afterHostPass.game?.events[afterHostPass.game.events.length - 1];
+    expect(lastEv?.type).toBe('PASS');
+    if (lastEv?.type === 'PASS') {
+      expect(lastEv.playerId).toBe(hostId);
+      expect(lastEv.byMemberId).toBe(hostId);
+    }
+
+    // 2. Bob's turn (turnIndex 1): host cannot use rack actions (PASS, PLAY_MOVE, EXCHANGE) out of turn
+    expect(await emitIntent(hostSock, {type: 'PASS'})).toMatchObject({
+      ok: false,
+      code: 'NOT_YOUR_TURN',
+    });
+    expect(
+      await emitIntent(hostSock, {
+        type: 'PLAY_MOVE',
+        tiles: [
+          {r: 7, c: 6, symbol: 'H', blank: false},
+          {r: 7, c: 7, symbol: 'I', blank: false},
+        ],
+      }),
+    ).toMatchObject({ok: false, code: 'NOT_YOUR_TURN'});
+    expect(await emitIntent(hostSock, {type: 'EXCHANGE', symbols: ['H']})).toMatchObject({
+      ok: false,
+      code: 'NOT_YOUR_TURN',
+    });
+
+    // 3. Host uses SKIP_TURN (HostBubbles) to skip Bob's turn -> advances back to Alice
+    const afterSkipWait = waitForState(hostSock, (s) => s.game?.turnIndex === 0);
+    expect((await emitIntent(hostSock, {type: 'SKIP_TURN'})).ok).toBe(true);
+    const afterSkip = await afterSkipWait;
+    const skipEv = afterSkip.game?.events[afterSkip.game.events.length - 1];
+    expect(skipEv?.type).toBe('SKIP_TURN');
+    if (skipEv?.type === 'SKIP_TURN') {
+      expect(skipEv.playerId).toBe(bobId);
+      expect(skipEv.byMemberId).toBe(hostId);
+    }
+  });
 });
