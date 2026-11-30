@@ -156,6 +156,17 @@ export const IntentSchema = z.discriminatedUnion('type', [
     memberId: z.string().min(1).max(64),
   }),
   z.object({
+    type: z.literal('ADD_PROXY'),
+    clientIntentId: z.string().max(64).optional(),
+    name: z.string().min(1).max(120),
+  }),
+  z.object({
+    type: z.literal('REMOVE_PROXY'),
+    clientIntentId: z.string().max(64).optional(),
+    proxyId: z.string().min(1).max(64).optional(),
+    playerId: z.string().min(1).max(64).optional(),
+  }),
+  z.object({
     type: z.literal('REMATCH'),
     clientIntentId: z.string().max(64).optional(),
   }),

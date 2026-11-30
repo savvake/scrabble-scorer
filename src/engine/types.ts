@@ -89,6 +89,7 @@ export interface PlayerInfo {
   memberId: MemberId;
   name: string;
   color: string;
+  isProxy?: boolean;
 }
 
 export type DistributionMode = 'off' | 'manual' | 'auto';
@@ -317,6 +318,7 @@ export interface LobbySettings {
   tileSet: TileSet;
   timer: TimerSettings;
   scorelessTurnLimit: number;
-  turnOrder: MemberId[];
+  turnOrder: string[];
   distributionMode?: DistributionMode;
+  proxyPlayers?: PlayerInfo[];
 }

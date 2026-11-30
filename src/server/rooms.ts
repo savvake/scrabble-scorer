@@ -189,6 +189,9 @@ export class RoomManager {
     const events = eventRows.map((r) => JSON.parse(r.json) as GameEvent);
     const game = foldEvents(events);
     const lobbySettings = JSON.parse(roomRow.settings_json) as LobbySettings;
+    if (!lobbySettings.proxyPlayers) {
+      lobbySettings.proxyPlayers = [];
+    }
 
     const room: RoomRecord = {
       code: roomRow.code,
@@ -223,6 +226,7 @@ export class RoomManager {
       scorelessTurnLimit: 6,
       turnOrder: [],
       distributionMode: 'off',
+      proxyPlayers: [],
     };
   }
 
@@ -735,24 +739,34 @@ export class RoomManager {
         if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can start the game.')};
         if (room.game !== null) return {ack: err('WRONG_PHASE', 'Game has already started.')};
         const playersMembers = room.members.filter((m) => m.role === 'player');
-        if (playersMembers.length < 2) {
+        const proxyPlayers = room.lobbySettings.proxyPlayers ?? [];
+        const allParticipants = [
+          ...playersMembers.map((m) => ({id: m.id, memberId: m.id, name: m.name, isProxy: false})),
+          ...proxyPlayers.map((p) => ({id: p.id, memberId: p.memberId, name: p.name, color: p.color, isProxy: true})),
+        ];
+
+        if (allParticipants.length < 2) {
           return {ack: err('NOT_ENOUGH_PLAYERS', 'At least 2 players are required to start.')};
+        }
+        if (allParticipants.length > 4) {
+          return {ack: err('ROOM_FULL', 'Maximum 4 players allowed.')};
         }
 
         const orderedIds = room.lobbySettings.turnOrder.filter((id) =>
-          playersMembers.some((m) => m.id === id),
+          allParticipants.some((p) => p.id === id),
         );
-        for (const m of playersMembers) {
-          if (!orderedIds.includes(m.id)) orderedIds.push(m.id);
+        for (const p of allParticipants) {
+          if (!orderedIds.includes(p.id)) orderedIds.push(p.id);
         }
 
         const players: PlayerInfo[] = orderedIds.map((id, idx) => {
-          const m = playersMembers.find((pm) => pm.id === id)!;
+          const p = allParticipants.find((ap) => ap.id === id)!;
           return {
-            id: m.id,
-            memberId: m.id,
-            name: m.name,
+            id: p.id,
+            memberId: p.memberId,
+            name: p.name,
             color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+            ...(p.isProxy ? {isProxy: true} : {}),
           };
         });
 
@@ -775,6 +789,148 @@ export class RoomManager {
           return {ack: err(startOutcome.code, startOutcome.message)};
         }
         this.appendEvent(room, startOutcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'ADD_PROXY': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can add proxy players.')};
+        if (room.game !== null) {
+          if (room.game.status === 'ending' || room.game.status === 'finished') {
+            return {ack: err('WRONG_PHASE', 'Cannot add proxy players in ending or finished phase.')};
+          }
+        }
+        const nameCheck = validateName(intent.name, 1, 24);
+        if (!nameCheck.ok) {
+          return {ack: err('BAD_REQUEST', nameCheck.error)};
+        }
+        const lower = nameCheck.name.toLowerCase();
+        const allNames = [
+          ...room.members.map((m) => m.name),
+          ...(room.lobbySettings.proxyPlayers ?? []).map((p) => p.name),
+          ...(room.game?.players ?? []).map((p) => p.name),
+        ];
+        if (allNames.some((n) => n.toLowerCase() === lower)) {
+          return {
+            ack: err('NAME_TAKEN', `The name "${nameCheck.name}" is already taken in this room.`),
+          };
+        }
+        const currentPlayersCount =
+          room.members.filter((m) => m.role === 'player').length +
+          (room.lobbySettings.proxyPlayers ?? []).length;
+        if (currentPlayersCount >= MAX_PLAYERS_PER_ROOM) {
+          return {ack: err('ROOM_FULL', 'Room already has 4 players.')};
+        }
+
+        const proxyId = `p_${crypto.randomUUID()}`;
+        const usedColors = new Set([
+          ...room.members.map((_, i) => PLAYER_COLORS[i % PLAYER_COLORS.length]),
+          ...(room.lobbySettings.proxyPlayers ?? []).map((p) => p.color),
+        ]);
+        let color = PLAYER_COLORS[0];
+        for (const c of PLAYER_COLORS) {
+          if (!usedColors.has(c)) {
+            color = c;
+            break;
+          }
+        }
+
+        const proxyPlayer: PlayerInfo = {
+          id: proxyId,
+          memberId: actor.id,
+          name: nameCheck.name,
+          color,
+          isProxy: true,
+        };
+
+        const nextProxyPlayers = [...(room.lobbySettings.proxyPlayers ?? []), proxyPlayer];
+        const nextTurnOrder = [...room.lobbySettings.turnOrder, proxyId];
+        const nextSettings: LobbySettings = {
+          ...room.lobbySettings,
+          proxyPlayers: nextProxyPlayers,
+          turnOrder: nextTurnOrder,
+        };
+
+        if (room.game !== null) {
+          room.game.players.push(proxyPlayer);
+          if (room.game.scores) {
+            room.game.scores[proxyId] = 0;
+          }
+          if (room.game.racks && room.game.bag) {
+            const rackSize = room.game.settings.tileSet.rackSize;
+            const dealCount = Math.min(rackSize, room.game.bag.length);
+            room.game.racks[proxyId] = room.game.bag.splice(0, dealCount);
+            room.game.rackCounts = room.game.rackCounts ?? {};
+            room.game.rackCounts[proxyId] = room.game.racks[proxyId].length;
+          }
+        }
+
+        this.touchRoom(room, nowMs, nextSettings);
+        return {ack: ok({proxyId}), broadcastRoomCode: room.code};
+      }
+
+      case 'REMOVE_PROXY': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can remove proxy players.')};
+        if (room.game !== null) {
+          if (room.game.status === 'ending' || room.game.status === 'finished') {
+            return {ack: err('WRONG_PHASE', 'Cannot remove proxy players in ending or finished phase.')};
+          }
+        }
+        const targetId = intent.proxyId ?? intent.playerId;
+        if (!targetId) {
+          return {ack: err('BAD_REQUEST', 'Proxy player not found.')};
+        }
+        const proxyPlayers = room.lobbySettings.proxyPlayers ?? [];
+        const targetProxy = proxyPlayers.find((p) => p.id === targetId);
+        if (!targetProxy) {
+          return {ack: err('BAD_REQUEST', 'Proxy player not found.')};
+        }
+
+        if (room.game !== null) {
+          const activePlayer = room.game.players[room.game.turnIndex];
+          if (activePlayer && activePlayer.id === targetId) {
+            return {ack: err('BAD_REQUEST', 'Cannot remove proxy during their active turn.')};
+          }
+          if (room.game.racks && (room.game.racks[targetId]?.length ?? 0) > 0) {
+            return {ack: err('BAD_REQUEST', 'Cannot remove proxy whose rack has tiles.')};
+          }
+          const totalPlayersAfter = room.game.players.length - 1;
+          if (totalPlayersAfter < 2) {
+            return {ack: err('BAD_REQUEST', 'Cannot remove proxy: at least 2 players required.')};
+          }
+        }
+
+        const nextProxyPlayers = proxyPlayers.filter((p) => p.id !== targetId);
+        const nextTurnOrder = room.lobbySettings.turnOrder.filter((id) => id !== targetId);
+        const nextSettings: LobbySettings = {
+          ...room.lobbySettings,
+          proxyPlayers: nextProxyPlayers,
+          turnOrder: nextTurnOrder,
+        };
+
+        if (room.game !== null) {
+          const pIdx = room.game.players.findIndex((p) => p.id === targetId);
+          if (pIdx !== -1) {
+            room.game.players.splice(pIdx, 1);
+            if (room.game.scores && targetId) {
+              delete room.game.scores[targetId];
+            }
+            if (pIdx < room.game.turnIndex) {
+              room.game.turnIndex = Math.max(0, room.game.turnIndex - 1);
+            } else if (room.game.turnIndex >= room.game.players.length) {
+              room.game.turnIndex = 0;
+            }
+          }
+          if (room.game.racks && room.game.bag && targetId) {
+            const rackTiles = room.game.racks[targetId] ?? [];
+            room.game.bag.push(...rackTiles);
+            delete room.game.racks[targetId];
+            if (room.game.rackCounts) {
+              delete room.game.rackCounts[targetId];
+            }
+          }
+        }
+
+        this.touchRoom(room, nowMs, nextSettings);
         return {ack: ok(), broadcastRoomCode: room.code};
       }
 

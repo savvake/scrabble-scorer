@@ -29,6 +29,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot}) => {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [proxyName, setProxyName] = useState('');
 
   const {me, members, lobbySettings, roomCode} = snapshot;
   const isHost = me.isHost;
@@ -81,10 +82,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot}) => {
   };
 
   const players = members.filter((m) => m.role === 'player');
+  const proxyPlayers = lobbySettings.proxyPlayers ?? [];
+  const allParticipantItems = [
+    ...players.map((m) => ({id: m.id, name: m.name, role: 'player' as const, isProxy: false})),
+    ...proxyPlayers.map((p) => ({id: p.id, name: p.name, role: 'player' as const, isProxy: true})),
+  ];
   const orderedPlayers = lobbySettings.turnOrder
-    .map((id) => players.find((p) => p.id === id))
-    .filter((m): m is NonNullable<typeof m> => Boolean(m));
-  for (const p of players) {
+    .map((id) => allParticipantItems.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+  for (const p of allParticipantItems) {
     if (!orderedPlayers.some((op) => op.id === p.id)) orderedPlayers.push(p);
   }
 
@@ -531,12 +537,26 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot}) => {
                       key={p.id}
                       className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
                     >
-                      <span className="font-medium text-slate-900">
-                        <span className="font-mono text-xs text-slate-400 me-2">{idx + 1}.</span>
+                      <span className="font-medium text-slate-900 flex items-center gap-2">
+                        <span className="font-mono text-xs text-slate-400">{idx + 1}.</span>
                         <bdi>{p.name}</bdi>
+                        {p.isProxy && (
+                          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                            Proxy
+                          </span>
+                        )}
                       </span>
                       {isHost && (
                         <div className="flex items-center gap-1">
+                          {p.isProxy && (
+                            <button
+                              type="button"
+                              onClick={() => sendIntent({type: 'REMOVE_PROXY', proxyId: p.id})}
+                              className="min-h-[32px] rounded border border-red-200 bg-red-50 px-2 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer me-1"
+                            >
+                              Remove
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={idx === 0}
@@ -562,6 +582,38 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot}) => {
                 </ol>
               )}
             </div>
+
+            {/* Add Proxy Player (Host only) */}
+            {isHost && orderedPlayers.length < 4 && (
+              <div className="border-t border-slate-100 pt-4">
+                <h3 className="text-sm font-bold text-slate-900 mb-2">Add Proxy Player</h3>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!proxyName.trim()) return;
+                    sendIntent({type: 'ADD_PROXY', name: proxyName.trim()});
+                    setProxyName('');
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    placeholder="Proxy player name"
+                    value={proxyName}
+                    onChange={(e) => setProxyName(e.target.value)}
+                    maxLength={24}
+                    className="flex-1 min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!proxyName.trim()}
+                    className="min-h-[40px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                  >
+                    Add Proxy
+                  </button>
+                </form>
+              </div>
+            )}
 
             {/* Start CTA */}
             {isHost ? (

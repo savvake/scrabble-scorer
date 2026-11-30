@@ -1345,4 +1345,91 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
       expect(skipEv.byMemberId).toBe(hostId);
     }
   });
+
+  it('PROXY PLAYERS: handles add/remove permissions, duplicate name checks, cap, mid-game add, active removal block, and phase check', async () => {
+    const {url} = await startTestServer(true);
+    const hostSock = await connectClient(url);
+    const nonHostSock = await connectClient(url);
+
+    const createRes = await emitIntent<{roomCode: string; memberId: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    expect(createRes.ok).toBe(true);
+    const roomCode = createRes.ok ? createRes.data!.roomCode : '';
+
+    await emitIntent(nonHostSock, {
+      type: 'JOIN_ROOM',
+      code: roomCode,
+      name: 'Bob',
+      role: 'player',
+    });
+
+    // 1. Non-host gets FORBIDDEN
+    expect(await emitIntent(nonHostSock, {type: 'ADD_PROXY', name: 'Proxy1'})).toMatchObject({
+      ok: false,
+      code: 'FORBIDDEN',
+    });
+
+    // 2. Host adds proxy successfully
+    const add1 = await emitIntent<{proxyId: string}>(hostSock, {
+      type: 'ADD_PROXY',
+      name: 'Proxy1',
+    });
+    expect(add1.ok).toBe(true);
+    const proxyId = add1.ok ? add1.data!.proxyId : '';
+
+    // 3. Duplicate name case-insensitive gets NAME_TAKEN
+    expect(await emitIntent(hostSock, {type: 'ADD_PROXY', name: 'proxy1'})).toMatchObject({
+      ok: false,
+      code: 'NAME_TAKEN',
+    });
+    expect(await emitIntent(hostSock, {type: 'ADD_PROXY', name: 'ALICE'})).toMatchObject({
+      ok: false,
+      code: 'NAME_TAKEN',
+    });
+
+    // 4. Cap of 4 total (Alice, Bob, Proxy1 = 3; add Proxy2 = 4; add Proxy3 -> ROOM_FULL)
+    const add2 = await emitIntent<{proxyId: string}>(hostSock, {type: 'ADD_PROXY', name: 'Proxy2'});
+    expect(add2.ok).toBe(true);
+    const p2Id = add2.ok ? add2.data!.proxyId : '';
+    expect(await emitIntent(hostSock, {type: 'ADD_PROXY', name: 'Proxy3'})).toMatchObject({
+      ok: false,
+      code: 'ROOM_FULL',
+    });
+
+    // Remove Proxy2
+    expect((await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId: p2Id})).ok).toBe(true);
+
+    // Start game
+    expect((await emitIntent(hostSock, {type: 'START_GAME'})).ok).toBe(true);
+
+    // 5. Add during in_progress succeeds and turn order is preserved
+    const addMid = await emitIntent<{proxyId: string}>(hostSock, {
+      type: 'ADD_PROXY',
+      name: 'ProxyMid',
+    });
+    expect(addMid.ok).toBe(true);
+
+    // 6. Remove of active player's proxy gets BAD_REQUEST when proxy is active
+
+    // Skip turns until Proxy1 is active
+    await emitIntent(hostSock, {type: 'SKIP_TURN'}); // Alice -> Bob
+    await emitIntent(hostSock, {type: 'SKIP_TURN'}); // Bob -> Proxy1
+    expect(await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId})).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+
+    // End game
+    await emitIntent(hostSock, {type: 'BEGIN_ENDING'});
+    await emitIntent(hostSock, {type: 'FINALIZE'});
+
+    // 7. Add in ending/finished gets WRONG_PHASE
+    expect(await emitIntent(hostSock, {type: 'ADD_PROXY', name: 'ProxyEnd'})).toMatchObject({
+      ok: false,
+      code: 'WRONG_PHASE',
+    });
+  });
 });
