@@ -742,7 +742,13 @@ export class RoomManager {
         const proxyPlayers = room.lobbySettings.proxyPlayers ?? [];
         const allParticipants = [
           ...playersMembers.map((m) => ({id: m.id, memberId: m.id, name: m.name, isProxy: false})),
-          ...proxyPlayers.map((p) => ({id: p.id, memberId: p.memberId, name: p.name, color: p.color, isProxy: true})),
+          ...proxyPlayers.map((p) => ({
+            id: p.id,
+            memberId: p.memberId,
+            name: p.name,
+            color: p.color,
+            isProxy: true,
+          })),
         ];
 
         if (allParticipants.length < 2) {
@@ -796,7 +802,9 @@ export class RoomManager {
         if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can add proxy players.')};
         if (room.game !== null) {
           if (room.game.status === 'ending' || room.game.status === 'finished') {
-            return {ack: err('WRONG_PHASE', 'Cannot add proxy players in ending or finished phase.')};
+            return {
+              ack: err('WRONG_PHASE', 'Cannot add proxy players in ending or finished phase.'),
+            };
           }
         }
         const nameCheck = validateName(intent.name, 1, 24);
@@ -869,10 +877,13 @@ export class RoomManager {
       }
 
       case 'REMOVE_PROXY': {
-        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can remove proxy players.')};
+        if (!actor.isHost)
+          return {ack: err('FORBIDDEN', 'Only the host can remove proxy players.')};
         if (room.game !== null) {
           if (room.game.status === 'ending' || room.game.status === 'finished') {
-            return {ack: err('WRONG_PHASE', 'Cannot remove proxy players in ending or finished phase.')};
+            return {
+              ack: err('WRONG_PHASE', 'Cannot remove proxy players in ending or finished phase.'),
+            };
           }
         }
         const targetId = intent.proxyId ?? intent.playerId;
