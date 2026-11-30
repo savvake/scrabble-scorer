@@ -160,20 +160,20 @@ export const Board: React.FC<BoardProps> = ({
 
   const zoomButton = (
     <button
-    type="button"
-    onClick={() => setZoomed((z) => !z)}
-    aria-pressed={zoomed}
-    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[36px]"
+      type="button"
+      onClick={() => setZoomed((z) => !z)}
+      aria-pressed={zoomed}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[36px]"
     >
-    {zoomed ? (
-      <>
-      <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" /> Fit Board
-      </>
-    ) : (
-      <>
-      <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" /> Zoom Board
-      </>
-    )}
+      {zoomed ? (
+        <>
+          <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" /> Fit Board
+        </>
+      ) : (
+        <>
+          <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" /> Zoom Board
+        </>
+      )}
     </button>
   );
 
@@ -212,149 +212,149 @@ export const Board: React.FC<BoardProps> = ({
               : 'shadow-sm'
           } ${zoomed ? 'overflow-auto max-h-[60vh]' : 'overflow-hidden'}`}
         >
-        {interactive && (
-          <input
-            id={inputId}
-            ref={hiddenInputRef}
-            type="text"
-            aria-label="Board keyboard entry"
-            autoCapitalize="none"
-            autoComplete="off"
-            autoCorrect="off"
-            inputMode={suppressKeyboard ? 'none' : 'text'}
-            spellCheck={false}
-            onKeyDown={handleKeyDown}
-            onChange={handleInputChange}
-            onCompositionStart={() => {
-              composingRef.current = true;
-            }}
-            onCompositionEnd={handleCompositionEnd}
-            className="sr-only"
-          />
-        )}
+          {interactive && (
+            <input
+              id={inputId}
+              ref={hiddenInputRef}
+              type="text"
+              aria-label="Board keyboard entry"
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect="off"
+              inputMode={suppressKeyboard ? 'none' : 'text'}
+              spellCheck={false}
+              onKeyDown={handleKeyDown}
+              onChange={handleInputChange}
+              onCompositionStart={() => {
+                composingRef.current = true;
+              }}
+              onCompositionEnd={handleCompositionEnd}
+              className="sr-only"
+            />
+          )}
 
-        <div
-          dir={tileSet.direction}
-          className={`grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 ${
-            zoomed ? 'w-[660px] min-w-[660px] aspect-square' : 'w-full aspect-square'
-          }`}
-          role="grid"
-          aria-label="15 by 15 Scrabble board"
-        >
-          {Array.from({length: size}).map((_, r) =>
-            Array.from({length: size}).map((__, c) => {
-              const boardTile = game.board[r][c];
-              const draftTile = draftMap.get(`${r},${c}`);
-              const isCursor = interactive && cursor?.r === r && cursor?.c === c;
-              const isCenter = r === 7 && c === 7;
-              const prem = getPremium(STANDARD_LAYOUT, r, c);
-              const isLastMove =
-                boardTile !== null &&
-                game.lastMoveSeq !== null &&
-                boardTile.moveSeq === game.lastMoveSeq;
+          <div
+            dir={tileSet.direction}
+            className={`grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 ${
+              zoomed ? 'w-[660px] min-w-[660px] aspect-square' : 'w-full aspect-square'
+            }`}
+            role="grid"
+            aria-label="15 by 15 Scrabble board"
+          >
+            {Array.from({length: size}).map((_, r) =>
+              Array.from({length: size}).map((__, c) => {
+                const boardTile = game.board[r][c];
+                const draftTile = draftMap.get(`${r},${c}`);
+                const isCursor = interactive && cursor?.r === r && cursor?.c === c;
+                const isCenter = r === 7 && c === 7;
+                const prem = getPremium(STANDARD_LAYOUT, r, c);
+                const isLastMove =
+                  boardTile !== null &&
+                  game.lastMoveSeq !== null &&
+                  boardTile.moveSeq === game.lastMoveSeq;
 
-              const cellTile = draftTile
-                ? {
-                    symbol: draftTile.symbol,
-                    blank: draftTile.blank,
-                    points: draftTile.blank
-                      ? 0
-                      : (tileSet.tiles.find((t) => t.symbol === draftTile.symbol)?.points ?? 0),
-                    isDraft: true,
-                  }
-                : boardTile
+                const cellTile = draftTile
                   ? {
-                      symbol: boardTile.symbol,
-                      blank: boardTile.blank,
-                      points: boardTile.points,
-                      isDraft: false,
+                      symbol: draftTile.symbol,
+                      blank: draftTile.blank,
+                      points: draftTile.blank
+                        ? 0
+                        : (tileSet.tiles.find((t) => t.symbol === draftTile.symbol)?.points ?? 0),
+                      isDraft: true,
                     }
-                  : null;
+                  : boardTile
+                    ? {
+                        symbol: boardTile.symbol,
+                        blank: boardTile.blank,
+                        points: boardTile.points,
+                        isDraft: false,
+                      }
+                    : null;
 
-              const baseBg = prem
-                ? PREMIUM_STYLES[prem]
-                : 'bg-emerald-900/20 bg-slate-100 text-slate-600 border-slate-200';
+                const baseBg = prem
+                  ? PREMIUM_STYLES[prem]
+                  : 'bg-emerald-900/20 bg-slate-100 text-slate-600 border-slate-200';
 
-              return (
-                <button
-                  key={`${r}-${c}`}
-                  type="button"
-                  role="gridcell"
-                  data-cell={`${r}-${c}`}
-                  data-cursor={isCursor ? 'true' : undefined}
-                  disabled={!interactive}
-                  onClick={() => handleCellClick(r, c)}
-                  aria-label={`Row ${r + 1} Column ${c + 1}${
-                    cellTile
-                      ? `, ${cellTile.blank ? 'blank ' : ''}${cellTile.symbol}`
-                      : prem
-                        ? `, ${isCenter ? 'Center Double Word' : prem}`
-                        : ''
-                  }`}
-                  className={`relative flex items-center justify-center rounded-[2px] sm:rounded-[3px] select-none transition-transform duration-100 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
-                    interactive ? 'cursor-pointer active:scale-95' : 'cursor-default'
-                  } ${
-                    cellTile
-                      ? cellTile.isDraft
-                        ? 'bg-amber-50 text-slate-950 ring-2 ring-inset'
-                        : isLastMove
-                          ? 'bg-[#FEF9E7] text-slate-950 ring-2 ring-emerald-500 ring-inset shadow-xs'
-                          : 'bg-[#FEF9E7] text-slate-950 border border-amber-300 shadow-xs'
-                      : `${baseBg} border`
-                  } ${isCursor ? 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-emerald-950 z-10' : ''}`}
-                  style={
-                    cellTile?.isDraft && activePlayer
-                      ? {
-                          boxShadow: `inset 0 0 0 2px ${activePlayer.color}`,
-                        }
-                      : undefined
-                  }
-                >
-                  {cellTile ? (
-                    <>
-                      <span
-                        className={`font-bold leading-none ${
-                          zoomed ? 'text-[30px]' : 'text-[10px] sm:text-sm md:text-base'
-                        } ${
-                          cellTile.blank
-                            ? 'underline decoration-dashed decoration-slate-400 text-slate-700 italic'
-                            : 'text-slate-950'
-                        }`}
-                      >
-                        {cellTile.symbol}
-                      </span>
-                      {!cellTile.blank && (
+                return (
+                  <button
+                    key={`${r}-${c}`}
+                    type="button"
+                    role="gridcell"
+                    data-cell={`${r}-${c}`}
+                    data-cursor={isCursor ? 'true' : undefined}
+                    disabled={!interactive}
+                    onClick={() => handleCellClick(r, c)}
+                    aria-label={`Row ${r + 1} Column ${c + 1}${
+                      cellTile
+                        ? `, ${cellTile.blank ? 'blank ' : ''}${cellTile.symbol}`
+                        : prem
+                          ? `, ${isCenter ? 'Center Double Word' : prem}`
+                          : ''
+                    }`}
+                    className={`relative flex items-center justify-center rounded-[2px] sm:rounded-[3px] select-none transition-transform duration-100 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                      interactive ? 'cursor-pointer active:scale-95' : 'cursor-default'
+                    } ${
+                      cellTile
+                        ? cellTile.isDraft
+                          ? 'bg-amber-50 text-slate-950 ring-2 ring-inset'
+                          : isLastMove
+                            ? 'bg-[#FEF9E7] text-slate-950 ring-2 ring-emerald-500 ring-inset shadow-xs'
+                            : 'bg-[#FEF9E7] text-slate-950 border border-amber-300 shadow-xs'
+                        : `${baseBg} border`
+                    } ${isCursor ? 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-emerald-950 z-10' : ''}`}
+                    style={
+                      cellTile?.isDraft && activePlayer
+                        ? {
+                            boxShadow: `inset 0 0 0 2px ${activePlayer.color}`,
+                          }
+                        : undefined
+                    }
+                  >
+                    {cellTile ? (
+                      <>
                         <span
-                          className={`absolute end-[1.5px] bottom-[1px] font-mono tabular-nums font-bold leading-none text-slate-600 ${
-                            zoomed ? 'text-[9px]' : 'text-[6px] sm:text-[8px]'
+                          className={`font-bold leading-none ${
+                            zoomed ? 'text-[30px]' : 'text-[10px] sm:text-sm md:text-base'
+                          } ${
+                            cellTile.blank
+                              ? 'underline decoration-dashed decoration-slate-400 text-slate-700 italic'
+                              : 'text-slate-950'
                           }`}
                         >
-                          {cellTile.points}
+                          {cellTile.symbol}
                         </span>
-                      )}
-                    </>
-                  ) : isCursor ? (
-                    <span className="font-bold text-xs sm:text-base leading-none drop-shadow-xs">
-                      {cursorArrow}
-                    </span>
-                  ) : isCenter ? (
-                    <span
-                      className="text-[10px] sm:text-sm font-bold leading-none"
-                      aria-hidden="true"
-                    >
-                      ★
-                    </span>
-                  ) : prem ? (
-                    <span className="text-[7px] sm:text-[9px] font-bold tracking-tight leading-none">
-                      {prem}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            }),
-          )}
+                        {!cellTile.blank && (
+                          <span
+                            className={`absolute end-[1.5px] bottom-[1px] font-mono tabular-nums font-bold leading-none text-slate-600 ${
+                              zoomed ? 'text-[9px]' : 'text-[6px] sm:text-[8px]'
+                            }`}
+                          >
+                            {cellTile.points}
+                          </span>
+                        )}
+                      </>
+                    ) : isCursor ? (
+                      <span className="font-bold text-xs sm:text-base leading-none drop-shadow-xs">
+                        {cursorArrow}
+                      </span>
+                    ) : isCenter ? (
+                      <span
+                        className="text-[10px] sm:text-sm font-bold leading-none"
+                        aria-hidden="true"
+                      >
+                        ★
+                      </span>
+                    ) : prem ? (
+                      <span className="text-[7px] sm:text-[9px] font-bold tracking-tight leading-none">
+                        {prem}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              }),
+            )}
+          </div>
         </div>
-      </div>
       </div>
       {showZoomToggle && <div className="flex justify-end">{zoomButton}</div>}
     </div>

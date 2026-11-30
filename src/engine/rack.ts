@@ -398,4 +398,3 @@ export function swapRackSlots(order: string[], a: number, b: number): string[] {
   next[b] = tmp;
   return next;
 }
-
