@@ -98,6 +98,7 @@ export interface GameSettings {
   tileSet: TileSet;
   timer: TimerSettings;
   scorelessTurnLimit: number;
+  trackTiles?: boolean;
   distributionMode?: DistributionMode;
 }
 

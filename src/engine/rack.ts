@@ -43,6 +43,15 @@ export function shuffleWithRng(items: string[], rng: RngFn): string[] {
   return copy;
 }
 
+export function effectiveTrackTiles(
+  settings: Pick<GameSettings, 'distributionMode' | 'trackTiles'>,
+): boolean {
+  const mode = getDistributionMode(settings);
+  if (mode === 'auto') return true;
+  if (mode === 'manual') return true; // legacy: manual = off + trackTiles
+  return settings.trackTiles === true;
+}
+
 export function buildShuffledBag(tileSet: TileSet, rng: RngFn): string[] {
   const bag: string[] = [];
   for (const t of tileSet.tiles) {

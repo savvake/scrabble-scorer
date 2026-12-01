@@ -50,6 +50,7 @@ export const IntentSchema = z.discriminatedUnion('type', [
     timer: TimerSettingsSchema,
     scorelessTurnLimit: z.number().int().min(0).max(50),
     distributionMode: z.enum(['off', 'manual', 'auto']).optional(),
+    trackTiles: z.boolean().optional(),
   }),
   z.object({
     type: z.literal('SET_MEMBER_ROLE'),

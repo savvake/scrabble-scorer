@@ -20,6 +20,7 @@ import {
   swapRackSlots,
   validateRackReorder,
   withLocalStrictRackMetrics,
+  effectiveTrackTiles,
 } from '../../src/engine/rack.ts';
 import {BUILTIN_ENGLISH_SET, getTileSetTotals, RTL_FIXTURE_SET} from '../../src/engine/tileset.ts';
 import type {GameEvent, GameSettings, GameState, PlayerInfo} from '../../src/engine/types.ts';
@@ -1073,6 +1074,17 @@ describe('Milestone 1: Rack Ledger, Manual Pool Accounting & Privacy Projection'
     expect(swapRackSlots(order, 0, 2)).toEqual(['C', 'B', 'A', 'D']);
     expect(swapRackSlots(order, 1, 1)).toEqual(['A', 'B', 'C', 'D']);
     expect(swapRackSlots(order, -1, 5)).toEqual(order);
+  });
+
+  it.each([
+    [{}, false],
+    [{distributionMode: 'off'}, false],
+    [{distributionMode: 'off', trackTiles: false}, false],
+    [{distributionMode: 'off', trackTiles: true}, true],
+    [{distributionMode: 'auto'}, true],
+    [{distributionMode: 'manual'}, true],
+  ] as const)('%j → %s', (settings, expected) => {
+    expect(effectiveTrackTiles(settings as never)).toBe(expected);
   });
 });
 
