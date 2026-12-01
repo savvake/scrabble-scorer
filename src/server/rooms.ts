@@ -879,12 +879,8 @@ export class RoomManager {
       case 'REMOVE_PROXY': {
         if (!actor.isHost)
           return {ack: err('FORBIDDEN', 'Only the host can remove proxy players.')};
-        if (room.game !== null) {
-          if (room.game.status === 'ending' || room.game.status === 'finished') {
-            return {
-              ack: err('WRONG_PHASE', 'Cannot remove proxy players in ending or finished phase.'),
-            };
-          }
+        if (room.game && room.game.status !== 'lobby') {
+          return {ack: err('WRONG_PHASE', 'Proxies can only be removed in the lobby.')};
         }
         const targetId = intent.proxyId ?? intent.playerId;
         if (!targetId) {
@@ -894,20 +890,6 @@ export class RoomManager {
         const targetProxy = proxyPlayers.find((p) => p.id === targetId);
         if (!targetProxy) {
           return {ack: err('BAD_REQUEST', 'Proxy player not found.')};
-        }
-
-        if (room.game !== null) {
-          const activePlayer = room.game.players[room.game.turnIndex];
-          if (activePlayer && activePlayer.id === targetId) {
-            return {ack: err('BAD_REQUEST', 'Cannot remove proxy during their active turn.')};
-          }
-          if (room.game.racks && (room.game.racks[targetId]?.length ?? 0) > 0) {
-            return {ack: err('BAD_REQUEST', 'Cannot remove proxy whose rack has tiles.')};
-          }
-          const totalPlayersAfter = room.game.players.length - 1;
-          if (totalPlayersAfter < 2) {
-            return {ack: err('BAD_REQUEST', 'Cannot remove proxy: at least 2 players required.')};
-          }
         }
 
         const nextProxyPlayers = proxyPlayers.filter((p) => p.id !== targetId);

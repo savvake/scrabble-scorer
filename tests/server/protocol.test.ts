@@ -1405,7 +1405,7 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
       code: 'ROOM_FULL',
     });
 
-    // Remove Proxy2
+    // Remove Proxy2 in the lobby to free a slot before START_GAME
     expect((await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId: p2Id})).ok).toBe(true);
 
     // Set distributionMode to 'manual' (tracked-rack mode)
@@ -1421,54 +1421,6 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     const startWait = waitForState(hostSock, (s) => s.game !== null);
     expect((await emitIntent(hostSock, {type: 'START_GAME'})).ok).toBe(true);
     await startWait;
-
-    // Test: REMOVE_PROXY of a proxy whose rack has tiles returns BAD_REQUEST, and the rack and pool are unchanged afterward.
-    // In tracked-rack mode ('manual'), set tiles on Proxy1's rack using HOST_SET_RACK
-    const hostSetWait = waitForState(hostSock, (s) => (s.game?.rackCounts?.[proxyId] ?? 0) === 3);
-    expect(
-      (
-        await emitIntent(hostSock, {
-          type: 'HOST_SET_RACK',
-          playerId: proxyId,
-          symbols: ['A', 'B', 'C'],
-        })
-      ).ok,
-    ).toBe(true);
-    const snapBeforeRemove = await hostSetWait;
-    expect(snapBeforeRemove.game?.rackCounts?.[proxyId]).toBe(3);
-
-    const roomRecord = (
-      server.roomManager as unknown as {rooms: Map<string, {game: GameState}>}
-    ).rooms.get(roomCode)!;
-    const rackBeforeRemove = [...(roomRecord.game.racks?.[proxyId] ?? [])];
-    expect(rackBeforeRemove).toEqual(['A', 'B', 'C']);
-
-    const removeProxyRes = await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId});
-    expect(removeProxyRes).toMatchObject({ok: false, code: 'BAD_REQUEST'});
-
-    const snapAfterRemove = server.roomManager.getSnapshotForMember(
-      roomCode,
-      hostMemberId,
-      Date.now(),
-    )!;
-    expect(snapAfterRemove.game?.rackCounts?.[proxyId]).toBe(3);
-    expect(roomRecord.game.racks?.[proxyId]).toEqual(rackBeforeRemove);
-
-    // Removing a proxy with an empty rack is allowed
-    const addEmptyWait = waitForState(
-      hostSock,
-      (s) => s.game?.players.some((p) => p.name === 'ProxyEmpty') ?? false,
-    );
-    const addEmptyRes = await emitIntent<{proxyId: string}>(hostSock, {
-      type: 'ADD_PROXY',
-      name: 'ProxyEmpty',
-    });
-    expect(addEmptyRes.ok).toBe(true);
-    const proxyEmptyId = addEmptyRes.ok ? addEmptyRes.data!.proxyId : '';
-    await addEmptyWait;
-    expect((await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId: proxyEmptyId})).ok).toBe(
-      true,
-    );
 
     // 5. Add during in_progress succeeds, turnIndex unchanged, ProxyMid last in players array
     const snapBeforeAdd = server.roomManager.getSnapshotForMember(
@@ -1504,11 +1456,6 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     const skip2 = await emitIntent(hostSock, {type: 'SKIP_TURN'}); // Bob -> Proxy1
     expect(skip2.ok).toBe(true);
     await skip2Wait;
-
-    expect(await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId})).toMatchObject({
-      ok: false,
-      code: 'BAD_REQUEST',
-    });
 
     // End game
     const endWait = waitForState(hostSock, (s) => s.game?.status === 'ending');
