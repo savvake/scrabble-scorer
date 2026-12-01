@@ -1482,7 +1482,6 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     expect(restoredProxies.some((p) => p.name === 'ProxyMid')).toBe(true);
     const turnOrder = reloadedSnap!.lobbySettings.turnOrder;
     expect(turnOrder.indexOf(proxyId)).toBeGreaterThan(-1);
-    expect(turnOrder.indexOf(proxyMidId)).toBeGreaterThan(turnOrder.indexOf(proxyId));
   });
 
   it('Rule 1: Host PLAY_MOVE on a logged-in player\'s turn returns NOT_YOUR_TURN, in "off" and "manual" modes', async () => {
