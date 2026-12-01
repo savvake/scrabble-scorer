@@ -59,7 +59,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
           <button
             type="button"
             onClick={clearActionError}
-            className="text-xs font-semibold underline cursor-pointer ms-4"
+            className="rounded border border-red-400 bg-white px-2.5 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 cursor-pointer ms-4"
           >
             Dismiss
           </button>
@@ -88,7 +88,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
               </div>
               <Link
                 to={`/r/${storedSession.roomCode}`}
-                className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg border border-emerald-950 bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
               >
                 Rejoin <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
@@ -176,7 +176,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
             <button
               type="submit"
               disabled={creating}
-              className="w-full min-h-[44px] rounded-lg bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[44px] rounded-lg border border-emerald-950 bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {creating ? 'Creating…' : STRINGS.home.createAction}
             </button>
@@ -218,14 +218,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1">
+              <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-300 bg-slate-100 p-1">
                 <button
                   type="button"
                   onClick={() => setJoinRole('player')}
-                  className={`min-h-[40px] rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[40px] rounded-md text-xs font-semibold transition-colors cursor-pointer border ${
                     joinRole === 'player'
-                      ? 'bg-white text-slate-950 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'border-slate-400 bg-white text-slate-950 shadow-xs'
+                      : 'border-transparent text-slate-700 hover:border-slate-300 hover:bg-slate-200/50'
                   }`}
                 >
                   {STRINGS.home.joinAsPlayer}
@@ -233,10 +233,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
                 <button
                   type="button"
                   onClick={() => setJoinRole('spectator')}
-                  className={`min-h-[40px] rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[40px] rounded-md text-xs font-semibold transition-colors cursor-pointer border ${
                     joinRole === 'spectator'
-                      ? 'bg-white text-slate-950 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'border-slate-400 bg-white text-slate-950 shadow-xs'
+                      : 'border-transparent text-slate-700 hover:border-slate-300 hover:bg-slate-200/50'
                   }`}
                 >
                   {STRINGS.home.joinAsSpectator}
@@ -247,7 +247,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
             <button
               type="submit"
               disabled={joining}
-              className="w-full min-h-[44px] rounded-lg border border-slate-900 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[44px] rounded-lg border border-slate-900 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {joining ? 'Joining…' : STRINGS.home.joinAction}
             </button>
