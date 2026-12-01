@@ -5,6 +5,7 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {io as ioClient, type Socket} from 'socket.io-client';
 import type {AckResponse} from '../../src/protocol/errors.ts';
 import type {RoomStateSnapshot} from '../../src/protocol/state.ts';
+import type {GameState} from '../../src/engine/types.ts';
 import {attachSpaFallback, createServerApp, type ServerAppInstance} from '../../src/server/app.ts';
 import {SlidingWindowLimiter} from '../../src/server/rateLimit.ts';
 
@@ -1347,17 +1348,22 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
   });
 
   it('PROXY PLAYERS: handles add/remove permissions, duplicate name checks, cap, mid-game add, active removal block, and phase check', async () => {
-    const {url} = await startTestServer(true);
+    const {server, url} = await startTestServer(true);
     const hostSock = await connectClient(url);
     const nonHostSock = await connectClient(url);
 
-    const createRes = await emitIntent<{roomCode: string; memberId: string}>(hostSock, {
+    const createRes = await emitIntent<{
+      roomCode: string;
+      sessionToken: string;
+      memberId: string;
+    }>(hostSock, {
       type: 'CREATE_ROOM',
       name: 'Alice',
       playing: true,
     });
     expect(createRes.ok).toBe(true);
     const roomCode = createRes.ok ? createRes.data!.roomCode : '';
+    const hostMemberId = createRes.ok ? createRes.data!.memberId : '';
 
     await emitIntent(nonHostSock, {
       type: 'JOIN_ROOM',
@@ -1402,34 +1408,136 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     // Remove Proxy2
     expect((await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId: p2Id})).ok).toBe(true);
 
-    // Start game
-    expect((await emitIntent(hostSock, {type: 'START_GAME'})).ok).toBe(true);
+    // Set distributionMode to 'manual' (tracked-rack mode)
+    await emitIntent(hostSock, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    });
 
-    // 5. Add during in_progress succeeds and turn order is preserved
+    // Start game
+    const startWait = waitForState(hostSock, (s) => s.game !== null);
+    expect((await emitIntent(hostSock, {type: 'START_GAME'})).ok).toBe(true);
+    await startWait;
+
+    // Test: REMOVE_PROXY of a proxy whose rack has tiles returns BAD_REQUEST, and the rack and pool are unchanged afterward.
+    // In tracked-rack mode ('manual'), set tiles on Proxy1's rack using HOST_SET_RACK
+    const hostSetWait = waitForState(hostSock, (s) => (s.game?.rackCounts?.[proxyId] ?? 0) === 3);
+    expect(
+      (
+        await emitIntent(hostSock, {
+          type: 'HOST_SET_RACK',
+          playerId: proxyId,
+          symbols: ['A', 'B', 'C'],
+        })
+      ).ok,
+    ).toBe(true);
+    const snapBeforeRemove = await hostSetWait;
+    expect(snapBeforeRemove.game?.rackCounts?.[proxyId]).toBe(3);
+
+    const roomRecord = (
+      server.roomManager as unknown as {rooms: Map<string, {game: GameState}>}
+    ).rooms.get(roomCode)!;
+    const rackBeforeRemove = [...(roomRecord.game.racks?.[proxyId] ?? [])];
+    expect(rackBeforeRemove).toEqual(['A', 'B', 'C']);
+
+    const removeProxyRes = await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId});
+    expect(removeProxyRes).toMatchObject({ok: false, code: 'BAD_REQUEST'});
+
+    const snapAfterRemove = server.roomManager.getSnapshotForMember(
+      roomCode,
+      hostMemberId,
+      Date.now(),
+    )!;
+    expect(snapAfterRemove.game?.rackCounts?.[proxyId]).toBe(3);
+    expect(roomRecord.game.racks?.[proxyId]).toEqual(rackBeforeRemove);
+
+    // Removing a proxy with an empty rack is allowed
+    const addEmptyWait = waitForState(
+      hostSock,
+      (s) => s.game?.players.some((p) => p.name === 'ProxyEmpty') ?? false,
+    );
+    const addEmptyRes = await emitIntent<{proxyId: string}>(hostSock, {
+      type: 'ADD_PROXY',
+      name: 'ProxyEmpty',
+    });
+    expect(addEmptyRes.ok).toBe(true);
+    const proxyEmptyId = addEmptyRes.ok ? addEmptyRes.data!.proxyId : '';
+    await addEmptyWait;
+    expect((await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId: proxyEmptyId})).ok).toBe(
+      true,
+    );
+
+    // 5. Add during in_progress succeeds, turnIndex unchanged, ProxyMid last in players array
+    const snapBeforeAdd = server.roomManager.getSnapshotForMember(
+      roomCode,
+      hostMemberId,
+      Date.now(),
+    )!;
+    const turnIndexBeforeAdd = snapBeforeAdd.game!.turnIndex;
+
+    const addMidWait = waitForState(
+      hostSock,
+      (s) => s.game?.players.some((p) => p.name === 'ProxyMid') ?? false,
+    );
     const addMid = await emitIntent<{proxyId: string}>(hostSock, {
       type: 'ADD_PROXY',
       name: 'ProxyMid',
     });
     expect(addMid.ok).toBe(true);
+    const proxyMidId = addMid.ok ? addMid.data!.proxyId : '';
+
+    const snapAfterAdd = await addMidWait;
+    expect(snapAfterAdd.game!.turnIndex).toBe(turnIndexBeforeAdd);
+    expect(snapAfterAdd.game!.players[snapAfterAdd.game!.players.length - 1].name).toBe('ProxyMid');
 
     // 6. Remove of active player's proxy gets BAD_REQUEST when proxy is active
+    // Skip turns until Proxy1 is active with ok: true assertions
+    const skip1Wait = waitForState(hostSock, (s) => s.game?.turnIndex === 1);
+    const skip1 = await emitIntent(hostSock, {type: 'SKIP_TURN'}); // Alice -> Bob
+    expect(skip1.ok).toBe(true);
+    await skip1Wait;
 
-    // Skip turns until Proxy1 is active
-    await emitIntent(hostSock, {type: 'SKIP_TURN'}); // Alice -> Bob
-    await emitIntent(hostSock, {type: 'SKIP_TURN'}); // Bob -> Proxy1
+    const skip2Wait = waitForState(hostSock, (s) => s.game?.turnIndex === 2);
+    const skip2 = await emitIntent(hostSock, {type: 'SKIP_TURN'}); // Bob -> Proxy1
+    expect(skip2.ok).toBe(true);
+    await skip2Wait;
+
     expect(await emitIntent(hostSock, {type: 'REMOVE_PROXY', proxyId})).toMatchObject({
       ok: false,
       code: 'BAD_REQUEST',
     });
 
     // End game
+    const endWait = waitForState(hostSock, (s) => s.game?.status === 'ending');
     await emitIntent(hostSock, {type: 'BEGIN_ENDING'});
+    await endWait;
+
+    const finWait = waitForState(hostSock, (s) => s.game?.status === 'finished');
     await emitIntent(hostSock, {type: 'FINALIZE'});
+    await finWait;
 
     // 7. Add in ending/finished gets WRONG_PHASE
     expect(await emitIntent(hostSock, {type: 'ADD_PROXY', name: 'ProxyEnd'})).toMatchObject({
       ok: false,
       code: 'WRONG_PHASE',
     });
+
+    // 8. Test server restart persistence
+    (server.roomManager as unknown as {rooms: Map<string, unknown>}).rooms.delete(roomCode);
+    const reloadedSnap = server.roomManager.getSnapshotForMember(
+      roomCode,
+      hostMemberId,
+      Date.now(),
+    );
+    expect(reloadedSnap).not.toBeNull();
+    const restoredProxies = reloadedSnap!.lobbySettings.proxyPlayers ?? [];
+    expect(restoredProxies.some((p) => p.name === 'Proxy1')).toBe(true);
+    expect(restoredProxies.some((p) => p.name === 'ProxyMid')).toBe(true);
+    const turnOrder = reloadedSnap!.lobbySettings.turnOrder;
+    expect(turnOrder.indexOf(proxyId)).toBeGreaterThan(-1);
+    expect(turnOrder.indexOf(proxyMidId)).toBeGreaterThan(turnOrder.indexOf(proxyId));
   });
 });

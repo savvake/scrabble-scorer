@@ -481,7 +481,7 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 
 ### 11.2 Socket.IO Protocol (`src/protocol/`)
 All client intents are validated via `zod` (`IntentSchema`) and acknowledged `{ ok: true, data? }` or `{ ok: false, code, message, details? }`:
-- **Intents:** `CREATE_ROOM`, `JOIN_ROOM`, `RESUME_SESSION`, `UPDATE_SETTINGS`, `SET_MEMBER_ROLE`, `SET_TURN_ORDER`, `START_GAME`, `PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `HOST_SET_RACK`, `REORDER_RACK`, `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `BEGIN_ENDING`, `CANCEL_ENDING`, `FINALIZE`, `SET_LEFTOVERS`, `KICK`, `TRANSFER_HOST`, `REMATCH`.
+- **Intents:** `CREATE_ROOM`, `JOIN_ROOM`, `RESUME_SESSION`, `UPDATE_SETTINGS`, `SET_MEMBER_ROLE`, `SET_TURN_ORDER`, `ADD_PROXY` `{ name }`, `REMOVE_PROXY` `{ proxyId }`, `START_GAME`, `PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `HOST_SET_RACK`, `REORDER_RACK`, `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `BEGIN_ENDING`, `CANCEL_ENDING`, `FINALIZE`, `SET_LEFTOVERS`, `KICK`, `TRANSFER_HOST`, `REMATCH`.
 - **Error codes:** `BAD_REQUEST`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_TAKEN`, `FORBIDDEN`, `WRONG_PHASE`, `NOT_YOUR_TURN`, `INVALID_MOVE`, `RATE_LIMITED`, `NOT_ENOUGH_PLAYERS`.
 - **Server pushes:** `state` (`RoomStateSnapshot` with `version, serverNowMs, roomCode, me, members, game, lobbySettings`), `rack_order` (`{ playerId, symbols }`), `kicked`, `room_closed`.
 
