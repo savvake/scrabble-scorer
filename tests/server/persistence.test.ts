@@ -359,7 +359,7 @@ describe('SPEC 9.5 Server Restart Event-Log Recovery', () => {
     });
     await new Promise<void>((r) => host.on('connect', () => r()));
 
-    const created = await emitIntent<{roomCode: string}>(host, {
+    const created = await emitIntent<{roomCode: string; memberId: string; sessionToken: string}>(host, {
       type: 'CREATE_ROOM',
       name: 'Alice',
       playing: true,
