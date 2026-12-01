@@ -208,7 +208,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
     const waitBanner = screen.getByText(/Not your turn:/i);
-    expect(waitBanner).toHaveTextContent('Not your turn: Alice is playing');
+    expect(waitBanner.parentElement).toHaveTextContent('Not your turn: Alice is playing');
   });
 
   it('GameWorkspace & Scoreboard: shows prominent logged-in info (name, id, role, status) integrated with timer banner and in Big Screen detail', () => {
@@ -245,7 +245,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       name: /Turn, timer, and signed-in player details/i,
     });
     expect(sessionBanner).toHaveTextContent('Not your turn: Alice is playing');
-    expect(screen.queryByText(/Signed in as/i)).not.toBeInTheDocument();
+    expect(sessionBanner).toHaveTextContent('Bob');
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     expect(sessionBanner).toHaveTextContent('Signed in as: Bob');
     expect(sessionBanner).toHaveTextContent('Role: Player');

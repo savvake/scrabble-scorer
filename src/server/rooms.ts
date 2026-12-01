@@ -655,8 +655,12 @@ export class RoomManager {
         }
         const ts = this.tileSetService.getRawTileSet(intent.tileSetId);
         if (!ts) return {ack: err('BAD_REQUEST', 'Selected tile set not found in library.')};
-        const nextDistributionMode =
+        const nextDistributionModeRaw =
           intent.distributionMode ?? room.lobbySettings.distributionMode ?? 'off';
+        const nextDistributionMode =
+          nextDistributionModeRaw === 'off' && intent.trackTiles === true
+            ? 'manual'
+            : nextDistributionModeRaw;
         const nextSettings: LobbySettings = {
           ...room.lobbySettings,
           tileSet: ts,

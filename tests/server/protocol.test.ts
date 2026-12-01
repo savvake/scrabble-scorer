@@ -1655,9 +1655,8 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
       symbols: ['A', 'B', 'C'],
     });
     expect(res.ok).toBe(false);
-    if (!res.ok) {
+    if (!res.ok)
       expect(['FORBIDDEN', 'BAD_REQUEST']).toContain(res.code);
-    }
   });
 
   it("Rule 6: HOST_SET_RACK on a proxy in 'manual' succeeds", async () => {
