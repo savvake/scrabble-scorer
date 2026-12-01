@@ -162,8 +162,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const isStrictRack = isStrictRackMode(game.settings.distributionMode);
   const activePlayer = game.players[game.turnIndex];
   const isMyTurn = localMode || (myRole === 'player' && activePlayer?.memberId === myMemberId);
-  const canAct = game.status === 'in_progress' && (isStrictRack ? isMyTurn : isMyTurn || isHost);
-
+  const activePlayerIsProxy = game.players[game.turnIndex]?.isProxy === true;
+  const canAct = game.status === 'in_progress' && (isMyTurn || (isHost && activePlayerIsProxy));
   const inOvertime =
     Boolean(activePlayer) &&
     game.status === 'in_progress' &&
