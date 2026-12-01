@@ -21,13 +21,16 @@ function AppShell() {
     Boolean(room?.game && (room.game.status === 'in_progress' || room.game.status === 'paused'));
   const isPreview = location.pathname === '/preview' || location.pathname === '/preview2';
   const lockViewport = isLocalActive || isRoomActive || isPreview;
+  const isGameActive = isLocalActive || isRoomActive;
 
   return (
     <div
       className={
         lockViewport
-          ? 'h-dvh overflow-hidden flex flex-col bg-slate-50 text-slate-900'
-          : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
+        ? `h-dvh overflow-hidden flex flex-col bg-slate-50 text-slate-900 ${
+          isGameActive ? 'game-mode' : ''
+        }`
+        : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
       }
     >
       <TopBar />

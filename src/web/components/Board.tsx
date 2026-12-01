@@ -353,7 +353,7 @@ export const Board: React.FC<BoardProps> = ({
                       <>
                         <span
                           className={`font-bold leading-none ${
-                            zoomed ? 'text-[30px]' : 'text-[10px] sm:text-sm md:text-base'
+                            zoomed ? 'text-[30px]' : 'text-[10px] sm:text-sm md:text-base lg:text-2xl xl:text-3xl'
                           } ${
                             cellTile.blank
                               ? 'underline decoration-dashed decoration-slate-400 text-slate-700 italic'

@@ -396,108 +396,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     !showRemoteWaitingScreen &&
     (game.status === 'in_progress' || game.status === 'paused');
 
-  return (
-    <main className="mx-auto flex h-full w-full max-w-7xl flex-1 flex-col gap-2 overflow-hidden px-2 py-2 sm:px-6 sm:py-3">
-      <div className="sr-only" aria-live="polite">
-        {liveAnnouncement}
-      </div>
-
-      {/* Status Banners */}
-      {!localMode && connectionStatus !== 'connected' && (
-        <div
-          role="status"
-          className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs sm:text-sm font-medium text-amber-950"
-        >
-          {connectionStatus === 'reconnecting'
-            ? STRINGS.play.reconnectingBanner
-            : STRINGS.play.offlineBanner}
-        </div>
-      )}
-
-      {game.status === 'paused' && (
-        <div
-          role="status"
-          className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 flex items-center justify-between text-xs sm:text-sm font-semibold text-amber-950"
-        >
-          <span>{STRINGS.play.pausedBanner}</span>
-          {isHost && (
-            <button
-              type="button"
-              onClick={onResume}
-              className="rounded-xl border-2 border-emerald-950 bg-emerald-800 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              {STRINGS.host.resume}
-            </button>
-          )}
-        </div>
-      )}
-
-      {scorelessLimitReached && (
-        <div
-          role="status"
-          className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-amber-950"
-        >
-          <span>
-            <strong>
-              {STRINGS.play.scorelessBanner}: {game.consecutiveScoreless}/
-              {game.settings.scorelessTurnLimit}
-            </strong>{' '}
-            — Consider ending the game if no playable moves remain.
-          </span>
-          {isHost && (
-            <button
-              type="button"
-              onClick={() => onEndGame(undefined)}
-              className="rounded-xl border-2 border-amber-800 bg-amber-400 px-3 py-1 text-xs font-bold text-amber-950 hover:bg-amber-300 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              {STRINGS.host.endGame}
-            </button>
-          )}
-        </div>
-      )}
-
-      {emptiedByLastMove && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Game end"
-        >
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
-            <p className="text-lg font-bold text-slate-900">Bag is empty</p>
-            <p className="mt-2 text-sm text-slate-700">
-              <bdi className="font-semibold">{emptiedByLastMove.name}</bdi> is out of tiles.
-            </p>
-            {(isHost || emptiedByLastMove.memberId === myMemberId) && (
-              <button
-                type="button"
-                onClick={() => onEndGame(emptiedByLastMove.id)}
-                className="mt-5 min-h-[52px] w-full rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-base font-bold text-white hover:bg-emerald-700 cursor-pointer"
-              >
-                {STRINGS.play.declareGameEnd}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {actionError && (
-        <div
-          role="alert"
-          className="shrink-0 rounded-lg border border-red-200 bg-red-50 px-3 py-2 flex items-center justify-between text-xs sm:text-sm font-medium text-red-800"
-        >
-          <span>{actionError}</span>
-          <button
-            type="button"
-            onClick={clearActionError}
-            className="rounded-lg border-2 border-red-700 bg-white px-2.5 py-1 text-xs font-bold text-red-800 hover:bg-red-100 cursor-pointer ms-4 whitespace-nowrap shrink-0"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Pinned Top HUD */}
+  {/* Pinned Top HUD */}
+  const hud = (
       <section
         aria-label="Turn, timer, and signed-in player details"
         className={`relative shrink-0 z-30 flex flex-col gap-1.5 rounded-xl border-2 px-3 py-2 shadow-sm ${bannerTone}`}
@@ -735,6 +635,128 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           </div>
         )}
       </section>
+    );
+
+  return (
+    <main className="mx-auto flex h-full w-full lg:pl-[21rem] lg:max-w-none max-w-7xl flex-1 flex-col gap-2 overflow-hidden px-2 py-2 sm:px-6 sm:py-3">
+      <div className="sr-only" aria-live="polite">
+        {liveAnnouncement}
+      </div>
+
+      {/* Status Banners */}
+      {!localMode && connectionStatus !== 'connected' && (
+        <div
+          role="status"
+          className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs sm:text-sm font-medium text-amber-950"
+        >
+          {connectionStatus === 'reconnecting'
+            ? STRINGS.play.reconnectingBanner
+            : STRINGS.play.offlineBanner}
+        </div>
+      )}
+
+      {game.status === 'paused' && (
+        <div
+          role="status"
+          className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 flex items-center justify-between text-xs sm:text-sm font-semibold text-amber-950"
+        >
+          <span>{STRINGS.play.pausedBanner}</span>
+          {isHost && (
+            <button
+              type="button"
+              onClick={onResume}
+              className="rounded-xl bg-indigo-800 px-3 py-1 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {STRINGS.host.resume}
+            </button>
+          )}
+        </div>
+      )}
+
+      {scorelessLimitReached && (
+        <div
+          role="status"
+          className="shrink-0 rounded-lg bg-amber-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-amber-950"
+        >
+          <span>
+            <strong>
+              {STRINGS.play.scorelessBanner}: {game.consecutiveScoreless}/
+              {game.settings.scorelessTurnLimit}
+            </strong>{' '}
+            — Consider ending the game if no playable moves remain.
+          </span>
+          {isHost && (
+            <button
+              type="button"
+              onClick={() => onEndGame(undefined)}
+              className="rounded-xl bg-amber-500 px-3 py-1 text-xs font-bold text-white hover:bg-amber-300 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {STRINGS.host.endGame}
+            </button>
+          )}
+        </div>
+      )}
+
+      {emptiedByLastMove && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Game end"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
+            <p className="text-lg font-bold text-slate-900">Bag is empty</p>
+            <p className="mt-2 text-sm text-slate-700">
+              <bdi className="font-semibold">{emptiedByLastMove.name}</bdi> is out of tiles.
+            </p>
+            {(isHost || emptiedByLastMove.memberId === myMemberId) && (
+              <button
+                type="button"
+                onClick={() => onEndGame(emptiedByLastMove.id)}
+                className="mt-5 min-h-[52px] w-full rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-base font-bold text-white hover:bg-emerald-700 cursor-pointer"
+              >
+                {STRINGS.play.declareGameEnd}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {actionError && (
+        <div
+          role="alert"
+          className="shrink-0 rounded-lg border border-red-200 bg-red-50 px-3 py-2 flex items-center justify-between text-xs sm:text-sm font-medium text-red-800"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={clearActionError}
+            className="rounded-lg border-2 border-red-700 bg-white px-2.5 py-1 text-xs font-bold text-red-800 hover:bg-red-100 cursor-pointer ms-4 whitespace-nowrap shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="lg:hidden">{hud}</div>
+      <aside className="contents lg:fixed lg:bottom-4 lg:left-4 lg:top-4 lg:flex lg:w-80 lg:flex-col lg:gap-3 lg:overflow-y-auto">
+
+      {activeView === 'play' && !showRemoteWaitingScreen && (
+        <>
+        <div className="hidden lg:block shrink-0">
+        <Scoreboard
+        game={game}
+        members={members}
+        myMemberId={myMemberId}
+        clockOffsetMs={clockOffsetMs}
+        />
+        </div>
+        <div className="hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col overflow-hidden">
+        <MoveHistory game={game} members={members} maxHeightClass="max-h-full" />
+        </div>
+        </>
+      )}
+      </aside>
 
       {/* BOARD VIEW (Big Screen) */}
       {activeView === 'board' ? (
@@ -744,6 +766,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           </div>
 
           <div className="shrink-0 max-h-[38dvh] lg:max-h-none lg:col-span-5 lg:h-full min-h-0 flex flex-col gap-3 overflow-y-auto pe-0.5">
+            <div className="hidden lg:block shrink-0">{hud}</div>
             <Scoreboard
               game={game}
               members={members}
@@ -841,7 +864,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       ) : (
         /* PLAY VIEW — VIEWPORT-LOCKED TABLETOP ARENA */
         <>
-          <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 gap-2 lg:gap-5 overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-1 gap-2 lg:gap-5 overflow-hidden">
             <div
               ref={boardRef}
               className="flex-1 min-h-0 lg:col-span-7 flex flex-col items-center justify-center overflow-hidden"
@@ -865,16 +888,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               />
             </div>
 
-            <div className="shrink-0 lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col gap-2 lg:gap-3 overflow-hidden">
-              <div className="hidden lg:block shrink-0">
-                <Scoreboard
-                  game={game}
-                  members={members}
-                  myMemberId={myMemberId}
-                  clockOffsetMs={clockOffsetMs}
-                  compact
-                />
-              </div>
+            <div className="shrink-0 lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end gap-2 lg:gap-3 lg:overflow-visible overflow-hidden">
+              <div className="hidden lg:block shrink-0">{hud}</div>
 
               {isStrictRack &&
                 currentPlayingPlayer &&
@@ -989,10 +1004,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                   />
                 </div>
               )}
-
-              <div className="hidden lg:flex lg:flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-                <MoveHistory game={game} members={members} maxHeightClass="max-h-full" />
-              </div>
             </div>
           </div>
 
