@@ -44,7 +44,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] rounded-xl border-2 border-slate-700 bg-white px-4 py-2 text-sm font-bold text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {cancelLabel}
           </button>
@@ -52,8 +52,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             type="button"
             disabled={confirmDisabled}
             onClick={onConfirm}
-            className={`min-h-[44px] rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap ${
-              destructive ? 'bg-red-700 hover:bg-red-800' : 'bg-emerald-900 hover:bg-emerald-800'
+            className={`min-h-[44px] rounded-xl border-2 px-4 py-2 text-sm font-bold text-white transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0 ${
+              destructive
+                ? 'border-red-950 bg-red-700 hover:bg-red-800'
+                : 'border-emerald-950 bg-emerald-800 hover:bg-emerald-700'
             }`}
           >
             {confirmLabel}

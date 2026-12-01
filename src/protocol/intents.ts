@@ -64,6 +64,16 @@ export const IntentSchema = z.discriminatedUnion('type', [
     playerIds: z.array(z.string().min(1).max(64)).max(4),
   }),
   z.object({
+    type: z.literal('ADD_LOCAL_PLAYER'),
+    clientIntentId: z.string().max(64).optional(),
+    name: z.string().min(1).max(120),
+  }),
+  z.object({
+    type: z.literal('REMOVE_LOCAL_PLAYER'),
+    clientIntentId: z.string().max(64).optional(),
+    playerId: z.string().min(1).max(64),
+  }),
+  z.object({
     type: z.literal('START_GAME'),
     clientIntentId: z.string().max(64).optional(),
     firstPlayerIndex: z.number().int().min(0).max(3).optional(),
@@ -86,6 +96,7 @@ export const IntentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('SET_RACK'),
     clientIntentId: z.string().max(64).optional(),
+    playerId: z.string().min(1).max(64).optional(),
     symbols: z.array(z.string().min(1).max(32)).max(10),
   }),
   z.object({
@@ -97,6 +108,7 @@ export const IntentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('REORDER_RACK'),
     clientIntentId: z.string().max(64).optional(),
+    playerId: z.string().min(1).max(64).optional(),
     symbols: z.array(z.string().min(1).max(32)).max(10),
   }),
   z.object({
@@ -155,17 +167,6 @@ export const IntentSchema = z.discriminatedUnion('type', [
     type: z.literal('TRANSFER_HOST'),
     clientIntentId: z.string().max(64).optional(),
     memberId: z.string().min(1).max(64),
-  }),
-  z.object({
-    type: z.literal('ADD_PROXY'),
-    clientIntentId: z.string().max(64).optional(),
-    name: z.string().min(1).max(120),
-  }),
-  z.object({
-    type: z.literal('REMOVE_PROXY'),
-    clientIntentId: z.string().max(64).optional(),
-    proxyId: z.string().min(1).max(64).optional(),
-    playerId: z.string().min(1).max(64).optional(),
   }),
   z.object({
     type: z.literal('REMATCH'),

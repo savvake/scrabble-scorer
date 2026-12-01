@@ -89,7 +89,7 @@ export interface PlayerInfo {
   memberId: MemberId;
   name: string;
   color: string;
-  isProxy?: boolean;
+  isLocal?: boolean;
 }
 
 export type DistributionMode = 'off' | 'manual' | 'auto';
@@ -293,6 +293,7 @@ export interface GameState {
   bag?: string[];
   racks?: Record<PlayerId, string[]>;
   myRack?: string[];
+  myRacks?: Record<PlayerId, string[]>;
   rackCounts?: Record<PlayerId, number>;
   unseenCounts?: Record<string, number>;
   allRacks?: Record<PlayerId, string[]>;
@@ -315,11 +316,17 @@ export interface Member {
   connected: boolean;
 }
 
+export interface LobbyLocalPlayer {
+  id: PlayerId;
+  name: string;
+  controllerMemberId: MemberId;
+}
+
 export interface LobbySettings {
   tileSet: TileSet;
   timer: TimerSettings;
   scorelessTurnLimit: number;
   turnOrder: string[];
   distributionMode?: DistributionMode;
-  proxyPlayers?: PlayerInfo[];
+  localPlayers?: LobbyLocalPlayer[];
 }

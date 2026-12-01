@@ -140,7 +140,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
             type="button"
             aria-label="Close Host Controls"
             onClick={handleClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-slate-700 bg-white text-slate-900 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -170,7 +170,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setRackConfirmed(true)}
-                    className="min-h-[40px] rounded-lg bg-amber-900 px-4 text-xs font-semibold text-white hover:bg-amber-800 cursor-pointer"
+                    className="min-h-[44px] rounded-xl border-2 border-amber-950 bg-amber-400 px-4 text-xs font-bold text-amber-950 hover:bg-amber-300 cursor-pointer whitespace-nowrap"
                   >
                     {STRINGS.host.confirmRackEditButton}
                   </button>
@@ -263,7 +263,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
                   <div className="flex justify-end">
                     <button
                       type="submit"
-                      className="min-h-[40px] px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs cursor-pointer"
+                      className="min-h-[44px] px-4 rounded-xl border-2 border-emerald-950 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer whitespace-nowrap"
                     >
                       Apply Override
                     </button>
@@ -357,7 +357,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="min-h-[40px] rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                className="min-h-[44px] rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap"
               >
                 Apply Score Adjustment
               </button>
@@ -428,7 +428,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmEndActive(true)}
-                  className="min-h-[36px] rounded-lg border border-red-300 bg-red-50 px-3 text-xs font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
+                  className="min-h-[40px] rounded-xl border-2 border-red-900 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700 cursor-pointer whitespace-nowrap"
                 >
                   {STRINGS.host.endGame}
                 </button>
@@ -445,7 +445,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmEndActive(false)}
-                    className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    className="min-h-[40px] rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
                   >
                     Cancel End Game
                   </button>
@@ -457,7 +457,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
                       onClose();
                       onEndGame();
                     }}
-                    className="min-h-[36px] rounded-lg bg-red-700 px-3 text-xs font-semibold text-white hover:bg-red-800 cursor-pointer"
+                    className="min-h-[40px] rounded-xl border-2 border-red-950 bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800 cursor-pointer whitespace-nowrap"
                   >
                     Enter Ending Phase
                   </button>

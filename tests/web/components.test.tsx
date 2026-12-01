@@ -42,14 +42,18 @@ import {HostControls} from '../../src/web/components/HostControls.tsx';
 import {MoveHistory} from '../../src/web/components/MoveHistory.tsx';
 import {MovePreview} from '../../src/web/components/MovePreview.tsx';
 import {TimerDisplay} from '../../src/web/components/TimerDisplay.tsx';
+import {TopBar} from '../../src/web/components/TopBar.tsx';
 import * as tilesetApi from '../../src/web/net/tilesetApi.ts';
+import {loadLocalLobby} from '../../src/web/ownerKey.ts';
 import {EndingView} from '../../src/web/screens/EndingView.tsx';
 import {GameWorkspace} from '../../src/web/screens/GameWorkspace.tsx';
+import {HomeScreen} from '../../src/web/screens/HomeScreen.tsx';
+import {RoomScreen} from '../../src/web/screens/RoomScreen.tsx';
 import {LobbyScreen} from '../../src/web/screens/LobbyScreen.tsx';
 import {LocalGameScreen} from '../../src/web/screens/LocalGameScreen.tsx';
 import {ResultsView} from '../../src/web/screens/ResultsView.tsx';
 import {TileSetEditorScreen, TileSetsLibraryScreen} from '../../src/web/screens/TileSetsScreen.tsx';
-import {useAppStore} from '../../src/web/store/appStore.ts';
+import {createDefaultLocalLobby, useAppStore} from '../../src/web/store/appStore.ts';
 import {
   cacheTileSet,
   loadCachedTileSets,
@@ -89,6 +93,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       blankPending: false,
       localEvents: [],
       localGame: null,
+      localLobby: createDefaultLocalLobby(),
       viewModeOverride: null,
       soundEnabled: false,
     });
@@ -914,9 +919,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     });
     expect(loadCachedTileSets().some((s) => s.name === 'Spanish Test')).toBe(true);
 
-    // Select Nordic Pack and start Offline Game with it
+    // Select Nordic Pack and start Single-Device Game with it
     fireEvent.click(screen.getByRole('button', {name: /^Nordic Pack/i}));
-    fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
 
     await waitFor(() => {
       expect(useAppStore.getState().localGame?.settings.tileSet.id).toBe(cachedSet.id);
@@ -1142,12 +1147,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
     expect(distSelect.value).toBe('off');
-    fireEvent.change(distSelect, {target: {value: 'manual'}});
+    const trackCheckbox = screen.getByRole('checkbox', {name: /Track tiles \(racks\)/i});
+    expect(trackCheckbox).not.toBeChecked();
+    fireEvent.click(trackCheckbox);
 
     expect(sendIntentSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'UPDATE_SETTINGS',
-        distributionMode: 'manual',
+        distributionMode: 'off',
+        trackTiles: true,
       }),
     );
 
@@ -1156,7 +1164,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         <LobbyScreen snapshot={makeSnapshot(false, 'manual')} />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Manual Racks/i)).toBeInTheDocument();
+    expect(screen.getByText(/Manual with rack/i)).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -1700,10 +1708,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(useAppStore.getState().localGame?.racks?.['local-1']).toEqual(['A', 'B']);
     unmount();
 
-    // 2. Default off-mode Offline Quick Play behaves identically to v1.0
+    // 2. Default off-mode Single-Device game behaves identically to v1.0
     useAppStore.getState().clearLocalGame();
+    useAppStore.getState().resetLocalLobby();
     render(<LocalGameScreen />);
-    fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
 
     expect(screen.getByRole('button', {name: /Place Z/i})).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
@@ -1774,18 +1783,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByText(/Auto Deal/i)).toBeInTheDocument();
     unmount();
 
-    // Offline Quick Play offers off, manual, and auto (defaulting to off)
+    // Single-Device uses identical unified LobbyScreen distribution options (Manual + Track tiles + Auto Deal)
     useAppStore.getState().clearLocalGame();
+    useAppStore.getState().resetLocalLobby();
     render(<LocalGameScreen />);
     const localDistSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
     expect(localDistSelect.value).toBe('off');
-    expect(within(localDistSelect).getByRole('option', {name: /Scorekeeper Only/i})).toHaveValue(
-      'off',
-    );
-    expect(within(localDistSelect).getByRole('option', {name: /Manual Racks/i})).toHaveValue(
-      'manual',
-    );
+    expect(within(localDistSelect).getByRole('option', {name: /^Manual$/i})).toHaveValue('off');
     expect(within(localDistSelect).getByRole('option', {name: /Auto Deal/i})).toHaveValue('auto');
+    expect(screen.getByRole('checkbox', {name: /Track tiles \(racks\)/i})).not.toBeChecked();
     vi.unstubAllGlobals();
   });
 
@@ -1984,12 +1990,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const {unmount} = render(<LocalGameScreen />);
     const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
     expect(distSelect.value).toBe('off');
-    expect(within(distSelect).getByRole('option', {name: /Scorekeeper Only/i})).toHaveValue('off');
-    expect(within(distSelect).getByRole('option', {name: /Manual Racks/i})).toHaveValue('manual');
+    expect(within(distSelect).getByRole('option', {name: /^Manual$/i})).toHaveValue('off');
     expect(within(distSelect).getByRole('option', {name: /Auto Deal/i})).toHaveValue('auto');
+    expect(screen.getByRole('checkbox', {name: /Track tiles \(racks\)/i})).not.toBeChecked();
 
     fireEvent.change(distSelect, {target: {value: 'auto'}});
-    fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
 
     const startState = useAppStore.getState().localGame!;
     expect(startState).not.toBeNull();
@@ -2164,9 +2170,10 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     // 7. Auto mode also locks behind curtain covering RackDock (hiding dealt tiles until revealed)
     useAppStore.getState().clearLocalGame();
+    useAppStore.getState().resetLocalLobby();
     const autoRender = render(<LocalGameScreen />);
     fireEvent.change(screen.getByLabelText(/Tile Distribution Mode/i), {target: {value: 'auto'}});
-    fireEvent.click(screen.getByRole('button', {name: 'Start Offline Game'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
     const autoCurtain = screen.getByRole('region', {name: /privacy curtain/i});
     expect(within(autoCurtain).getByText(/Player 1/)).toBeInTheDocument();
     expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
@@ -2180,8 +2187,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     // 8. Off mode never renders a privacy curtain
     useAppStore.getState().clearLocalGame();
+    useAppStore.getState().resetLocalLobby();
     const offRender = render(<LocalGameScreen />);
-    fireEvent.click(offRender.getByRole('button', {name: 'Start Offline Game'}));
+    fireEvent.click(offRender.getByRole('button', {name: 'Start Game'}));
     expect(screen.queryByRole('region', {name: /privacy curtain/i})).not.toBeInTheDocument();
   });
 
@@ -2774,5 +2782,313 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(skipBubble).not.toBeDisabled();
     fireEvent.click(skipBubble);
     expect(onSkipTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it('Milestone 1 (Unified Lobby): renders identical LobbyScreen for Single-Device & Multi-Device, persists Single-Device players/settings, and emits Multi-Device local player intents', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify([]), {status: 200})),
+    );
+
+    // 1. Navigation & HomeScreen use Single-Device (/single) and Multi-Device labels
+    const homeRender = render(
+      <MemoryRouter initialEntries={['/']}>
+        <TopBar />
+        <HomeScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', {name: 'Single-Device'})).toHaveAttribute('href', '/single');
+    expect(screen.getByRole('link', {name: /Open Single-Device Lobby/i})).toHaveAttribute(
+      'href',
+      '/single',
+    );
+    expect(screen.getByRole('heading', {name: 'Multi-Device'})).toBeInTheDocument();
+    homeRender.unmount();
+
+    // 2. Single-Device Lobby persists added/renamed players and settings to localStorage
+    const singleRender = render(
+      <MemoryRouter initialEntries={['/single']}>
+        <LocalGameScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', {name: 'Game Lobby'})).toBeInTheDocument();
+    expect(screen.getByText('Single-Device')).toBeInTheDocument();
+    expect(screen.queryByText(/Room Code/i)).not.toBeInTheDocument();
+
+    const p1Input = screen.getByLabelText('Local player 1 name') as HTMLInputElement;
+    fireEvent.focus(p1Input);
+    fireEvent.change(p1Input, {target: {value: 'Alice'}});
+    fireEvent.blur(p1Input);
+
+    const addInput = screen.getByPlaceholderText(/Player name/i);
+    fireEvent.change(addInput, {target: {value: 'Charlie'}});
+    fireEvent.click(screen.getByRole('button', {name: /Add Player/i}));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Move Charlie up')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByLabelText('Move Charlie up'));
+    expect(loadLocalLobby()?.lobbySettings.localPlayers?.map((p) => p.name)).toEqual([
+      'Alice',
+      'Player 2',
+      'Charlie',
+    ]);
+    expect(loadLocalLobby()?.lobbySettings.turnOrder).toEqual(['local-1', 'local-3', 'local-2']);
+    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
+    expect(useAppStore.getState().localGame?.players.map((p) => p.name)).toEqual([
+      'Alice',
+      'Charlie',
+      'Player 2',
+    ]);
+    singleRender.unmount();
+
+    // 3. Multi-Device Lobby uses same LobbyScreen UI with ADD_LOCAL_PLAYER, REMOVE_LOCAL_PLAYER, and combined Turn Order
+    const sendIntentSpy = vi.fn().mockResolvedValue({ok: true});
+    useAppStore.setState({sendIntent: sendIntentSpy} as Partial<
+      ReturnType<typeof useAppStore.getState>
+    >);
+    const multiSnap: RoomStateSnapshot = {
+      roomCode: 'MULTI',
+      version: 1,
+      serverNowMs: Date.now(),
+      me: {memberId: 'm1', role: 'player', isHost: true},
+      members: [{id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true}],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        turnOrder: ['m1', 'local-1'],
+        distributionMode: 'off',
+        localPlayers: [{id: 'local-1', name: 'Guest 1', controllerMemberId: 'm1'}],
+      },
+      game: null,
+    };
+
+    render(
+      <MemoryRouter>
+        <LobbyScreen snapshot={multiSnap} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Multi-Device')).toBeInTheDocument();
+    expect(screen.getByText('MULTI')).toBeInTheDocument();
+    expect(screen.getByText('2 / 4 players · 0 spectators')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('New local player name'), {target: {value: 'Guest 2'}});
+    fireEvent.click(screen.getByRole('button', {name: /Add Player/i}));
+    expect(sendIntentSpy).toHaveBeenCalledWith({type: 'ADD_LOCAL_PLAYER', name: 'Guest 2'});
+
+    fireEvent.click(screen.getByRole('button', {name: 'Remove Guest 1'}));
+    expect(sendIntentSpy).toHaveBeenCalledWith({
+      type: 'REMOVE_LOCAL_PLAYER',
+      playerId: 'local-1',
+    });
+
+    fireEvent.click(screen.getByLabelText('Move Guest 1 up'));
+    expect(sendIntentSpy).toHaveBeenCalledWith({
+      type: 'SET_TURN_ORDER',
+      playerIds: ['local-1', 'm1'],
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('Milestone 2 (Hybrid Multi-Device UI): shows pass-and-play curtain on local turns and Blank Waiting Screen with Scoreboard & active Timer on remote turns', () => {
+    const hybridPlayers: PlayerInfo[] = [
+      {id: 'local-1', memberId: 'host', name: 'Guest 1', color: '#0F5132', isLocal: true},
+      {id: 'm-bob', memberId: 'm-bob', name: 'Bob', color: '#1D4ED8'},
+      {id: 'local-2', memberId: 'host', name: 'Guest 2', color: '#B45309', isLocal: true},
+    ];
+    const members: Member[] = [
+      {id: 'host', name: 'Creator', role: 'spectator', isHost: true, connected: true},
+      {id: 'm-bob', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const hybridSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'fixed', seconds: 120, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const startEv = createStartEvent(hybridSettings, hybridPlayers, 0, 1000);
+    let state = foldEvents([startEv])!;
+    const r1 = setRackCommand(state, 'local-1', ['A', 'B'], 'host', 1100);
+    const r2 = setRackCommand(state, 'local-2', ['X', 'Y'], 'host', 1200);
+    if (!r1.ok || !r2.ok) throw new Error('rack setup failed');
+    state = foldEvents([startEv, r1.event, r2.event])!;
+
+    const creatorTurn0View = projectGameStateForViewer(state, 'spectator', ['local-1', 'local-2']);
+    const sendIntentSpy = vi.fn().mockResolvedValue({ok: true});
+    const makeSnap = (game: GameState): RoomStateSnapshot => ({
+      roomCode: 'HYBRD',
+      version: 1,
+      serverNowMs: Date.now(),
+      me: {memberId: 'host', role: 'spectator', isHost: true},
+      members,
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: hybridSettings.timer,
+        scorelessTurnLimit: 6,
+        turnOrder: ['local-1', 'm-bob', 'local-2'],
+        distributionMode: 'manual',
+        localPlayers: [
+          {id: 'local-1', name: 'Guest 1', controllerMemberId: 'host'},
+          {id: 'local-2', name: 'Guest 2', controllerMemberId: 'host'},
+        ],
+      },
+      game,
+    });
+
+    useAppStore.setState({
+      room: makeSnap(creatorTurn0View),
+      clockOffsetMs: 0,
+      connectionStatus: 'connected',
+      kickedReason: null,
+      actionError: null,
+      viewModeOverride: null,
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: null,
+      blankPending: false,
+      pendingBlankSlotIndex: null,
+      bouncingRackIndex: null,
+      sendIntent: sendIntentSpy,
+    } as Partial<ReturnType<typeof useAppStore.getState>>);
+
+    const {rerender} = render(
+      <MemoryRouter initialEntries={['/r/HYBRD']}>
+        <Routes>
+          <Route path="/r/:code" element={<RoomScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Spectator-Creator with local players defaults to Play View with Guest 1's privacy curtain
+    expect(screen.getByText('TURN: Guest 1')).toBeInTheDocument();
+    expect(screen.getByRole('region', {name: /Rack privacy curtain/i})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /^Place tile A/i})).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: /Reveal Guest 1's Rack/i}));
+    expect(screen.getByRole('button', {name: /^Place tile A/i})).toBeInTheDocument();
+
+    // Advance to remote player Bob's turn -> Blank Waiting Screen replaces board & rack
+    const p1Pass = passCommand(state, 'local-1', 'host', 1300);
+    if (!p1Pass.ok) throw new Error(p1Pass.message);
+    state = foldEvents([startEv, r1.event, r2.event, p1Pass.event])!;
+    const creatorBobTurnView = projectGameStateForViewer(state, 'spectator', [
+      'local-1',
+      'local-2',
+    ]);
+
+    useAppStore.setState({room: makeSnap(creatorBobTurnView)} as Partial<
+      ReturnType<typeof useAppStore.getState>
+    >);
+    rerender(
+      <MemoryRouter initialEntries={['/r/HYBRD']}>
+        <Routes>
+          <Route path="/r/:code" element={<RoomScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const waitingBanner = screen.getByRole('status', {name: /Waiting for remote player/i});
+    expect(waitingBanner).toHaveTextContent(/Waiting for Bob on their device/i);
+    // Board cells and RackDock action buttons are hidden on the Blank Waiting Screen
+    expect(screen.queryByRole('gridcell', {name: /Row 8 Column 8/i})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /^Submit Move$/i})).not.toBeInTheDocument();
+    // Scoreboard and active Timer remain visible on the Blank Waiting Screen
+    expect(screen.getByText('Scoreboard')).toBeInTheDocument();
+    expect(screen.queryByText('(Local)')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Local').length).toBe(2);
+    expect(waitingBanner.textContent).toMatch(/\d+:\d{2}/);
+
+    // Advance to Guest 2's turn -> Blank Waiting Screen clears automatically and shows Guest 2's privacy curtain + rack
+    const bobPass = passCommand(state, 'm-bob', 'm-bob', 1400);
+    if (!bobPass.ok) throw new Error(bobPass.message);
+    state = foldEvents([startEv, r1.event, r2.event, p1Pass.event, bobPass.event])!;
+    const creatorGuest2TurnView = projectGameStateForViewer(state, 'spectator', [
+      'local-1',
+      'local-2',
+    ]);
+
+    useAppStore.setState({room: makeSnap(creatorGuest2TurnView)} as Partial<
+      ReturnType<typeof useAppStore.getState>
+    >);
+    rerender(
+      <MemoryRouter initialEntries={['/r/HYBRD']}>
+        <Routes>
+          <Route path="/r/:code" element={<RoomScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole('status', {name: /Waiting for remote player/i}),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('TURN: Guest 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Reveal Guest 2's Rack/i}));
+    expect(screen.getByRole('button', {name: /^Place tile X/i})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /^Place tile Y/i})).toBeInTheDocument();
+  });
+
+  it('M3: positions Deselect button in bottom bar outside board grid, deselects when tapping non-button areas, and locks workspace viewport', () => {
+    const game = makeGame('fixed');
+    useAppStore.setState({
+      cursor: null,
+      draftTiles: [],
+    });
+
+    render(
+      <GameWorkspace
+        game={game}
+        myMemberId="m1"
+        myRole="player"
+        isHost
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    // Workspace locks into unscrollable viewport shell
+    const main = screen.getByRole('main');
+    expect(main.className).toContain('h-full');
+    expect(main.className).toContain('overflow-hidden');
+
+    // Deselect button is not shown when no cell is selected
+    expect(screen.queryByRole('button', {name: 'Deselect cell'})).not.toBeInTheDocument();
+
+    // Tap center square -> cursor becomes active and Deselect button renders in bottom bar outside [role="grid"]
+    const centerCell = screen.getByRole('gridcell', {name: /Row 8 Column 8/i});
+    fireEvent.click(centerCell);
+    expect(useAppStore.getState().cursor).not.toBeNull();
+
+    const deselectBtn = screen.getByRole('button', {name: 'Deselect cell'});
+    const bottomBar = screen.getByTestId('board-bottom-bar');
+    const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
+    expect(bottomBar).toContainElement(deselectBtn);
+    expect(grid).not.toContainElement(deselectBtn);
+    expect(deselectBtn.className).toContain('border-2');
+
+    // Tapping a palette button places a tile and keeps cursor active
+    fireEvent.click(screen.getByRole('button', {name: /Place A/i}));
+    expect(useAppStore.getState().draftTiles).toHaveLength(1);
+    expect(useAppStore.getState().cursor).not.toBeNull();
+
+    // Tapping non-button area (e.g., signed-in name text / workspace background) triggers deselection
+    fireEvent.click(screen.getAllByText('Alice', {selector: 'bdi'})[0]!);
+    expect(useAppStore.getState().cursor).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Deselect cell'})).not.toBeInTheDocument();
+
+    // Re-select cell and click Deselect button directly
+    fireEvent.click(centerCell);
+    expect(useAppStore.getState().cursor).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'Deselect cell'}));
+    expect(useAppStore.getState().cursor).toBeNull();
   });
 });

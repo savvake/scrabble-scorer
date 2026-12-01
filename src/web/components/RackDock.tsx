@@ -59,10 +59,10 @@ function Badge({
       aria-pressed={active}
       onClick={onClick}
       disabled={disabled}
-      className={`relative flex h-11 w-11 items-center justify-center rounded-full border shadow-lg cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
         active
-          ? 'border-emerald-700 bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
-          : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+          ? 'border-emerald-800 bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
+          : 'border-slate-700 bg-white text-slate-900 hover:bg-slate-100'
       }`}
     >
       {children}
@@ -250,16 +250,18 @@ export function RackDock({
   return (
     <div
       data-testid="rack-dock"
-      className="fixed inset-x-2 bottom-2 z-30 mx-auto flex max-w-lg flex-col gap-2 pb-[env(safe-area-inset-bottom)] lg:static lg:max-w-none"
+      className="mx-auto flex w-full max-w-lg shrink-0 flex-col gap-1.5 lg:max-w-none"
     >
-      {(entryError || (scored && !scored.ok)) && (
-        <p
-          role="status"
-          className="self-center rounded-md bg-white/90 px-2 py-1 text-xs font-medium text-amber-900 shadow"
-        >
-          {entryError ?? (scored && !scored.ok ? scored.message : '')}
-        </p>
-      )}
+      <div className="flex min-h-[24px] items-center justify-center">
+        {(entryError || (scored && !scored.ok)) && (
+          <p
+            role="status"
+            className="truncate rounded-md border border-amber-400 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-950"
+          >
+            {entryError ?? (scored && !scored.ok ? scored.message : '')}
+          </p>
+        )}
+      </div>
 
       {/* Row above the rack: action bar with badges on the left, Pass/Submit on the right */}
       <div data-testid="rack-action-bar" className="flex items-end justify-between gap-2">
@@ -305,7 +307,7 @@ export function RackDock({
             type="button"
             onClick={() => setPassOpen(true)}
             disabled={!canAct}
-            className="flex h-11 min-w-[120px] items-center justify-center gap-1.5 rounded-full bg-amber-500 px-5 text-sm font-bold text-amber-950 shadow-lg hover:bg-amber-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex min-h-[44px] min-w-[120px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-amber-800 bg-amber-400 px-4 text-sm font-bold text-amber-950 shadow-sm hover:bg-amber-300 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
           >
             <SkipForward className="h-5 w-5" aria-hidden="true" />
             {STRINGS.play.pass}
@@ -315,7 +317,7 @@ export function RackDock({
             type="button"
             onClick={onSubmit}
             disabled={!canSubmit}
-            className="flex h-11 min-w-[120px] items-center justify-center gap-1.5 rounded-full bg-emerald-900 px-5 text-sm font-bold text-white shadow-lg hover:bg-emerald-800 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex min-h-[44px] min-w-[120px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Check className="h-5 w-5" aria-hidden="true" />
             {scored && scored.ok
@@ -329,7 +331,7 @@ export function RackDock({
       <div
         data-testid="rack-slots"
         dir={tileSet.direction}
-        className={`flex items-stretch gap-1.5 rounded-2xl bg-amber-900 p-2 shadow-2xl ring-1 ring-amber-950/40 ${
+        className={`flex items-stretch gap-1.5 rounded-2xl border-2 border-amber-950 bg-amber-900 p-2 shadow-md ${
           updateOpen ? 'relative z-50' : ''
         }`}
       >
@@ -403,7 +405,7 @@ export function RackDock({
             <button
               type="submit"
               disabled={!inputText.trim()}
-              className="min-h-[44px] rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer"
+              className="min-h-[44px] rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-45 cursor-pointer whitespace-nowrap shrink-0"
             >
               {STRINGS.play.rackUpdateAction}
             </button>
@@ -418,10 +420,10 @@ export function RackDock({
                   type="button"
                   onClick={() => handleQuickAdd(sym)}
                   aria-label={`Add ${sym} (${avail} left)`}
-                  className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-lg border px-1.5 text-sm font-bold cursor-pointer ${
+                  className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl border-2 px-1.5 text-sm font-bold cursor-pointer ${
                     avail <= 0
-                      ? 'border-dashed border-slate-300 bg-slate-100 text-slate-400'
-                      : 'border-slate-300 bg-white text-slate-900 hover:bg-emerald-50'
+                      ? 'border-dashed border-slate-400 bg-slate-100 text-slate-400'
+                      : 'border-slate-700 bg-white text-slate-900 hover:bg-emerald-50'
                   }`}
                 >
                   <bdi>{sym}</bdi>
@@ -464,10 +466,10 @@ export function RackDock({
                       type="button"
                       aria-pressed={on}
                       onClick={() => toggleExchange(idx)}
-                      className={`flex h-12 w-12 items-center justify-center rounded-lg border-2 text-lg font-black cursor-pointer ${
+                      className={`flex h-12 w-12 items-center justify-center rounded-xl border-2 text-lg font-black cursor-pointer ${
                         on
-                          ? 'border-emerald-700 bg-emerald-100 text-emerald-950 -translate-y-1'
-                          : 'border-amber-700/60 bg-[#FEF9E7] text-amber-950'
+                          ? 'border-emerald-800 bg-emerald-100 text-emerald-950 -translate-y-1'
+                          : 'border-amber-800 bg-[#FEF9E7] text-amber-950'
                       }`}
                     >
                       <bdi>{sym}</bdi>
@@ -487,7 +489,7 @@ export function RackDock({
               onExchange(symbols.length, symbols);
               setExchangeOpen(false);
             }}
-            className="min-h-[44px] rounded-lg bg-emerald-900 px-4 text-sm font-semibold text-white disabled:opacity-40 cursor-pointer"
+            className="min-h-[44px] rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-45 cursor-pointer whitespace-nowrap shrink-0"
           >
             {`${STRINGS.play.exchange} (${exchangeIdx.length})`}
           </button>

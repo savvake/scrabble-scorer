@@ -28,8 +28,9 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
         {game.players.map((p) => {
           const isActive = game.status === 'in_progress' && activePlayer?.id === p.id;
           const member = memberById.get(p.memberId);
-          const isMe = Boolean(myMemberId && p.memberId === myMemberId);
-          const isOffline = Boolean(member && !member.connected);
+          const isLocalSeat = Boolean(p.isLocal);
+          const isMe = Boolean(myMemberId && p.memberId === myMemberId && !isLocalSeat);
+          const isOffline = Boolean(!isLocalSeat && member && !member.connected);
           return (
             <div
               key={p.id}
@@ -48,6 +49,11 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                   {isMe && (
                     <span className="text-[11px] font-medium text-emerald-800 shrink-0">
                       {STRINGS.play.youTag}
+                    </span>
+                  )}
+                  {isLocalSeat && (
+                    <span className="text-[11px] font-medium text-slate-500 shrink-0">
+                      ({STRINGS.play.roleLocal})
                     </span>
                   )}
                 </span>
@@ -87,10 +93,13 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
             (game.status === 'in_progress' || game.status === 'paused') &&
             activePlayer?.id === p.id;
           const member = memberById.get(p.memberId);
-          const isMe = Boolean(myMemberId && p.memberId === myMemberId);
-          const roleLabel = member?.isHost
-            ? `${STRINGS.play.roleHost} · ${STRINGS.play.rolePlayer}`
-            : STRINGS.play.rolePlayer;
+          const isLocalSeat = Boolean(p.isLocal);
+          const isMe = Boolean(myMemberId && p.memberId === myMemberId && !isLocalSeat);
+          const roleLabel = isLocalSeat
+            ? STRINGS.play.roleLocal
+            : member?.isHost
+              ? `${STRINGS.play.roleHost} · ${STRINGS.play.rolePlayer}`
+              : STRINGS.play.rolePlayer;
           const turnStatusLabel = isActive
             ? game.status === 'paused'
               ? STRINGS.play.statusPaused
@@ -98,11 +107,12 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
             : game.status === 'finished' || game.status === 'ending'
               ? STRINGS.play.statusEnded
               : STRINGS.play.statusWaiting;
-          const connLabel = member
-            ? member.connected
-              ? STRINGS.play.statusOnline
-              : STRINGS.play.statusOffline
-            : null;
+          const connLabel =
+            !isLocalSeat && member
+              ? member.connected
+                ? STRINGS.play.statusOnline
+                : STRINGS.play.statusOffline
+              : null;
           const statusLabel = connLabel ? `${connLabel} · ${turnStatusLabel}` : turnStatusLabel;
 
           return (

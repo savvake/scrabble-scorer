@@ -3,6 +3,7 @@ import {X, ZoomIn, ZoomOut} from 'lucide-react';
 import {getPremium, STANDARD_LAYOUT} from '../../engine/layout.ts';
 import type {GameState, PlacedTile, Premium} from '../../engine/types.ts';
 import type {EntryCursor} from '../entry/moveEntry.ts';
+import {STRINGS} from '../strings.ts';
 
 interface BoardProps {
   game: GameState;
@@ -11,6 +12,7 @@ interface BoardProps {
   interactive: boolean;
   suppressKeyboard?: boolean;
   focusTick?: number;
+  fitStage?: boolean;
   onTapCell?: (r: number, c: number) => void;
   onTypeText?: (text: string) => void;
   onBackspace?: () => void;
@@ -35,6 +37,7 @@ export const Board: React.FC<BoardProps> = ({
   interactive,
   focusTick = 0,
   suppressKeyboard = false,
+  fitStage = false,
   onTapCell,
   onTypeText,
   onBackspace,
@@ -49,15 +52,36 @@ export const Board: React.FC<BoardProps> = ({
   const size = STANDARD_LAYOUT.size;
   const hiddenInputRef = useRef<HTMLInputElement | null>(null);
   const inputId = useId();
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const composingRef = useRef(false);
   const [zoomed, setZoomed] = useState(false);
+  const [fittedSize, setFittedSize] = useState<number | null>(null);
 
   const activePlayer = game.players[game.turnIndex];
   const draftMap = new Map<string, PlacedTile>();
   for (const t of draftTiles) {
     draftMap.set(`${t.r},${t.c}`, t);
   }
+
+  useEffect(() => {
+    if (!fitStage) return;
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const toolbarReserve = showZoomToggle ? 48 : 0;
+    const update = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        const sq = Math.floor(Math.min(w, Math.max(160, h - toolbarReserve)));
+        setFittedSize((prev) => (prev === sq ? prev : sq));
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitStage, showZoomToggle]);
 
   useEffect(() => {
     if (!interactive || focusTick <= 0) return;
@@ -163,7 +187,7 @@ export const Board: React.FC<BoardProps> = ({
       type="button"
       onClick={() => setZoomed((z) => !z)}
       aria-pressed={zoomed}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[36px]"
+      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer min-h-[40px] whitespace-nowrap shrink-0"
     >
       {zoomed ? (
         <>
@@ -177,31 +201,55 @@ export const Board: React.FC<BoardProps> = ({
     </button>
   );
 
+  const deselectButton = cursorActive ? (
+    <button
+      type="button"
+      onClick={onClearCursor}
+      aria-label="Deselect cell"
+      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer min-h-[40px] whitespace-nowrap shrink-0"
+    >
+      <X className="w-3.5 h-3.5" aria-hidden="true" />
+      {STRINGS.play.deselectBoard}
+    </button>
+  ) : null;
+
   const cursorArrow = cursor?.dir === 'down' ? '↓' : isRtl ? '←' : '→';
+  const squareStyle =
+    fitStage && fittedSize !== null
+      ? {width: `${fittedSize}px`, height: `${fittedSize}px`}
+      : undefined;
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="relative">
-        {cursorActive && (
-          <button
-            type="button"
-            onClick={onClearCursor}
-            aria-label="Deselect cell"
-            className="absolute -start-2 -top-2 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-800 shadow-lg cursor-pointer"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        )}
+    <div
+      ref={stageRef}
+      className={
+        fitStage
+          ? 'flex h-full w-full min-h-0 flex-col items-center justify-center gap-1.5'
+          : 'flex flex-col gap-2 max-w-full'
+      }
+    >
+      <div
+        className={`relative flex justify-center ${
+          fitStage && fittedSize === null ? 'w-full max-w-[540px]' : ''
+        }`}
+        style={squareStyle}
+      >
         <div
           ref={scrollContainerRef}
           onClick={(e) => {
             if (cursorActive && e.target === e.currentTarget) onClearCursor?.();
           }}
-          className={`relative rounded-xl border-2 border-emerald-950 bg-emerald-950 p-1 sm:p-1.5 ${
+          className={`relative w-full h-full rounded-xl border-2 border-emerald-950 bg-emerald-950 p-1 sm:p-1.5 ${
             cursorActive
-              ? 'ring-2 ring-emerald-300 shadow-[0_0_20px_6px_rgba(52,211,153,0.6)]'
-              : 'shadow-sm'
-          } ${zoomed ? 'overflow-auto max-h-[60vh]' : 'overflow-hidden'}`}
+              ? 'ring-2 ring-emerald-400 shadow-[0_0_20px_6px_rgba(52,211,153,0.45)]'
+              : 'shadow-md'
+          } ${
+            zoomed
+              ? fitStage && fittedSize !== null
+                ? 'overflow-auto'
+                : 'overflow-auto max-h-[60vh]'
+              : 'overflow-hidden'
+          }`}
         >
           {interactive && (
             <input
@@ -347,12 +395,25 @@ export const Board: React.FC<BoardProps> = ({
           </div>
         </div>
       </div>
-      {showZoomToggle && (
-        <div className="flex items-center justify-between text-xs text-slate-600">
-          <span>
-            Direction: <strong>{isRtl ? 'RTL (mirrored)' : 'LTR'}</strong>
-          </span>
-          {zoomButton}
+      {(showZoomToggle || cursorActive) && (
+        <div
+          data-testid="board-bottom-bar"
+          className="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-700 min-h-[40px]"
+          style={
+            fitStage && fittedSize !== null ? {width: `${fittedSize}px`} : {width: '100%'}
+          }
+        >
+          {showZoomToggle ? (
+            <span className="truncate">
+              Direction: <strong>{isRtl ? 'RTL (mirrored)' : 'LTR'}</strong>
+            </span>
+          ) : (
+            <span />
+          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {deselectButton}
+            {showZoomToggle && zoomButton}
+          </div>
         </div>
       )}
     </div>

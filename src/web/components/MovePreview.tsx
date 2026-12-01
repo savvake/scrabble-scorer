@@ -54,10 +54,10 @@ function ActionIcon({
 }) {
   const tones = {
     default: active
-      ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
-      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
-    primary: 'border-emerald-900 bg-emerald-900 text-white hover:bg-emerald-800',
-    warn: 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100',
+      ? 'border-emerald-800 bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
+      : 'border-slate-700 bg-white text-slate-900 hover:bg-slate-100',
+    primary: 'border-emerald-950 bg-emerald-800 text-white hover:bg-emerald-700',
+    warn: 'border-amber-800 bg-amber-400 text-amber-950 hover:bg-amber-300',
   };
   return (
     <button
@@ -67,7 +67,7 @@ function ActionIcon({
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${tones[tone]}`}
+      className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-xl border-2 shadow-sm transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap ${tones[tone]}`}
     >
       <Icon className="w-5 h-5" aria-hidden="true" />
     </button>
@@ -224,8 +224,8 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
         </div>
       )}
 
-      {/* Live Preview Strip */}
-      <div className="min-h-0 lg:min-h-[44px] flex flex-col justify-center">
+      {/* Live Preview Strip (fixed min-height prevents layout jumping) */}
+      <div className="min-h-[44px] flex flex-col justify-center">
         {entryError && (
           <p className="text-sm font-medium text-red-700" role="status">
             {entryError}

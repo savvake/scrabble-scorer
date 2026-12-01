@@ -1,9 +1,35 @@
 # Progress
-## Current milestone: Letter Distribution Milestone 5 Complete (Pending Approval)
+## Current milestone: Unified Lobby & Pass-and-Play Milestones 1–3 Complete
 - [x] M0  - [x] M1  - [x] M2  - [x] M3  - [x] M4  - [x] M5
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
 ## Session log
+### 2026-12-01  Unified Lobby & Pass-and-Play Milestone 3 (Tidy Board, Locked 100dvh Workspace & High-Contrast Controls)
+- Done:
+  - `src/web/components/Board.tsx`: removed the floating `-start-2 -top-2` corner `X` overlay and placed the high-contrast **Deselect** button inside the bottom `board-bottom-bar` completely outside the 15×15 grid; added `fitStage` `ResizeObserver` square sizing so the full board fits cleanly inside the unscrollable stage while `Zoom Board` pans strictly inside the clipped square frame.
+  - `src/web/screens/GameWorkspace.tsx`, `src/App.tsx`, `src/web/screens/LocalGameScreen.tsx`, `src/web/components/TopBar.tsx`: locked active gameplay routes to `h-dvh overflow-hidden` (`h-full overflow-hidden` inside `GameWorkspace`), moved Play View Details into an out-of-flow popover, wired `onClearCursor={clearCursor}` to `<Board>`, added document-level tap-anywhere-else deselection (ignoring buttons, inputs, dialogs, and board grid), and replaced `fixed bottom-2` + `pb-48` scroll hacks with a deterministic pinned dock (`RackDock` or bounded `TilePalette` + `MovePreview`).
+  - `src/web/components/RackDock.tsx`, `MovePreview.tsx`, `TilePalette.tsx`, `HostBubbles.tsx`, `HostCtlModal.tsx`, `ConfirmDialog.tsx`, `Popup.tsx`, `LogDrawer.tsx`, `src/web/strings.ts`: reserved fixed-height slots for validation/preview messages and standardized high-contrast `border-2` button variants (solid emerald primary, amber warning/pass, dark-bordered white utility controls, `whitespace-nowrap shrink-0`).
+- Tests: Added M3 UI test in `tests/web/components.test.tsx` covering bottom `board-bottom-bar` Deselect placement outside `[role="grid"]`, tap-anywhere-else deselection, and locked `h-full overflow-hidden` workspace. Full verification passes (`tsc --noEmit && eslint .`, 14 Vitest files / 129 tests, `vite build`).
+- Deviations: Recorded `UI-1` in `DECISIONS.md`.
+
+### 2026-12-01  Unified Lobby & Pass-and-Play Milestone 2 (Creator-Owned Local Players & Blank Waiting Screen)
+- Done:
+  - Engine & Protocol (`src/engine/types.ts`, `src/engine/rack.ts`, `src/protocol/intents.ts`): added `isLocal?: boolean` on `PlayerInfo`, `myRacks?: Record<PlayerId, string[]>` on `GameState`, optional `playerId` on `SET_RACK` and `REORDER_RACK`, and multi-seat viewer projection/event redaction in `projectGameStateForViewer` / `redactEventsForViewer` so Creator devices controlling local seats receive only their owned seats' racks and draws (`myRacks`) while never seeing remote players' secret racks (`allRacks`/`bagCounts` omitted).
+  - Server (`src/server/rooms.ts`): updated `START_GAME`, `REMATCH`, `getSnapshotForMember`, and all gameplay intents (`PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `REORDER_RACK`, `BEGIN_ENDING`, `SET_LEFTOVERS`) to materialize `isLocal` seats alongside remote `player` members, authorize turn/rack/ending actions strictly via seat ownership (`memberId === actor.id` with `actor.role === 'player' || player.isLocal`), and reject any Creator attempt to act on a remote logged-in player's turn.
+  - Web UI & Store (`src/web/store/appStore.ts`, `src/web/screens/RoomScreen.tsx`, `src/web/screens/GameWorkspace.tsx`, `src/web/components/Scoreboard.tsx`, `src/web/strings.ts`): updated multi-seat rack switching and `rack_order` synchronization (`myRacks`), added per-turn pass-and-play privacy curtain on Multi-Device devices controlling 2+ seats in strict-rack modes, added `Local` seat badges in `Scoreboard`, and added the **Blank Waiting Screen** (waiting message + live active player timer + Scoreboard, hiding interactive board & rack entry) whenever a hybrid pass-and-play device waits on a remote logged-in player's turn.
+- Tests: Added multi-seat projection test (`tests/engine/rack.test.ts`), full hybrid room end-to-end Socket.IO test (`tests/server/protocol.test.ts`), and hybrid privacy-curtain / Blank Waiting Screen UI test (`tests/web/components.test.tsx`). Full verification passed (`tsc --noEmit && eslint .`, 14 Vitest files / 128 tests, `vite build`).
+- Deviations: Recorded `HYBRID-1` in `DECISIONS.md`.
+
+### 2026-12-01  Unified Lobby & Pass-and-Play Milestone 1 (Unified Lobby Screen & Online Local Players Option)
+- Done:
+  - Renamed UI mode labels across `strings.ts`, `TopBar.tsx`, `HomeScreen.tsx`, `LobbyScreen.tsx`, `LocalGameScreen.tsx`, and `GameWorkspace.tsx` to **Single-Device** (`/single` with `/local` alias) and **Multi-Device**.
+  - Added `LobbyLocalPlayer` on `LobbySettings` (`src/engine/types.ts`), Zod schemas `ADD_LOCAL_PLAYER` / `REMOVE_LOCAL_PLAYER` (`src/protocol/intents.ts`), and authoritative creator-only lobby handlers in `src/server/rooms.ts` (shared 4-player max cap across remote players and local players, case-insensitive name uniqueness across members + local players, combined `SET_TURN_ORDER` validation, and `TRANSFER_HOST` `controllerMemberId` reassignment).
+  - Added browser-persisted `localLobby` state and CRUD actions (`src/web/ownerKey.ts`, `src/web/store/appStore.ts`).
+  - Refactored `LobbyScreen.tsx` around a mode-agnostic `LobbyAdapter` interface so both `LocalGameScreen.tsx` (Single-Device) and `RoomScreen.tsx` (Multi-Device) render the exact same Lobby Screen with Local Players add/remove, unified tile sets (built-in + cached + server + JSON import), timer/scoreless/distribution settings, and combined Turn Order controls.
+  - Guarded `window.matchMedia` in `src/web/hooks/usePWAInstall.ts`.
+- Tests: Added Multi-Device lobby socket tests in `tests/server/protocol.test.ts` and unified Lobby/Single-Device/Multi-Device UI tests in `tests/web/components.test.tsx`; aligned 6 pre-existing/outdated UI tests with the unified Lobby (`Manual`, `Track tiles (racks)`, `Start Game`). Full Vitest suite passes (14 files, 125 tests).
+- Deviations: Recorded `LOBBY-1` in `DECISIONS.md`.
+
 ### 2026-11-24  M0-M10
 - Done: Implemented pure engine (`src/engine/`), Zod protocol (`src/protocol/`), authoritative Socket.IO + Express + SQLite backend (`src/server/`, `server.ts`), and full multi-device + offline React UI (`src/web/`) with RTL/Unicode support, timers, tile set library/editor, endgame/results exports, and PWA manifest/icons.
 - Tests: 11 test files (engine layout, Unicode text, tilesets, golden E1-E14 + multipliers, timer math, endgame, reducer undo carry-over, multi-client Socket.IO protocol/permissions/rate limits, tile set REST ownership/409/restart, SQLite event-log persistence, and move entry UX).

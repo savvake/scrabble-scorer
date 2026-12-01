@@ -1,5 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {useParams} from 'react-router-dom';
+import type {GameEvent} from '../../engine/types.ts';
+import {isStrictRackMode} from '../../engine/index.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {EndingView} from './EndingView.tsx';
 import {GameWorkspace} from './GameWorkspace.tsx';
@@ -22,6 +24,11 @@ export const RoomScreen: React.FC = () => {
   } = useAppStore();
 
   const [settledCode, setSettledCode] = useState<string | null>(null);
+  const [unlockedTurnRef, setUnlockedTurnRef] = useState<{
+    startEv: GameEvent | undefined;
+    turnNumber: number;
+    turnIndex: number;
+  } | null>(null);
   const normalizedCode = code.toUpperCase();
   const matchesRoom = Boolean(room && room.roomCode.toUpperCase() === normalizedCode);
   const checkingSession = !matchesRoom && settledCode !== normalizedCode;
@@ -101,9 +108,25 @@ export const RoomScreen: React.FC = () => {
     );
   }
 
+  const activeGame = room.game;
+  const myPlayers = activeGame.players.filter(
+    (p) => p.memberId === room.me.memberId && (room.me.role === 'player' || Boolean(p.isLocal)),
+  );
+  const activePlayer = activeGame.players[activeGame.turnIndex];
+  const isOwnedActive = Boolean(activePlayer && myPlayers.some((p) => p.id === activePlayer.id));
+  const needsPassAndPlayCurtain =
+    myPlayers.length >= 2 && isStrictRackMode(activeGame.settings.distributionMode) && isOwnedActive;
+  const currentTurnUnlocked = Boolean(
+    unlockedTurnRef &&
+    unlockedTurnRef.startEv === activeGame.events[0] &&
+    unlockedTurnRef.turnNumber === activeGame.turnNumber &&
+    unlockedTurnRef.turnIndex === activeGame.turnIndex,
+  );
+  const rackLocked = needsPassAndPlayCurtain && !currentTurnUnlocked;
+
   return (
     <GameWorkspace
-      game={room.game}
+      game={activeGame}
       members={room.members}
       myMemberId={room.me.memberId}
       myRole={room.me.role}
@@ -111,6 +134,15 @@ export const RoomScreen: React.FC = () => {
       clockOffsetMs={clockOffsetMs}
       connectionStatus={connectionStatus}
       roomCode={room.roomCode}
+      rackLocked={rackLocked}
+      onRevealRack={() =>
+        setUnlockedTurnRef({
+          startEv: activeGame.events[0],
+          turnNumber: activeGame.turnNumber,
+          turnIndex: activeGame.turnIndex,
+        })
+      }
+      onLockRack={() => setUnlockedTurnRef(null)}
       onSubmitMove={(tiles) => sendIntent({type: 'PLAY_MOVE', tiles})}
       onPass={() => sendIntent({type: 'PASS'})}
       onExchange={(tileCount, symbols) => sendIntent({type: 'EXCHANGE', tileCount, symbols})}
@@ -122,8 +154,12 @@ export const RoomScreen: React.FC = () => {
         sendIntent({type: 'ADJUST_SCORE', playerId, delta, reason})
       }
       onEndGame={(declaredBy) => sendIntent({type: 'BEGIN_ENDING', declaredBy})}
-      onSetRack={(symbols) => sendIntent({type: 'SET_RACK', symbols})}
-      onReorderRack={(symbols) => sendIntent({type: 'REORDER_RACK', symbols})}
+      onSetRack={(symbols, playerId) =>
+        sendIntent({type: 'SET_RACK', symbols, ...(playerId ? {playerId} : {})})
+      }
+      onReorderRack={(symbols, playerId) =>
+        sendIntent({type: 'REORDER_RACK', symbols, ...(playerId ? {playerId} : {})})
+      }
       onHostSetRack={(playerId, symbols) => sendIntent({type: 'HOST_SET_RACK', playerId, symbols})}
       onKick={(memberId) => sendIntent({type: 'KICK', memberId})}
       onTransferHost={(memberId) => sendIntent({type: 'TRANSFER_HOST', memberId})}

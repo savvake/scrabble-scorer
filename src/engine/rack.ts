@@ -264,11 +264,19 @@ export function consumeRackForExchange(
   return {ok: true, nextRack: remaining};
 }
 
+function normalizeViewerIds(viewerPlayerIds?: PlayerId | PlayerId[]): PlayerId[] {
+  if (!viewerPlayerIds) return [];
+  return Array.isArray(viewerPlayerIds) ? viewerPlayerIds : [viewerPlayerIds];
+}
+
 function redactEventsForViewer(
   events: GameEvent[],
   viewerRole: 'player' | 'spectator',
-  viewerPlayerId?: PlayerId,
+  viewerPlayerIds?: PlayerId | PlayerId[],
 ): GameEvent[] {
+  const ownedIds = new Set(normalizeViewerIds(viewerPlayerIds));
+  const restrictOthers = viewerRole === 'player' || ownedIds.size > 0;
+
   return events.map((ev) => {
     if (ev.type === 'START') {
       if ('bagOrder' in ev && ev.bagOrder !== undefined) {
@@ -278,14 +286,14 @@ function redactEventsForViewer(
       return ev;
     }
     if (ev.type === 'MOVE') {
-      if (viewerRole === 'player' && ev.playerId !== viewerPlayerId && ev.drawn !== undefined) {
+      if (restrictOthers && !ownedIds.has(ev.playerId) && ev.drawn !== undefined) {
         const {drawn: _hiddenDrawn, ...rest} = ev;
         return rest;
       }
       return ev;
     }
     if (ev.type === 'SET_RACK' || ev.type === 'HOST_SET_RACK') {
-      if (viewerRole === 'player' && ev.playerId !== viewerPlayerId) {
+      if (restrictOthers && !ownedIds.has(ev.playerId)) {
         return {
           ...ev,
           symbols: [],
@@ -295,7 +303,7 @@ function redactEventsForViewer(
       return ev;
     }
     if (ev.type === 'EXCHANGE') {
-      const isHiddenFromPlayer = viewerRole === 'player' && ev.playerId !== viewerPlayerId;
+      const isHiddenFromPlayer = restrictOthers && !ownedIds.has(ev.playerId);
       if (ev.nextBagOrder !== undefined || (isHiddenFromPlayer && (ev.symbols || ev.drawn))) {
         const {nextBagOrder: _hiddenNextBag, symbols, drawn, ...rest} = ev;
         if (isHiddenFromPlayer) {
@@ -327,7 +335,7 @@ export function stripBagSecretsFromGame(game: GameState): GameState {
 export function projectGameStateForViewer(
   game: GameState,
   viewerRole: 'player' | 'spectator',
-  viewerPlayerId?: PlayerId,
+  viewerPlayerIds?: PlayerId | PlayerId[],
 ): GameState {
   if (!isStrictRackMode(game.settings.distributionMode)) {
     return game;
@@ -341,9 +349,10 @@ export function projectGameStateForViewer(
   }
   const bagCounts = computeBagCounts(game.settings.tileSet, game.board, racks);
   const bagTotal = getBagTotal(bagCounts);
-  const projectedEvents = redactEventsForViewer(game.events, viewerRole, viewerPlayerId);
+  const ownedList = normalizeViewerIds(viewerPlayerIds);
+  const projectedEvents = redactEventsForViewer(game.events, viewerRole, ownedList);
 
-  if (viewerRole === 'spectator') {
+  if (viewerRole === 'spectator' && ownedList.length === 0) {
     const allRacks: Record<PlayerId, string[]> = {};
     for (const p of game.players) {
       allRacks[p.id] = [...(racks[p.id] ?? [])];
@@ -358,13 +367,24 @@ export function projectGameStateForViewer(
     };
   }
 
-  const myRack = viewerPlayerId ? [...(racks[viewerPlayerId] ?? [])] : [];
+  const myRacks: Record<PlayerId, string[]> = {};
+  const ownedSet = new Set(ownedList);
+  for (const p of game.players) {
+    if (ownedSet.has(p.id)) {
+      myRacks[p.id] = [...(racks[p.id] ?? [])];
+    }
+  }
+  const activePlayer = game.players[game.turnIndex];
+  const primaryId =
+    activePlayer && ownedSet.has(activePlayer.id) ? activePlayer.id : ownedList[0];
+  const myRack = primaryId ? [...(racks[primaryId] ?? [])] : [];
   const unseenCounts = computeUnseenCounts(game.settings.tileSet, game.board, myRack);
 
   return {
     ...base,
     events: projectedEvents,
     myRack,
+    myRacks,
     rackCounts,
     unseenCounts,
     bagTotal,

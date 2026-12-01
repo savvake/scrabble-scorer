@@ -20,13 +20,19 @@ import {
   validateRackReorder,
   withLocalStrictRackMetrics,
 } from '../../engine/index.ts';
+import {BUILTIN_ENGLISH_SET} from '../../engine/tileset.ts';
+import {validateName} from '../../engine/text.ts';
 import type {
+  DistributionMode,
   GameEvent,
   GameSettings,
   GameState,
+  LobbySettings,
   PlacedTile,
   PlayerId,
   PlayerInfo,
+  TileSet,
+  TimerSettings,
 } from '../../engine/types.ts';
 import type {AckResponse} from '../../protocol/errors.ts';
 import type {ClientIntent} from '../../protocol/intents.ts';
@@ -39,7 +45,15 @@ import {
   placeSymbolAtCursor,
 } from '../entry/moveEntry.ts';
 import {type ConnectionStatus, socketClient} from '../net/socketClient.ts';
-import {loadLocalGame, loadRoomSession, saveLocalGame, saveRoomSession} from '../ownerKey.ts';
+import {
+  loadLocalGame,
+  loadLocalLobby,
+  loadRoomSession,
+  saveLocalGame,
+  saveLocalLobby,
+  saveRoomSession,
+  type StoredLocalLobby,
+} from '../ownerKey.ts';
 import {cacheTileSet} from '../tileSetCache.ts';
 
 export type ViewMode = 'board' | 'play';
@@ -53,7 +67,8 @@ interface AppStoreState {
   actionError: string | null;
   viewModeOverride: ViewMode | null;
 
-  // Local offline quick play
+  // Single-Device lobby & game
+  localLobby: StoredLocalLobby;
   localEvents: GameEvent[];
   localGame: GameState | null;
   localRackOrders: Record<PlayerId, string[]>;
@@ -100,7 +115,20 @@ interface AppStoreState {
   clearDraft: () => void;
   clearEntryError: () => void;
 
-  // Local game actions
+  // Local lobby & game actions
+  updateLocalLobbySettings: (patch: {
+    tileSet?: TileSet;
+    timer?: TimerSettings;
+    scorelessTurnLimit?: number;
+    distributionMode?: DistributionMode;
+    trackTiles?: boolean;
+  }) => void;
+  addLocalLobbyPlayer: (name: string) => {ok: boolean; message?: string};
+  removeLocalLobbyPlayer: (playerId: PlayerId) => void;
+  renameLocalLobbyPlayer: (playerId: PlayerId, name: string) => {ok: boolean; message?: string};
+  setLocalLobbyTurnOrder: (playerIds: PlayerId[]) => void;
+  startLocalGameFromLobby: () => void;
+  resetLocalLobby: () => void;
   startLocalGame: (settings: GameSettings, players: PlayerInfo[]) => void;
   localPlayMove: (tiles: PlacedTile[]) => {ok: boolean; message?: string};
   localPass: () => {ok: boolean; message?: string};
@@ -161,9 +189,28 @@ function foldLocalGame(
   return changed ? {...base, racks: nextRacks} : base;
 }
 
+const LOCAL_PLAYER_COLORS = ['#0F5132', '#1D4ED8', '#B45309', '#7C3AED'];
+
+export function createDefaultLocalLobby(): StoredLocalLobby {
+  return {
+    lobbySettings: {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+      turnOrder: ['local-1', 'local-2'],
+      distributionMode: 'off',
+      localPlayers: [
+        {id: 'local-1', name: 'Player 1', controllerMemberId: 'local'},
+        {id: 'local-2', name: 'Player 2', controllerMemberId: 'local'},
+      ],
+    },
+  };
+}
+
 const initialLocal = loadLocalGame();
 const initialLocalEvents = initialLocal?.events ?? [];
 const initialLocalGame = foldLocalGame(initialLocalEvents);
+const initialLocalLobby = loadLocalLobby() ?? createDefaultLocalLobby();
 
 let networkInitialized = false;
 
@@ -175,6 +222,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   actionError: null,
   viewModeOverride: null,
 
+  localLobby: initialLocalLobby,
   localEvents: initialLocalEvents,
   localGame: initialLocalGame,
   localRackOrders: {},
@@ -225,10 +273,25 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         set((state) => {
           if (!state.room?.game) return {};
           const g = state.room.game;
-          const myPlayer = g.players.find((p) => p.memberId === state.room?.me.memberId);
+          const myId = state.room.me.memberId;
+          const myRole = state.room.me.role;
+          const ownedPlayers = g.players.filter(
+            (p) => p.memberId === myId && (myRole === 'player' || Boolean(p.isLocal)),
+          );
+          const activePlayer = g.players[g.turnIndex];
+          const primaryPlayer =
+            activePlayer && ownedPlayers.some((p) => p.id === activePlayer.id)
+              ? activePlayer
+              : ownedPlayers[0];
+          const isOwnedTarget = ownedPlayers.some((p) => p.id === update.playerId);
+          const nextMyRacks =
+            g.myRacks || isOwnedTarget
+              ? {...(g.myRacks ?? {}), [update.playerId]: [...update.symbols]}
+              : undefined;
           const nextGame: GameState = {
             ...g,
-            ...(myPlayer?.id === update.playerId ? {myRack: [...update.symbols]} : {}),
+            ...(primaryPlayer?.id === update.playerId ? {myRack: [...update.symbols]} : {}),
+            ...(nextMyRacks ? {myRacks: nextMyRacks} : {}),
             ...(g.allRacks
               ? {allRacks: {...g.allRacks, [update.playerId]: [...update.symbols]}}
               : {}),
@@ -349,26 +412,56 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   sendIntent: async (intent) => {
     let prevMyRack: string[] | undefined;
+    let prevMyRacks: Record<PlayerId, string[]> | undefined;
     if (intent.type === 'REORDER_RACK') {
       const curRoom = get().room;
-      if (curRoom?.game?.myRack) {
-        prevMyRack = [...curRoom.game.myRack];
-        set({
-          room: {
-            ...curRoom,
-            game: {...curRoom.game, myRack: [...intent.symbols]},
-          },
-        });
+      if (curRoom?.game) {
+        const g = curRoom.game;
+        const myId = curRoom.me.memberId;
+        const myRole = curRoom.me.role;
+        const ownedPlayers = g.players.filter(
+          (p) => p.memberId === myId && (myRole === 'player' || Boolean(p.isLocal)),
+        );
+        const activePlayer = g.players[g.turnIndex];
+        const primaryPlayer =
+          activePlayer && ownedPlayers.some((p) => p.id === activePlayer.id)
+            ? activePlayer
+            : ownedPlayers[0];
+        const targetId = intent.playerId ?? primaryPlayer?.id;
+        prevMyRack = g.myRack ? [...g.myRack] : undefined;
+        prevMyRacks = g.myRacks ? {...g.myRacks} : undefined;
+        const nextMyRacks =
+          targetId && g.myRacks ? {...g.myRacks, [targetId]: [...intent.symbols]} : g.myRacks;
+        const updatePrimary = Boolean(targetId && targetId === primaryPlayer?.id && g.myRack);
+        if (updatePrimary || nextMyRacks !== g.myRacks) {
+          set({
+            room: {
+              ...curRoom,
+              game: {
+                ...g,
+                ...(updatePrimary ? {myRack: [...intent.symbols]} : {}),
+                ...(nextMyRacks ? {myRacks: nextMyRacks} : {}),
+              },
+            },
+          });
+        }
       }
     }
     const res = await socketClient.emitIntent(intent);
     if (!res.ok) {
-      if (intent.type === 'REORDER_RACK' && prevMyRack) {
+      if (intent.type === 'REORDER_RACK' && (prevMyRack || prevMyRacks)) {
         const curRoom = get().room;
         if (curRoom?.game) {
           set({
             actionError: res.message,
-            room: {...curRoom, game: {...curRoom.game, myRack: prevMyRack}},
+            room: {
+              ...curRoom,
+              game: {
+                ...curRoom.game,
+                ...(prevMyRack ? {myRack: prevMyRack} : {}),
+                ...(prevMyRacks ? {myRacks: prevMyRacks} : {}),
+              },
+            },
           });
           return res;
         }
@@ -402,7 +495,11 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (bouncingRackIndex !== null) {
       const activePlayer = game.players[game.turnIndex];
       const myRack = activePlayer
-        ? (game.myRack ?? game.racks?.[activePlayer.id] ?? game.allRacks?.[activePlayer.id] ?? [])
+        ? (game.myRacks?.[activePlayer.id] ??
+          game.myRack ??
+          game.racks?.[activePlayer.id] ??
+          game.allRacks?.[activePlayer.id] ??
+          [])
         : [];
       const sym = myRack[bouncingRackIndex];
       if (sym !== undefined) {
@@ -549,6 +646,158 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       entryError: null,
     }),
   clearEntryError: () => set({entryError: null}),
+
+  updateLocalLobbySettings: (patch) => {
+    const prev = get().localLobby;
+    const prevSettings = prev.lobbySettings;
+    const nextDistRaw = patch.distributionMode ?? prevSettings.distributionMode ?? 'off';
+    const nextDist: DistributionMode =
+      nextDistRaw === 'off' && patch.trackTiles === true ? 'manual' : nextDistRaw;
+    const nextSettings: LobbySettings = {
+      ...prevSettings,
+      tileSet: patch.tileSet ?? prevSettings.tileSet,
+      timer: patch.timer ?? prevSettings.timer,
+      scorelessTurnLimit: patch.scorelessTurnLimit ?? prevSettings.scorelessTurnLimit,
+      distributionMode: nextDist,
+    };
+    const nextLobby: StoredLocalLobby = {lobbySettings: nextSettings};
+    saveLocalLobby(nextLobby);
+    set({localLobby: nextLobby, actionError: null});
+  },
+
+  addLocalLobbyPlayer: (name) => {
+    const nameCheck = validateName(name, 1, 24);
+    if (!nameCheck.ok) {
+      set({actionError: nameCheck.error});
+      return {ok: false, message: nameCheck.error};
+    }
+    const prev = get().localLobby;
+    const existing = prev.lobbySettings.localPlayers ?? [];
+    if (existing.length >= 4) {
+      const msg = 'Maximum 4 players allowed.';
+      set({actionError: msg});
+      return {ok: false, message: msg};
+    }
+    const lower = nameCheck.name.toLowerCase();
+    if (existing.some((p) => p.name.toLowerCase() === lower)) {
+      const msg = `The name "${nameCheck.name}" is already taken.`;
+      set({actionError: msg});
+      return {ok: false, message: msg};
+    }
+    const usedNums = new Set(
+      existing
+        .map((p) => {
+          const m = /^local-(\d+)$/.exec(p.id);
+          return m ? Number(m[1]) : 0;
+        })
+        .filter((n) => n > 0),
+    );
+    let nextNum = 1;
+    while (usedNums.has(nextNum)) nextNum++;
+    const newId = `local-${nextNum}`;
+    const nextPlayers = [
+      ...existing,
+      {id: newId, name: nameCheck.name, controllerMemberId: 'local'},
+    ];
+    const nextTurnOrder = [...prev.lobbySettings.turnOrder, newId];
+    const nextLobby: StoredLocalLobby = {
+      lobbySettings: {
+        ...prev.lobbySettings,
+        localPlayers: nextPlayers,
+        turnOrder: nextTurnOrder,
+      },
+    };
+    saveLocalLobby(nextLobby);
+    set({localLobby: nextLobby, actionError: null});
+    return {ok: true};
+  },
+
+  removeLocalLobbyPlayer: (playerId) => {
+    const prev = get().localLobby;
+    const existing = prev.lobbySettings.localPlayers ?? [];
+    const nextPlayers = existing.filter((p) => p.id !== playerId);
+    const nextTurnOrder = prev.lobbySettings.turnOrder.filter((id) => id !== playerId);
+    const nextLobby: StoredLocalLobby = {
+      lobbySettings: {
+        ...prev.lobbySettings,
+        localPlayers: nextPlayers,
+        turnOrder: nextTurnOrder,
+      },
+    };
+    saveLocalLobby(nextLobby);
+    set({localLobby: nextLobby, actionError: null});
+  },
+
+  renameLocalLobbyPlayer: (playerId, name) => {
+    const nameCheck = validateName(name, 1, 24);
+    if (!nameCheck.ok) {
+      set({actionError: nameCheck.error});
+      return {ok: false, message: nameCheck.error};
+    }
+    const prev = get().localLobby;
+    const existing = prev.lobbySettings.localPlayers ?? [];
+    const lower = nameCheck.name.toLowerCase();
+    if (existing.some((p) => p.id !== playerId && p.name.toLowerCase() === lower)) {
+      const msg = `The name "${nameCheck.name}" is already taken.`;
+      set({actionError: msg});
+      return {ok: false, message: msg};
+    }
+    const nextPlayers = existing.map((p) =>
+      p.id === playerId ? {...p, name: nameCheck.name} : p,
+    );
+    const nextLobby: StoredLocalLobby = {
+      lobbySettings: {...prev.lobbySettings, localPlayers: nextPlayers},
+    };
+    saveLocalLobby(nextLobby);
+    set({localLobby: nextLobby, actionError: null});
+    return {ok: true};
+  },
+
+  setLocalLobbyTurnOrder: (playerIds) => {
+    const prev = get().localLobby;
+    const nextLobby: StoredLocalLobby = {
+      lobbySettings: {...prev.lobbySettings, turnOrder: [...playerIds]},
+    };
+    saveLocalLobby(nextLobby);
+    set({localLobby: nextLobby, actionError: null});
+  },
+
+  startLocalGameFromLobby: () => {
+    const {lobbySettings} = get().localLobby;
+    const existing = lobbySettings.localPlayers ?? [];
+    if (existing.length < 2) {
+      set({actionError: 'At least 2 players are required to start.'});
+      return;
+    }
+    const orderedIds = lobbySettings.turnOrder.filter((id) => existing.some((p) => p.id === id));
+    for (const p of existing) {
+      if (!orderedIds.includes(p.id)) orderedIds.push(p.id);
+    }
+    const players: PlayerInfo[] = orderedIds.map((id, idx) => {
+      const p = existing.find((lp) => lp.id === id)!;
+      return {
+        id: p.id,
+        memberId: p.id,
+        name: p.name,
+        color: LOCAL_PLAYER_COLORS[idx % LOCAL_PLAYER_COLORS.length],
+      };
+    });
+    const mode = lobbySettings.distributionMode ?? 'off';
+    const settings: GameSettings = {
+      tileSet: lobbySettings.tileSet,
+      timer: lobbySettings.timer,
+      scorelessTurnLimit: lobbySettings.scorelessTurnLimit,
+      distributionMode: mode,
+      ...(mode === 'manual' ? {trackTiles: true} : {}),
+    };
+    get().startLocalGame(settings, players);
+  },
+
+  resetLocalLobby: () => {
+    const def = createDefaultLocalLobby();
+    saveLocalLobby(def);
+    set({localLobby: def, actionError: null});
+  },
 
   startLocalGame: (settings, players) => {
     const outcome = startGameCommand(settings, players, 0, Date.now(), createCryptoRng());

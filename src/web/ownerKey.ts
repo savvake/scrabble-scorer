@@ -1,8 +1,9 @@
-import type {GameEvent, GameSettings, PlayerInfo} from '../engine/types.ts';
+import type {GameEvent, GameSettings, LobbySettings, PlayerInfo} from '../engine/types.ts';
 
 const OWNER_KEY_STORAGE = 'scrabble.ownerKey.v1';
 const ROOM_SESSION_STORAGE = 'scrabble.session.v1';
 const LOCAL_GAME_STORAGE = 'scrabble.localGame.v1';
+const LOCAL_LOBBY_STORAGE = 'scrabble.localLobby.v1';
 
 export interface StoredRoomSession {
   roomCode: string;
@@ -14,6 +15,10 @@ export interface StoredLocalGame {
   settings: GameSettings;
   players: PlayerInfo[];
   events: GameEvent[];
+}
+
+export interface StoredLocalLobby {
+  lobbySettings: LobbySettings;
 }
 
 export function getOrCreateOwnerKey(): string {
@@ -72,6 +77,28 @@ export function saveLocalGame(data: StoredLocalGame | null): void {
       window.localStorage.removeItem(LOCAL_GAME_STORAGE);
     } else {
       window.localStorage.setItem(LOCAL_GAME_STORAGE, JSON.stringify(data));
+    }
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function loadLocalLobby(): StoredLocalLobby | null {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_LOBBY_STORAGE);
+    if (!raw) return null;
+    return JSON.parse(raw) as StoredLocalLobby;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalLobby(data: StoredLocalLobby | null): void {
+  try {
+    if (!data) {
+      window.localStorage.removeItem(LOCAL_LOBBY_STORAGE);
+    } else {
+      window.localStorage.setItem(LOCAL_LOBBY_STORAGE, JSON.stringify(data));
     }
   } catch {
     // ignore storage failures

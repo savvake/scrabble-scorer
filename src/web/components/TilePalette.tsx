@@ -34,10 +34,10 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
           aria-label={`Place ${t.symbol} (${t.points} pts)`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onSelectSymbol(t.symbol)}
-          className="relative min-h-[44px] min-w-[44px] px-2 flex items-center justify-center rounded-lg border border-amber-300 bg-[#FEF9E7] text-slate-950 hover:bg-amber-100 font-bold text-base shadow-xs transition-transform active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          className="relative min-h-[44px] min-w-[44px] px-2 flex items-center justify-center rounded-xl border-2 border-amber-800/70 bg-[#FEF9E7] text-slate-950 hover:bg-amber-100 font-bold text-base shadow-sm transition-transform active:scale-95 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
         >
           <span>{t.symbol}</span>
-          <span className="absolute end-1 bottom-0.5 font-mono tabular-nums text-[9px] font-semibold text-slate-600 leading-none">
+          <span className="absolute end-1 bottom-0.5 font-mono tabular-nums text-[9px] font-semibold text-slate-700 leading-none">
             {t.points}
           </span>
         </button>
@@ -50,10 +50,10 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
         onClick={onToggleBlank}
         aria-pressed={blankPending}
         title="Place a blank tile (0 pts)"
-        className={`min-h-[44px] min-w-[44px] px-3 flex items-center justify-center rounded-lg border font-bold text-base transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+        className={`min-h-[44px] min-w-[44px] px-3 flex items-center justify-center rounded-xl border-2 font-bold text-base shadow-sm transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
           blankPending
-            ? 'border-emerald-800 bg-emerald-900 text-white'
-            : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50 border-dashed'
+            ? 'border-emerald-950 bg-emerald-800 text-white'
+            : 'border-slate-700 bg-white text-slate-900 hover:bg-slate-100 border-dashed'
         }`}
       >
         ?
@@ -65,7 +65,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
         onMouseDown={(e) => e.preventDefault()}
         onClick={onBackspace}
         aria-label="Backspace last placed tile"
-        className="min-h-[44px] min-w-[44px] px-3 flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        className="min-h-[44px] min-w-[44px] px-3 flex items-center justify-center rounded-xl border-2 border-slate-700 bg-white text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
       >
         <Delete className="w-4 h-4" aria-hidden="true" />
       </button>

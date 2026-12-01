@@ -1086,5 +1086,47 @@ describe('Milestone 1: Rack Ledger, Manual Pool Accounting & Privacy Projection'
   ] as const)('%j → %s', (settings, expected) => {
     expect(effectiveTrackTiles(settings as never)).toBe(expected);
   });
+
+  it('Milestone 2 (Hybrid Rooms): projectGameStateForViewer supports multiple owned seats via myRacks while redacting remote players', () => {
+    const hybridPlayers: PlayerInfo[] = [
+      {id: 'local-1', memberId: 'host', name: 'Guest 1', color: '#0F5132', isLocal: true},
+      {id: 'm-bob', memberId: 'm-bob', name: 'Bob', color: '#1D4ED8'},
+      {id: 'local-2', memberId: 'host', name: 'Guest 2', color: '#B45309', isLocal: true},
+    ];
+    const events: GameEvent[] = [createStartEvent(MANUAL_SETTINGS, hybridPlayers, 0, 1000)];
+    let state = foldEvents(events)!;
+    const r1 = setRackCommand(state, 'local-1', ['Q', 'A'], 'host', 1100);
+    const r2 = setRackCommand(state, 'm-bob', ['Z', 'X'], 'm-bob', 1200);
+    const r3 = setRackCommand(state, 'local-2', ['J', 'K'], 'host', 1300);
+    if (r1.ok) events.push(r1.event);
+    if (r2.ok) events.push(r2.event);
+    if (r3.ok) events.push(r3.event);
+    state = foldEvents(events)!;
+
+    // Spectator-Creator controlling local-1 and local-2 must NEVER receive allRacks or Bob's rack
+    const creatorView = projectGameStateForViewer(state, 'spectator', ['local-1', 'local-2']);
+    expect(creatorView.allRacks).toBeUndefined();
+    expect(creatorView.bagCounts).toBeUndefined();
+    expect(creatorView.myRack).toEqual(['Q', 'A']);
+    expect(creatorView.myRacks).toEqual({
+      'local-1': ['Q', 'A'],
+      'local-2': ['J', 'K'],
+    });
+    expect(creatorView.rackCounts).toEqual({'local-1': 2, 'm-bob': 2, 'local-2': 2});
+    expect(creatorView.unseenCounts?.Q).toBe(0);
+    expect(creatorView.unseenCounts?.Z).toBe(1);
+    expect(creatorView.unseenCounts?.J).toBe(1);
+
+    const bobRackEv = creatorView.events.find(
+      (e) => e.type === 'SET_RACK' && e.playerId === 'm-bob',
+    );
+    expect(bobRackEv && bobRackEv.type === 'SET_RACK' ? bobRackEv.symbols : null).toEqual([]);
+    const guest2RackEv = creatorView.events.find(
+      (e) => e.type === 'SET_RACK' && e.playerId === 'local-2',
+    );
+    expect(guest2RackEv && guest2RackEv.type === 'SET_RACK' ? guest2RackEv.symbols : null).toEqual(
+      ['J', 'K'],
+    );
+  });
 });
 

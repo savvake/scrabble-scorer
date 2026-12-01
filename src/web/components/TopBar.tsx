@@ -14,8 +14,8 @@ export const TopBar: React.FC = () => {
     }`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 h-14">
+    <header className="sticky top-0 z-30 shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 sm:gap-8 px-3 sm:px-6 h-12 sm:h-14">
         <Link
           to="/"
           className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
@@ -30,7 +30,12 @@ export const TopBar: React.FC = () => {
           <Link to="/" className={navLinkClass(location.pathname === '/')}>
             {STRINGS.nav.home}
           </Link>
-          <Link to="/local" className={navLinkClass(location.pathname.startsWith('/local'))}>
+          <Link
+            to="/single"
+            className={navLinkClass(
+              location.pathname.startsWith('/single') || location.pathname.startsWith('/local'),
+            )}
+          >
             {STRINGS.nav.localPlay}
           </Link>
           <Link to="/tilesets" className={navLinkClass(location.pathname.startsWith('/tilesets'))}>

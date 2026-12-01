@@ -26,7 +26,7 @@ export function Popup({title, onClose, children}: PopupProps) {
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 cursor-pointer"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-slate-700 bg-white text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>

@@ -106,8 +106,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">{STRINGS.home.offlineSubtitle}</p>
                 <Link
-                  to="/local"
-                  className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-emerald-900 hover:underline"
+                  to="/single"
+                  className="mt-2.5 inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-slate-500 bg-white px-3.5 text-sm font-semibold text-emerald-950 hover:bg-slate-100"
                 >
                   {STRINGS.home.offlineAction}{' '}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -126,7 +126,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
                 <p className="mt-1 text-sm text-slate-600">{STRINGS.home.librarySubtitle}</p>
                 <Link
                   to="/tilesets"
-                  className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-emerald-900 hover:underline"
+                  className="mt-2.5 inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-slate-500 bg-white px-3.5 text-sm font-semibold text-emerald-950 hover:bg-slate-100"
                 >
                   {STRINGS.home.libraryAction}{' '}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -136,8 +136,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
           </div>
         </section>
 
-        {/* Right: Create & Join Cards */}
-        <section className="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Right: Multi-Device Create & Join Cards */}
+        <section className="lg:col-span-7 flex flex-col gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              {STRINGS.home.multiDeviceTitle}
+            </h2>
+            <p className="text-xs text-slate-600">{STRINGS.home.multiDeviceSubtitle}</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Create Room */}
           <form
             onSubmit={handleCreate}
@@ -252,6 +259,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
               {joining ? 'Joining…' : STRINGS.home.joinAction}
             </button>
           </form>
+          </div>
         </section>
       </div>
     </main>
