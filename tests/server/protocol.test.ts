@@ -728,10 +728,8 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     ).toBeUndefined();
     expect(bobExInP1 && bobExInP1.type === 'EXCHANGE' ? bobExInP1.tileCount : undefined).toBe(1);
 
-    // Host clears Alice's rack and triggers ending -> auto-populates Bob's remaining [X, J, K] (8+8+5=21)
-    expect(
-      (await emitIntent(hostSpecSock, {type: 'HOST_SET_RACK', playerId: p1Id, symbols: []})).ok,
-    ).toBe(true);
+    // Alice clears her rack and triggers ending -> auto-populates Bob's remaining [X, J, K] (8+8+5=21)
+    expect((await emitIntent(p1Sock, {type: 'SET_RACK', symbols: []})).ok).toBe(true);
     const endingWait = waitForState(hostSpecSock, (s) => s.game?.status === 'ending');
     expect((await emitIntent(p1Sock, {type: 'BEGIN_ENDING', declaredBy: p1Id})).ok).toBe(true);
     const endingSnap = await endingWait;
@@ -1197,9 +1195,8 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     );
     expect(
       (
-        await emitIntent(hostSpecSock, {
-          type: 'HOST_SET_RACK',
-          playerId: p1Id,
+        await emitIntent(p1Sock, {
+          type: 'SET_RACK',
           symbols: ['A', 'B', 'C', 'D'],
         })
       ).ok,
@@ -1486,5 +1483,214 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     const turnOrder = reloadedSnap!.lobbySettings.turnOrder;
     expect(turnOrder.indexOf(proxyId)).toBeGreaterThan(-1);
     expect(turnOrder.indexOf(proxyMidId)).toBeGreaterThan(turnOrder.indexOf(proxyId));
+  });
+
+  it('Rule 1: Host PLAY_MOVE on a logged-in player\'s turn returns NOT_YOUR_TURN, in "off" and "manual" modes', async () => {
+    const {url: urlOff} = await startTestServer(true);
+    const hostOff = await connectClient(urlOff);
+    const p2Off = await connectClient(urlOff);
+
+    const c1 = await emitIntent<{roomCode: string}>(hostOff, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    const room1 = c1.ok ? c1.data!.roomCode : '';
+    await emitIntent(p2Off, {type: 'JOIN_ROOM', code: room1, name: 'Bob', role: 'player'});
+    await emitIntent(hostOff, {type: 'START_GAME'}); // Alice is turn 0
+    await emitIntent(hostOff, {type: 'PASS'}); // Alice passes -> Bob is turn 1
+
+    const hostMoveOff = await emitIntent(hostOff, {
+      type: 'PLAY_MOVE',
+      tiles: [{r: 7, c: 7, symbol: 'A', blank: false}],
+    });
+    expect(hostMoveOff).toMatchObject({ok: false, code: 'NOT_YOUR_TURN'});
+
+    const {url: urlMan} = await startTestServer(true);
+    const hostMan = await connectClient(urlMan);
+    const p2Man = await connectClient(urlMan);
+
+    const c2 = await emitIntent<{roomCode: string}>(hostMan, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    const room2 = c2.ok ? c2.data!.roomCode : '';
+    await emitIntent(p2Man, {type: 'JOIN_ROOM', code: room2, name: 'Bob', role: 'player'});
+    await emitIntent(hostMan, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    });
+    await emitIntent(hostMan, {type: 'START_GAME'});
+    await emitIntent(hostMan, {type: 'PASS'});
+
+    const hostMoveMan = await emitIntent(hostMan, {
+      type: 'PLAY_MOVE',
+      tiles: [{r: 7, c: 7, symbol: 'A', blank: false}],
+    });
+    expect(hostMoveMan).toMatchObject({ok: false, code: 'NOT_YOUR_TURN'});
+  });
+
+  it("Rule 2: Host PLAY_MOVE on a proxy's turn succeeds", async () => {
+    const {url} = await startTestServer(true);
+    const host = await connectClient(url);
+    const p2 = await connectClient(url);
+
+    const c = await emitIntent<{roomCode: string}>(host, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    const roomCode = c.ok ? c.data!.roomCode : '';
+    await emitIntent(p2, {type: 'JOIN_ROOM', code: roomCode, name: 'Bob', role: 'player'});
+    await emitIntent(host, {type: 'ADD_PROXY', name: 'ProxyBot'});
+
+    await emitIntent(host, {type: 'START_GAME'}); // 0: Alice, 1: Bob, 2: ProxyBot
+    await emitIntent(host, {type: 'PASS'}); // Alice -> Bob
+    await emitIntent(p2, {type: 'PASS'}); // Bob -> ProxyBot
+
+    const moveRes = await emitIntent(host, {
+      type: 'PLAY_MOVE',
+      tiles: [
+        {r: 7, c: 7, symbol: 'H', blank: false},
+        {r: 7, c: 8, symbol: 'I', blank: false},
+      ],
+    });
+    expect(moveRes.ok).toBe(true);
+  });
+
+  it('Rule 3: Host PASS and EXCHANGE follow the same pattern as 1 and 2', async () => {
+    const {url} = await startTestServer(true);
+    const host = await connectClient(url);
+    const p2 = await connectClient(url);
+
+    const c = await emitIntent<{roomCode: string}>(host, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    const roomCode = c.ok ? c.data!.roomCode : '';
+    await emitIntent(p2, {type: 'JOIN_ROOM', code: roomCode, name: 'Bob', role: 'player'});
+    await emitIntent(host, {type: 'ADD_PROXY', name: 'ProxyBot'});
+
+    await emitIntent(host, {type: 'START_GAME'});
+    await emitIntent(host, {type: 'PASS'}); // Alice -> Bob
+
+    // Turn 1: Bob (logged-in). Host PASS/EXCHANGE rejected with NOT_YOUR_TURN
+    expect(await emitIntent(host, {type: 'PASS'})).toMatchObject({
+      ok: false,
+      code: 'NOT_YOUR_TURN',
+    });
+    expect(await emitIntent(host, {type: 'EXCHANGE', tileCount: 1})).toMatchObject({
+      ok: false,
+      code: 'NOT_YOUR_TURN',
+    });
+
+    // Advance to ProxyBot
+    await emitIntent(p2, {type: 'PASS'}); // Bob -> ProxyBot
+
+    // Turn 2: ProxyBot (proxy). Host PASS succeeds
+    expect((await emitIntent(host, {type: 'PASS'})).ok).toBe(true); // -> Alice
+
+    await emitIntent(host, {type: 'PASS'}); // Alice -> Bob
+    await emitIntent(p2, {type: 'PASS'}); // Bob -> ProxyBot
+
+    // Turn 2: ProxyBot (proxy). Host EXCHANGE succeeds
+    expect((await emitIntent(host, {type: 'EXCHANGE', tileCount: 1})).ok).toBe(true);
+  });
+
+  it("Rule 4: Host SKIP_TURN succeeds on any player's turn", async () => {
+    const {url} = await startTestServer(true);
+    const host = await connectClient(url);
+    const p2 = await connectClient(url);
+
+    const c = await emitIntent<{roomCode: string}>(host, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    const roomCode = c.ok ? c.data!.roomCode : '';
+    await emitIntent(p2, {type: 'JOIN_ROOM', code: roomCode, name: 'Bob', role: 'player'});
+    await emitIntent(host, {type: 'ADD_PROXY', name: 'ProxyBot'});
+    await emitIntent(host, {type: 'START_GAME'});
+
+    expect((await emitIntent(host, {type: 'SKIP_TURN'})).ok).toBe(true);
+    expect((await emitIntent(host, {type: 'SKIP_TURN'})).ok).toBe(true);
+    expect((await emitIntent(host, {type: 'SKIP_TURN'})).ok).toBe(true);
+  });
+
+  it('Rule 5: HOST_SET_RACK on a logged-in player returns FORBIDDEN or BAD_REQUEST', async () => {
+    const {url} = await startTestServer(true);
+    const host = await connectClient(url);
+    const p2 = await connectClient(url);
+
+    const c = await emitIntent<{roomCode: string}>(host, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    const roomCode = c.ok ? c.data!.roomCode : '';
+    const j = await emitIntent<{memberId: string}>(p2, {
+      type: 'JOIN_ROOM',
+      code: roomCode,
+      name: 'Bob',
+      role: 'player',
+    });
+    const bobMemberId = j.ok ? j.data!.memberId : '';
+    await emitIntent(host, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    });
+    await emitIntent(host, {type: 'START_GAME'});
+
+    const res = await emitIntent(host, {
+      type: 'HOST_SET_RACK',
+      playerId: bobMemberId,
+      symbols: ['A', 'B', 'C'],
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(['FORBIDDEN', 'BAD_REQUEST']).toContain(res.code);
+    }
+  });
+
+  it("Rule 6: HOST_SET_RACK on a proxy in 'manual' succeeds", async () => {
+    const {url} = await startTestServer(true);
+    const host = await connectClient(url);
+    const p2 = await connectClient(url);
+
+    const c = await emitIntent<{roomCode: string}>(host, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    const roomCode = c.ok ? c.data!.roomCode : '';
+    await emitIntent(p2, {type: 'JOIN_ROOM', code: roomCode, name: 'Bob', role: 'player'});
+    const addProxy = await emitIntent<{proxyId: string}>(host, {
+      type: 'ADD_PROXY',
+      name: 'ProxyBot',
+    });
+    const proxyId = addProxy.ok ? addProxy.data!.proxyId : '';
+    await emitIntent(host, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    });
+    await emitIntent(host, {type: 'START_GAME'});
+
+    const res = await emitIntent(host, {
+      type: 'HOST_SET_RACK',
+      playerId: proxyId,
+      symbols: ['A', 'B', 'C'],
+    });
+    expect(res.ok).toBe(true);
   });
 });

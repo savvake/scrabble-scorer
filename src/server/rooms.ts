@@ -935,12 +935,11 @@ export class RoomManager {
           };
         }
         const activePlayer = room.game.players[room.game.turnIndex];
-        const allowHostOverride = !isStrictRackMode(room.game.settings.distributionMode);
-        if (
-          (!allowHostOverride || !actor.isHost) &&
-          (actor.role !== 'player' || actor.id !== activePlayer.memberId)
-        ) {
-          if (actor.role === 'player') {
+        const canAct = activePlayer.isProxy
+          ? actor.isHost
+          : actor.role === 'player' && actor.id === activePlayer.memberId;
+        if (!canAct) {
+          if (actor.role === 'player' || actor.isHost) {
             return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
           }
           return {ack: err('FORBIDDEN', 'Spectators cannot submit moves.')};
@@ -959,12 +958,11 @@ export class RoomManager {
           return {ack: err('WRONG_PHASE', 'Cannot pass in this phase.')};
         }
         const activePlayer = room.game.players[room.game.turnIndex];
-        const allowHostOverride = !isStrictRackMode(room.game.settings.distributionMode);
-        if (
-          (!allowHostOverride || !actor.isHost) &&
-          (actor.role !== 'player' || actor.id !== activePlayer.memberId)
-        ) {
-          if (actor.role === 'player') {
+        const canAct = activePlayer.isProxy
+          ? actor.isHost
+          : actor.role === 'player' && actor.id === activePlayer.memberId;
+        if (!canAct) {
+          if (actor.role === 'player' || actor.isHost) {
             return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
           }
           return {ack: err('FORBIDDEN', 'Spectators cannot pass.')};
@@ -981,12 +979,11 @@ export class RoomManager {
           return {ack: err('WRONG_PHASE', 'Cannot exchange in this phase.')};
         }
         const activePlayer = room.game.players[room.game.turnIndex];
-        const allowHostOverride = !isStrictRackMode(room.game.settings.distributionMode);
-        if (
-          (!allowHostOverride || !actor.isHost) &&
-          (actor.role !== 'player' || actor.id !== activePlayer.memberId)
-        ) {
-          if (actor.role === 'player') {
+        const canAct = activePlayer.isProxy
+          ? actor.isHost
+          : actor.role === 'player' && actor.id === activePlayer.memberId;
+        if (!canAct) {
+          if (actor.role === 'player' || actor.isHost) {
             return {ack: err('NOT_YOUR_TURN', `It is ${activePlayer.name}'s turn.`)};
           }
           return {ack: err('FORBIDDEN', 'Spectators cannot exchange.')};
@@ -1010,7 +1007,7 @@ export class RoomManager {
         if (actor.role !== 'player') {
           return {ack: err('FORBIDDEN', 'Only players have a personal rack.')};
         }
-        const player = room.game.players.find((p) => p.memberId === actor.id);
+        const player = room.game.players.find((p) => p.memberId === actor.id && !p.isProxy);
         if (!player) {
           return {ack: err('FORBIDDEN', 'You are not an active player in this game.')};
         }
@@ -1023,6 +1020,15 @@ export class RoomManager {
       case 'HOST_SET_RACK': {
         if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can edit player racks.')};
         if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (room.game.settings.distributionMode === 'auto') {
+          return {
+            ack: err('BAD_REQUEST', 'Host rack editing is only enabled in Manual Rack mode.'),
+          };
+        }
+        const targetPlayer = room.game.players.find((p) => p.id === intent.playerId);
+        if (!targetPlayer?.isProxy) {
+          return {ack: err('FORBIDDEN', 'Host can only edit racks for proxy players.')};
+        }
         const outcome = hostSetRackCommand(
           room.game,
           intent.playerId,
@@ -1048,7 +1054,7 @@ export class RoomManager {
         if (actor.role !== 'player') {
           return {ack: err('FORBIDDEN', 'Only players have a personal rack.')};
         }
-        const player = room.game.players.find((p) => p.memberId === actor.id);
+        const player = room.game.players.find((p) => p.memberId === actor.id && !p.isProxy);
         if (!player) {
           return {ack: err('FORBIDDEN', 'You are not an active player in this game.')};
         }
@@ -1131,8 +1137,14 @@ export class RoomManager {
       case 'BEGIN_ENDING': {
         if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
         if (intent.declaredBy) {
-          // Declaring "I'm out of tiles": allowed for that player or host
-          if (!actor.isHost && (actor.role !== 'player' || actor.id !== intent.declaredBy)) {
+          const declaredPlayer = room.game.players.find((p) => p.id === intent.declaredBy);
+          if (!declaredPlayer) {
+            return {ack: err('BAD_REQUEST', 'Unknown finisher player.')};
+          }
+          const canDeclare = declaredPlayer.isProxy
+            ? actor.isHost
+            : actor.role === 'player' && actor.id === declaredPlayer.memberId;
+          if (!canDeclare) {
             return {ack: err('FORBIDDEN', 'You can only declare out of tiles for yourself.')};
           }
         } else if (!actor.isHost) {
@@ -1155,7 +1167,12 @@ export class RoomManager {
 
       case 'SET_LEFTOVERS': {
         if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
-        if (!actor.isHost && (actor.role !== 'player' || actor.id !== intent.playerId)) {
+        const targetPlayer = room.game.players.find((p) => p.id === intent.playerId);
+        if (!targetPlayer) return {ack: err('BAD_REQUEST', 'Unknown player.')};
+        const canSet = targetPlayer.isProxy
+          ? actor.isHost
+          : actor.role === 'player' && actor.id === targetPlayer.memberId;
+        if (!canSet) {
           return {ack: err('FORBIDDEN', 'You can only set your own leftover tiles.')};
         }
         const outcome = setLeftoversCommand(

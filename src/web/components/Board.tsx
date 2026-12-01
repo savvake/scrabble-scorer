@@ -181,15 +181,6 @@ export const Board: React.FC<BoardProps> = ({
 
   return (
     <div className="flex flex-col gap-2">
-      {showZoomToggle && (
-        <div className="flex items-center justify-between text-xs text-slate-600">
-          <span>
-            Direction: <strong>{isRtl ? 'RTL (mirrored)' : 'LTR'}</strong>
-          </span>
-          {zoomButton}
-        </div>
-      )}
-
       <div className="relative">
         {cursorActive && (
           <button
@@ -356,7 +347,14 @@ export const Board: React.FC<BoardProps> = ({
           </div>
         </div>
       </div>
-      {showZoomToggle && <div className="flex justify-end">{zoomButton}</div>}
+      {showZoomToggle && (
+        <div className="flex items-center justify-between text-xs text-slate-600">
+          <span>
+            Direction: <strong>{isRtl ? 'RTL (mirrored)' : 'LTR'}</strong>
+          </span>
+          {zoomButton}
+        </div>
+      )}
     </div>
   );
 };
