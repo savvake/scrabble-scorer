@@ -36,13 +36,13 @@ function Bubble({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+      className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
         warn
-          ? 'border-amber-800 bg-amber-400 text-amber-950 hover:bg-amber-300'
-          : 'border-slate-700 bg-white text-slate-900 hover:bg-slate-100'
+          ? 'bg-amber-400 text-amber-950 hover:bg-amber-300'
+          : 'bg-white text-slate-900 hover:bg-slate-100'
       }`}
     >
-      <Icon className="h-4 w-4" aria-hidden="true" />
+      <Icon className="h-4 w-4 shadow-lg drop-shadow-2xl" aria-hidden="true" />
     </button>
   );
 }
@@ -77,13 +77,13 @@ export function HostBubbles({
         aria-expanded={open}
         aria-label={open ? 'Hide host controls' : 'Show host controls'}
         title="Host controls"
-        className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-emerald-950 bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
+        className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white shadow-lg hover:bg-emerald-700 cursor-pointer"
       >
         <Shield className="h-4 w-4" aria-hidden="true" />
       </button>
 
       {open && (
-        <div className="absolute top-full mt-2 start-0 z-50 flex items-center gap-1.5 rounded-2xl border-2 border-slate-700 bg-white/95 p-2.5 shadow-2xl backdrop-blur-md">
+        <div className="absolute top-full mt-2 start-0 z-50 flex items-center gap-1.5 rounded-2xl p-2.5">
           {activeOrPaused &&
             (paused ? (
               <Bubble

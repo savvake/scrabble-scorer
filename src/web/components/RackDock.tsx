@@ -274,10 +274,10 @@ export function RackDock({
       <div
         data-testid="rack-dock"
         dir={tileSet.direction}
-        className="mx-auto flex w-full max-w-lg shrink-0 flex-col rounded-2xl border-2 border-amber-950 bg-amber-900 p-2 shadow-md gap-1.5 lg:max-w-none"
+        className="mx-auto flex w-full max-w-lg shrink-0 flex-col rounded-2xl border-2 border-emerald-800 bg-emerald-900 p-2 shadow-md gap-1.5 lg:max-w-none"
       >
         {/* Slim Header Strip */}
-        <div data-testid="rack-owner-header" className="flex items-center justify-between gap-2 px-1 text-xs text-amber-100">
+        <div data-testid="rack-owner-header" className="flex items-center justify-between gap-2 px-1 text-xs text-slate-100">
           <span className="flex min-w-0 items-center gap-1.5">
             {playerColor && (
               <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0" aria-hidden="true">
@@ -310,7 +310,7 @@ export function RackDock({
                   setUpdateOpen(true);
                 }}
                 disabled={!canEditRack}
-                className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-amber-800 text-white hover:bg-amber-700 disabled:opacity-45 cursor-pointer"
+                className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="absolute -end-1 -top-1 rounded-full bg-emerald-900 px-1 font-mono text-[9px] font-bold text-white tabular-nums shadow">
@@ -327,7 +327,7 @@ export function RackDock({
                 setExchangeOpen(true);
               }}
               disabled={!canAct}
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-800 text-white hover:bg-amber-700 disabled:opacity-45 cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -337,7 +337,7 @@ export function RackDock({
                 aria-label={STRINGS.play.hideRack}
                 title={STRINGS.play.hideRack}
                 onClick={onLockRack}
-                className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-800 text-white hover:bg-amber-700 cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 cursor-pointer"
               >
                 <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -358,7 +358,7 @@ export function RackDock({
                   data-rack-slot={idx}
                   data-slot-state="empty"
                   aria-hidden="true"
-                  className="aspect-square min-h-[38px] w-full rounded-lg border-2 border-dashed border-amber-300/30"
+                  className="aspect-square min-h-[38px] w-full rounded-lg border-2 border-dashed border-slate-300/30"
                 />
               );
             }

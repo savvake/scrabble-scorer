@@ -31,7 +31,7 @@ export function LogDrawer({game, members, myMemberId, clockOffsetMs}: LogDrawerP
         aria-expanded={open}
         aria-label={open ? 'Hide scores and log' : 'Show scores and log'}
         title="Scores and log"
-        className="absolute left-full top-1/2 flex h-14 w-10 -translate-y-1/2 items-center justify-center rounded-r-xl border-2 border-l-0 border-slate-700 bg-white text-slate-900 shadow-lg hover:bg-slate-100 cursor-pointer"
+        className="absolute left-full top-1/2 flex h-14 w-10 -translate-y-1/2 items-center justify-center rounded-r-xl bg-white text-slate-900 shadow-lg hover:bg-slate-100 backdrop-blur-md cursor-pointer"
       >
         <ScrollText className="h-5 w-5" aria-hidden="true" />
       </button>

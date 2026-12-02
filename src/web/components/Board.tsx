@@ -196,15 +196,15 @@ export const Board: React.FC<BoardProps> = ({
       type="button"
       onClick={() => setZoomed((z) => !z)}
       aria-pressed={zoomed}
-      className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-700 bg-white px-2.5 text-xs font-bold text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer min-h-[38px] whitespace-nowrap shrink-0"
+      className="inline-flex items-center gap-1 rounded-xl bg-amber-800 px-2.5 text-xs font-bold text-slate-100 shadow-sm hover:bg-amber-600 cursor-pointer min-h-[38px] whitespace-nowrap shrink-0"
     >
       {zoomed ? (
         <>
-          <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" /> Fit Board
+          <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
         </>
       ) : (
         <>
-          <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" /> Zoom Board
+          <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
         </>
       )}
     </button>
@@ -425,7 +425,7 @@ export const Board: React.FC<BoardProps> = ({
               disabled={draftTiles.length === 0}
               aria-label={STRINGS.play.rackRecallDraft}
               title={STRINGS.play.rackRecallDraft}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-slate-700 bg-white text-slate-900 shadow-sm hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-800 text-slate-900 shadow-sm hover:bg-amber-600 disabled:opacity-45 cursor-pointer"
             >
               <Undo2 className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -437,7 +437,7 @@ export const Board: React.FC<BoardProps> = ({
               disabled={!interactive}
               aria-label={STRINGS.play.pass}
               title={STRINGS.play.pass}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-amber-800 bg-amber-400 text-amber-950 shadow-sm hover:bg-amber-300 disabled:opacity-45 cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
             >
               <SkipForward className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -449,7 +449,7 @@ export const Board: React.FC<BoardProps> = ({
               disabled={!canSubmit}
               aria-label={STRINGS.play.submit}
               title={scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-emerald-950 bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
             >
               <Check className="h-4 w-4" aria-hidden="true" />
             </button>

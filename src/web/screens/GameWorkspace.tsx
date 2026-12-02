@@ -485,7 +485,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               onClick={() => setViewModeOverride(activeView === 'play' ? 'board' : 'play')}
               aria-label={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
               title={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-slate-700 bg-white text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-900 shadow-xl hover:bg-slate-100 cursor-pointer"
             >
               {activeView === 'play' ? (
                 <Monitor className="h-4 w-4" aria-hidden="true" />
@@ -502,7 +502,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               aria-expanded={detailsOpen}
               aria-label={detailsOpen ? 'Hide details' : 'Show details'}
               title="Details & Settings"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-slate-700 bg-white text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-900 shadow-xl hover:bg-slate-100 cursor-pointer"
             >
               <ChevronDown
                 className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
@@ -870,7 +870,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-1 gap-2 lg:gap-5 overflow-hidden">
             <div
               ref={boardRef}
-              className="flex-1 min-h-0 lg:col-span-7 flex flex-col items-center justify-center overflow-hidden"
+              className="relative flex-1 min-h-0 lg:col-span-7 flex flex-col items-center justify-center overflow-hidden"
             >
               <Board
                 game={game}
@@ -900,6 +900,23 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
             <div className="shrink-0 lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end gap-2 lg:gap-3 lg:overflow-visible overflow-hidden">
               {isDesktop && hud}
+              <div className="shrink-0 rounded-xl border-2 border-slate-700 bg-white p-2 shadow-xl">
+                <MovePreview
+                  game={game}
+                  myRack={myRack}
+                  draftTiles={draftTiles}
+                  entryError={entryError}
+                  canAct={canAct}
+                  onSubmit={() => onSubmitMove(draftTiles)}
+                  onClear={() => {
+                    clearDraft();
+                    setFocusTick((t) => t + 1);
+                  }}
+                  onPass={onPass}
+                  onExchange={onExchange}
+                  onQuickTypeSubmit={(txt) => typeText(game, txt)}
+                />
+              </div>
 
               {isStrictRack &&
                 currentPlayingPlayer &&
@@ -998,26 +1015,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                       backspaceDraft();
                       setFocusTick((t) => t + 1);
                     }}
-                  />
-                </div>
-              )}
-
-              {!isStrictRack && (
-                <div className="shrink-0">
-                  <MovePreview
-                    game={game}
-                    myRack={myRack}
-                    draftTiles={draftTiles}
-                    entryError={entryError}
-                    canAct={canAct}
-                    onSubmit={() => onSubmitMove(draftTiles)}
-                    onClear={() => {
-                      clearDraft();
-                      setFocusTick((t) => t + 1);
-                    }}
-                    onPass={onPass}
-                    onExchange={onExchange}
-                    onQuickTypeSubmit={(txt) => typeText(game, txt)}
                   />
                 </div>
               )}

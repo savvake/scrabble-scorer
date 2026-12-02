@@ -128,8 +128,8 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2 lg:gap-3 lg:p-4">
-      {/* Single action row */}
+    <div className="flex flex-col gap-2 p-2 lg:gap-3 lg:p-4">
+      {/* Single action row
       <div className="flex items-center gap-1">
         {onToggleDraw && (
           <ActionIcon
@@ -185,9 +185,9 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
             tone="warn"
           />
         )}
-      </div>
+      </div> */}
 
-      {/* Direct keyboard / IME input box, only when no rack is in use */}
+      {/* Direct keyboard / IME input box, only when no rack is in use
       {canAct && onQuickTypeSubmit && !isStrictRack && (
         <div className="flex items-center gap-2">
           <input
@@ -222,19 +222,19 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
             className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-800 focus:bg-white focus:outline-none"
           />
         </div>
-      )}
+      )} */}
 
       {/* Live Preview Strip (fixed min-height prevents layout jumping) */}
-      <div className="min-h-[44px] flex flex-col justify-center">
+      <div className="flex flex-col justify-center">
         {entryError && (
           <p className="text-sm font-medium text-red-700" role="status">
             {entryError}
           </p>
         )}
 
-        {draftTiles.length === 0 && !entryError && (
+        {/* {draftTiles.length === 0 && !entryError && (
           <p className="text-xs lg:text-sm text-slate-500">{STRINGS.play.tapToStart}</p>
-        )}
+        )} */}
 
         {scored && !scored.ok && (
           <p className="text-sm font-medium text-amber-800" role="status">
