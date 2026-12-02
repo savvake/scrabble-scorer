@@ -70,7 +70,7 @@ export function HostBubbles({
   const showRackEditBubble = game.settings.distributionMode === 'manual' && hasRackEdit;
 
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
+    <div className="relative flex min-w-0 items-center gap-1.5">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -82,37 +82,77 @@ export function HostBubbles({
         <Shield className="h-4 w-4" aria-hidden="true" />
       </button>
 
-      <div
-        className={`flex items-center gap-1.5 overflow-hidden transition-all duration-300 ease-out ${
-          open ? 'max-w-[360px] opacity-100' : 'invisible max-w-0 opacity-0'
-        }`}
-      >
-        {activeOrPaused &&
-          (paused ? (
-            <Bubble label="Resume game" icon={Play} onClick={onResume} />
-          ) : (
-            <Bubble label="Pause game" icon={Pause} onClick={onPause} />
-          ))}
-        <Bubble
-          label={STRINGS.host.undo}
-          icon={RotateCcw}
-          disabled={!hasUndoable || !activeOrPaused}
-          onClick={onUndo}
-        />
-        <Bubble
-          label={STRINGS.host.skipTurn}
-          icon={SkipForward}
-          disabled={game.status !== 'in_progress'}
-          onClick={onSkipTurn}
-        />
-        {showRackEditBubble && (
-          <Bubble label={STRINGS.host.editRack} icon={Layers} onClick={onOpenRackEdit} />
-        )}
-        {activeOrPaused && (
-          <Bubble label={STRINGS.host.endGame} icon={Flag} onClick={onOpenEndGame} warn />
-        )}
-        <Bubble label={STRINGS.host.openControls} icon={Settings2} onClick={onOpenHostModal} />
-      </div>
+      {open && (
+        <div className="absolute top-full mt-2 start-0 z-50 flex items-center gap-1.5 rounded-2xl border-2 border-slate-700 bg-white/95 p-2.5 shadow-2xl backdrop-blur-md">
+          {activeOrPaused &&
+            (paused ? (
+              <Bubble
+                label="Resume game"
+                icon={Play}
+                onClick={() => {
+                  setOpen(false);
+                  onResume();
+                }}
+              />
+            ) : (
+              <Bubble
+                label="Pause game"
+                icon={Pause}
+                onClick={() => {
+                  setOpen(false);
+                  onPause();
+                }}
+              />
+            ))}
+          <Bubble
+            label={STRINGS.host.undo}
+            icon={RotateCcw}
+            disabled={!hasUndoable || !activeOrPaused}
+            onClick={() => {
+              setOpen(false);
+              onUndo();
+            }}
+          />
+          <Bubble
+            label={STRINGS.host.skipTurn}
+            icon={SkipForward}
+            disabled={game.status !== 'in_progress'}
+            onClick={() => {
+              setOpen(false);
+              onSkipTurn();
+            }}
+          />
+          {showRackEditBubble && (
+            <Bubble
+              label={STRINGS.host.editRack}
+              icon={Layers}
+              onClick={() => {
+                setOpen(false);
+                onOpenRackEdit();
+              }}
+            />
+          )}
+          {activeOrPaused && (
+            <Bubble
+              label={STRINGS.host.endGame}
+              icon={Flag}
+              onClick={() => {
+                setOpen(false);
+                onOpenEndGame();
+              }}
+              warn
+            />
+          )}
+          <Bubble
+            label={STRINGS.host.openControls}
+            icon={Settings2}
+            onClick={() => {
+              setOpen(false);
+              onOpenHostModal();
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

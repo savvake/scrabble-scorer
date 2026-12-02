@@ -67,8 +67,16 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
     Boolean(onHostSetRack) &&
     (game.status === 'in_progress' || game.status === 'paused' || game.status === 'ending');
 
-  const currentRack =
-    game.racks?.[effectiveRackPlayerId] ?? game.allRacks?.[effectiveRackPlayerId] ?? [];
+  const myPrimaryPlayerId = myMemberId
+    ? game.players.find((p) => p.memberId === myMemberId && !p.isLocal)?.id
+    : undefined;
+  const getVisibleRack = (playerId: string): string[] | undefined =>
+    game.racks?.[playerId] ??
+    game.myRacks?.[playerId] ??
+    game.allRacks?.[playerId] ??
+    (playerId === myPrimaryPlayerId ? game.myRack : undefined);
+
+  const currentRack = getVisibleRack(effectiveRackPlayerId) ?? [];
 
   const otherMembers = members.filter((m) => m.id !== myMemberId);
   const canEndGame = game.status === 'in_progress' || game.status === 'paused';
@@ -196,11 +204,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
                     className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   >
                     {game.players.map((p) => {
-                      const count =
-                        game.racks?.[p.id]?.length ??
-                        game.allRacks?.[p.id]?.length ??
-                        game.rackCounts?.[p.id] ??
-                        0;
+                      const count = getVisibleRack(p.id)?.length ?? game.rackCounts?.[p.id] ?? 0;
                       return (
                         <option key={p.id} value={p.id}>
                           {p.name} ({count} tiles)

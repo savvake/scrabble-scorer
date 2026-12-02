@@ -3,9 +3,11 @@ import {
   adjustScoreCommand,
   beginEndingCommand,
   cancelEndingCommand,
+  computeUnseenCounts,
   exchangeCommand,
   finalizeCommand,
   foldEvents,
+  normalizeRackSymbols,
   passCommand,
   pauseCommand,
   playMoveCommand,
@@ -213,6 +215,9 @@ const initialLocalGame = foldLocalGame(initialLocalEvents);
 const initialLocalLobby = loadLocalLobby() ?? createDefaultLocalLobby();
 
 let networkInitialized = false;
+let inFlightSetRacks = 0;
+let lastConfirmedRoomGame: GameState | null = null;
+let setRackQueue: Promise<unknown> = Promise.resolve();
 
 export const useAppStore = create<AppStoreState>((set, get) => ({
   room: null,
@@ -249,11 +254,35 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         if (snap.game?.settings.tileSet && !snap.game.settings.tileSet.builtIn) {
           cacheTileSet(snap.game.settings.tileSet);
         }
-        const prevTurnSeq = get().room?.game?.events.length ?? 0;
+        lastConfirmedRoomGame = snap.game;
+        const prevRoom = get().room;
+        const prevTurnSeq = prevRoom?.game?.events.length ?? 0;
         const nextTurnSeq = snap.game?.events.length ?? 0;
         const offset = snap.serverNowMs - Date.now();
+        let nextSnap = snap;
+        if (
+          inFlightSetRacks > 0 &&
+          snap.game &&
+          prevRoom?.roomCode === snap.roomCode &&
+          prevRoom.game
+        ) {
+          // Preserve optimistic rack fields until the newest queued SET_RACK settles
+          const opt = prevRoom.game;
+          nextSnap = {
+            ...snap,
+            game: {
+              ...snap.game,
+              ...(opt.myRack !== undefined ? {myRack: opt.myRack} : {}),
+              ...(opt.myRacks !== undefined ? {myRacks: opt.myRacks} : {}),
+              ...(opt.rackCounts !== undefined ? {rackCounts: opt.rackCounts} : {}),
+              ...(opt.unseenCounts !== undefined ? {unseenCounts: opt.unseenCounts} : {}),
+              ...(opt.bagTotal !== undefined ? {bagTotal: opt.bagTotal} : {}),
+              ...(opt.allRacks !== undefined ? {allRacks: opt.allRacks} : {}),
+            },
+          };
+        }
         set((state) => ({
-          room: snap,
+          room: nextSnap,
           clockOffsetMs: offset,
           kickedReason: null,
           // Clear draft if turn/game changed externally
@@ -263,6 +292,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
                 draftSlotIndices: [],
                 blankPending: false,
                 pendingBlankSlotIndex: null,
+                bouncingRackIndex: null,
                 entryError: null,
               }
             : {}),
@@ -398,6 +428,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     saveRoomSession(null);
     socketClient.disconnect();
     networkInitialized = false;
+    inFlightSetRacks = 0;
+    lastConfirmedRoomGame = null;
     set({
       room: null,
       connectionStatus: 'disconnected',
@@ -447,6 +479,96 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         }
       }
     }
+
+    if (intent.type === 'SET_RACK') {
+      const curRoom = get().room;
+      if (curRoom?.game && curRoom.game.settings.distributionMode === 'manual') {
+        const g = curRoom.game;
+        if (inFlightSetRacks === 0 && !lastConfirmedRoomGame) {
+          lastConfirmedRoomGame = g;
+        }
+        const myId = curRoom.me.memberId;
+        const myRole = curRoom.me.role;
+        const ownedPlayers = g.players.filter(
+          (p) => p.memberId === myId && (myRole === 'player' || Boolean(p.isLocal)),
+        );
+        const activePlayer = g.players[g.turnIndex];
+        const primaryPlayer =
+          activePlayer && ownedPlayers.some((p) => p.id === activePlayer.id)
+            ? activePlayer
+            : ownedPlayers[0];
+        const targetId = intent.playerId ?? primaryPlayer?.id;
+        if (targetId && ownedPlayers.some((p) => p.id === targetId)) {
+          const normRes = normalizeRackSymbols(intent.symbols, g.settings.tileSet);
+          if (normRes.ok) {
+            const nextSyms = normRes.normalized;
+            const prevTargetRack =
+              g.myRacks?.[targetId] ??
+              (targetId === primaryPlayer?.id ? g.myRack : undefined) ??
+              [];
+            const deltaLen = nextSyms.length - prevTargetRack.length;
+            const nextMyRacks = g.myRacks ? {...g.myRacks, [targetId]: nextSyms} : g.myRacks;
+            const nextRackCounts = g.rackCounts
+              ? {...g.rackCounts, [targetId]: nextSyms.length}
+              : g.rackCounts;
+            const nextBagTotal =
+              typeof g.bagTotal === 'number' ? Math.max(0, g.bagTotal - deltaLen) : g.bagTotal;
+            const isPrimary = targetId === primaryPlayer?.id;
+            const nextUnseenCounts = isPrimary
+              ? computeUnseenCounts(g.settings.tileSet, g.board, nextSyms)
+              : g.unseenCounts;
+            const nextAllRacks = g.allRacks ? {...g.allRacks, [targetId]: nextSyms} : g.allRacks;
+            set({
+              room: {
+                ...curRoom,
+                game: {
+                  ...g,
+                  ...(isPrimary && g.myRack !== undefined ? {myRack: nextSyms} : {}),
+                  ...(nextMyRacks ? {myRacks: nextMyRacks} : {}),
+                  ...(nextRackCounts ? {rackCounts: nextRackCounts} : {}),
+                  ...(nextBagTotal !== undefined ? {bagTotal: nextBagTotal} : {}),
+                  ...(nextUnseenCounts ? {unseenCounts: nextUnseenCounts} : {}),
+                  ...(nextAllRacks ? {allRacks: nextAllRacks} : {}),
+                },
+              },
+              draftTiles: [],
+              draftSlotIndices: [],
+              bouncingRackIndex: null,
+              pendingBlankSlotIndex: null,
+              blankPending: false,
+              entryError: null,
+            });
+          }
+        }
+      }
+      inFlightSetRacks += 1;
+      const emitPromise = setRackQueue.then(() => socketClient.emitIntent(intent));
+      setRackQueue = emitPromise.catch(() => undefined);
+      let res: AckResponse;
+      try {
+        res = await emitPromise;
+      } finally {
+        inFlightSetRacks = Math.max(0, inFlightSetRacks - 1);
+      }
+      if (!res.ok) {
+        const curRoom = get().room;
+        if (inFlightSetRacks === 0 && curRoom?.game && lastConfirmedRoomGame) {
+          set({
+            actionError: res.message,
+            room: {
+              ...curRoom,
+              game: lastConfirmedRoomGame,
+            },
+          });
+        } else {
+          set({actionError: res.message});
+        }
+      } else {
+        set({actionError: null});
+      }
+      return res;
+    }
+
     const res = await socketClient.emitIntent(intent);
     if (!res.ok) {
       if (intent.type === 'REORDER_RACK' && (prevMyRack || prevMyRacks)) {
@@ -469,11 +591,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       set({actionError: res.message});
     } else {
       set({actionError: null});
-      if (intent.type === 'PLAY_MOVE') {
+      if (intent.type === 'PLAY_MOVE' || intent.type === 'HOST_SET_RACK') {
         set({
           draftTiles: [],
           draftSlotIndices: [],
-          cursor: null,
+          ...(intent.type === 'PLAY_MOVE' ? {cursor: null} : {}),
+          bouncingRackIndex: null,
           blankPending: false,
           pendingBlankSlotIndex: null,
           entryError: null,
@@ -1129,10 +1252,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     delete nextOrders[playerId];
     const nextEvents = [...localEvents, outcome.event];
     saveLocalGame({settings: localGame.settings, players: localGame.players, events: nextEvents});
+    const isActivePlayer = localGame.players[localGame.turnIndex]?.id === playerId;
     set({
       localEvents: nextEvents,
       localGame: foldLocalGame(nextEvents, nextOrders),
       localRackOrders: nextOrders,
+      ...(isActivePlayer
+        ? {
+            draftTiles: [],
+            draftSlotIndices: [],
+            bouncingRackIndex: null,
+            pendingBlankSlotIndex: null,
+            blankPending: false,
+            entryError: null,
+          }
+        : {}),
       actionError: null,
     });
     return {ok: true};
@@ -1154,10 +1288,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     delete nextOrders[playerId];
     const nextEvents = [...localEvents, outcome.event];
     saveLocalGame({settings: localGame.settings, players: localGame.players, events: nextEvents});
+    const isActivePlayer = localGame.players[localGame.turnIndex]?.id === playerId;
     set({
       localEvents: nextEvents,
       localGame: foldLocalGame(nextEvents, nextOrders),
       localRackOrders: nextOrders,
+      ...(isActivePlayer
+        ? {
+            draftTiles: [],
+            draftSlotIndices: [],
+            bouncingRackIndex: null,
+            pendingBlankSlotIndex: null,
+            blankPending: false,
+            entryError: null,
+          }
+        : {}),
       actionError: null,
     });
     return {ok: true};

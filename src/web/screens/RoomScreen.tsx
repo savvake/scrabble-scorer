@@ -1,6 +1,5 @@
 import React, {useEffect, useState} from 'react';
 import {useParams} from 'react-router-dom';
-import type {GameEvent} from '../../engine/types.ts';
 import {isStrictRackMode} from '../../engine/index.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {EndingView} from './EndingView.tsx';
@@ -25,7 +24,8 @@ export const RoomScreen: React.FC = () => {
 
   const [settledCode, setSettledCode] = useState<string | null>(null);
   const [unlockedTurnRef, setUnlockedTurnRef] = useState<{
-    startEv: GameEvent | undefined;
+    startSeq: number | undefined;
+    startAtMs: number | undefined;
     turnNumber: number;
     turnIndex: number;
   } | null>(null);
@@ -116,9 +116,11 @@ export const RoomScreen: React.FC = () => {
   const isOwnedActive = Boolean(activePlayer && myPlayers.some((p) => p.id === activePlayer.id));
   const needsPassAndPlayCurtain =
     myPlayers.length >= 2 && isStrictRackMode(activeGame.settings.distributionMode) && isOwnedActive;
+  const startEv = activeGame.events[0];
   const currentTurnUnlocked = Boolean(
     unlockedTurnRef &&
-    unlockedTurnRef.startEv === activeGame.events[0] &&
+    unlockedTurnRef.startSeq === startEv?.seq &&
+    unlockedTurnRef.startAtMs === startEv?.atMs &&
     unlockedTurnRef.turnNumber === activeGame.turnNumber &&
     unlockedTurnRef.turnIndex === activeGame.turnIndex,
   );
@@ -137,7 +139,8 @@ export const RoomScreen: React.FC = () => {
       rackLocked={rackLocked}
       onRevealRack={() =>
         setUnlockedTurnRef({
-          startEv: activeGame.events[0],
+          startSeq: startEv?.seq,
+          startAtMs: startEv?.atMs,
           turnNumber: activeGame.turnNumber,
           turnIndex: activeGame.turnIndex,
         })

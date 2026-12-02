@@ -2128,7 +2128,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const dock = screen.getByTestId('rack-dock');
     expect(within(dock).getByRole('button', {name: /Add Drawn Tiles/i})).toBeInTheDocument();
     expect(within(dock).getByRole('button', {name: 'Exchange'})).toBeInTheDocument();
-    expect(within(dock).getByRole('button', {name: 'Pass'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Pass'})).toBeInTheDocument();
     expect(within(dock).getByRole('button', {name: /Place tile Q/i})).toBeInTheDocument();
     expect(within(dock).getByRole('button', {name: /Hide Rack/i})).toBeInTheDocument();
 
@@ -2151,6 +2151,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     // 5. Reveal Bob's rack, then host Undo Last returns turn to Alice -> curtain re-locks naming Alice
     fireEvent.click(within(bobCurtain).getByRole('button', {name: /Reveal/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Show Host Controls/i}));
     fireEvent.click(screen.getByRole('button', {name: /Undo Last/i}));
     const undoCurtain = screen.getByRole('region', {name: /privacy curtain/i});
     expect(within(undoCurtain).getByText(/Alice/)).toBeInTheDocument();
@@ -2219,6 +2220,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getAllByText('2 tiles').length).toBe(2);
 
     // 2. Opening Host Rack Edit in offline manual mode requires host confirmation BEFORE displaying players' racks
+    fireEvent.click(screen.getByRole('button', {name: /Show Host Controls/i}));
     fireEvent.click(screen.getByRole('button', {name: 'Edit Player Rack'}));
     const hostDialog = screen.getByRole('dialog', {name: 'Host Controls'});
     expect(
@@ -2236,6 +2238,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     // Close and reopen -> confirmation is required again on next open
     fireEvent.click(within(hostDialog).getByRole('button', {name: 'Close Host Controls'}));
+    fireEvent.click(screen.getByRole('button', {name: /Show Host Controls/i}));
     fireEvent.click(screen.getByRole('button', {name: 'Edit Player Rack'}));
     const reopenedDialog = screen.getByRole('dialog', {name: 'Host Controls'});
     expect(
@@ -3091,4 +3094,262 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.click(screen.getByRole('button', {name: 'Deselect cell'}));
     expect(useAppStore.getState().cursor).toBeNull();
   });
+
+  it('Rack Mode Fix 1 & 2: keeps Multi-Device curtain unlocked on SET_RACK snapshots, supports live 7-slot editor & rapid quick-taps without losing tiles, and clears draft gaps on rack edit', () => {
+    const players: PlayerInfo[] = [
+      {id: 'local-1', memberId: 'host', name: 'Guest 1', color: '#0F5132', isLocal: true},
+      {id: 'local-2', memberId: 'host', name: 'Guest 2', color: '#1D4ED8', isLocal: true},
+    ];
+    const members: Member[] = [
+      {id: 'host', name: 'Creator', role: 'spectator', isHost: true, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const startEv = createStartEvent(manualSettings, players, 0, 1000);
+    const state0 = foldEvents([startEv])!;
+    const projected0 = projectGameStateForViewer(state0, 'spectator', ['local-1', 'local-2']);
+    const makeSnap = (game: GameState): RoomStateSnapshot => ({
+      roomCode: 'RACK1',
+      version: 1,
+      serverNowMs: Date.now(),
+      me: {memberId: 'host', role: 'spectator', isHost: true},
+      members,
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: manualSettings.timer,
+        scorelessTurnLimit: 6,
+        turnOrder: ['local-1', 'local-2'],
+        distributionMode: 'manual',
+        localPlayers: [
+          {id: 'local-1', name: 'Guest 1', controllerMemberId: 'host'},
+          {id: 'local-2', name: 'Guest 2', controllerMemberId: 'host'},
+        ],
+      },
+      game,
+    });
+
+    const realSendIntent = useAppStore.getState().sendIntent;
+    const emitted: unknown[] = [];
+    const sendSpy = vi.fn().mockImplementation(async (intent) => {
+      emitted.push(intent);
+      return {ok: true};
+    });
+
+    // Render Multi-Device RoomScreen starting locked
+    useAppStore.setState({
+      room: makeSnap(projected0),
+      sendIntent: sendSpy,
+    } as Partial<ReturnType<typeof useAppStore.getState>>);
+
+    const {rerender, unmount} = render(
+      <MemoryRouter initialEntries={['/r/RACK1']}>
+        <Routes>
+          <Route path="/r/:code" element={<RoomScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Unlock Guest 1's rack
+    fireEvent.click(screen.getByRole('button', {name: /Reveal Guest 1's Rack/i}));
+    expect(screen.queryByRole('region', {name: /Rack privacy curtain/i})).not.toBeInTheDocument();
+    expect(screen.getByTestId('rack-owner-header')).toHaveTextContent("Guest 1's Rack");
+    expect(screen.getByTestId('rack-slots').className).toContain('grid-cols-7');
+
+    // Open Add Drawn Tiles and add letters C, A, T quickly in one render batch
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
+    fireEvent.click(screen.getByRole('button', {name: /^Add C \(/i}));
+    fireEvent.click(screen.getByRole('button', {name: /^Add A \(/i}));
+    fireEvent.click(screen.getByRole('button', {name: /^Add T \(/i}));
+
+    expect(emitted).toEqual([
+      {type: 'SET_RACK', symbols: ['C'], playerId: 'local-1'},
+      {type: 'SET_RACK', symbols: ['C', 'A'], playerId: 'local-1'},
+      {type: 'SET_RACK', symbols: ['C', 'A', 'T'], playerId: 'local-1'},
+    ]);
+
+    // Live 7-slot editor preview inside the popup renders C, A, T and lets user tap-to-remove
+    const editorSlots = screen.getByTestId('rack-editor-slots');
+    expect(within(editorSlots).getByRole('button', {name: 'Remove C from rack'})).toBeInTheDocument();
+    expect(within(editorSlots).getByRole('button', {name: 'Remove A from rack'})).toBeInTheDocument();
+    expect(within(editorSlots).getByRole('button', {name: 'Remove T from rack'})).toBeInTheDocument();
+
+    // Simulate JSON-parsed server broadcast snapshot (brand-new events[0] object reference!)
+    const sr = setRackCommand(state0, 'local-1', ['C', 'A', 'T'], 'host', 1100);
+    if (!sr.ok) throw new Error(sr.message);
+    const stateAfterRack = foldEvents([startEv, sr.event])!;
+    const jsonClonedProjected = JSON.parse(
+      JSON.stringify(projectGameStateForViewer(stateAfterRack, 'spectator', ['local-1', 'local-2'])),
+    ) as GameState;
+
+    useAppStore.setState({room: makeSnap(jsonClonedProjected)});
+    rerender(
+      <MemoryRouter initialEntries={['/r/RACK1']}>
+        <Routes>
+          <Route path="/r/:code" element={<RoomScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // CRITICAL: Curtain must remain UNLOCKED and Add Drawn Tiles popup must still be open!
+    expect(screen.queryByRole('region', {name: /Rack privacy curtain/i})).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: /Add Drawn Tiles/i})).toBeInTheDocument();
+
+    // Tapping "Remove A from rack" updates to ['C', 'T'] cleanly
+    fireEvent.click(screen.getByRole('button', {name: 'Remove A from rack'}));
+    expect(emitted[emitted.length - 1]).toEqual({
+      type: 'SET_RACK',
+      symbols: ['C', 'T'],
+      playerId: 'local-1',
+    });
+
+    // Tapping Clear Rack empties rack cleanly
+    fireEvent.click(screen.getByRole('button', {name: /Clear Rack/i}));
+    expect(emitted[emitted.length - 1]).toEqual({
+      type: 'SET_RACK',
+      symbols: [],
+      playerId: 'local-1',
+    });
+
+    // Rapidly add 7 A's then attempt an 8th -> stops at rackSize 7 with clear error
+    for (let i = 0; i < 8; i++) {
+      fireEvent.click(screen.getByRole('button', {name: /^Add A \(/i}));
+    }
+    expect(screen.getByRole('alert')).toHaveTextContent(/Rack cannot hold more than 7 tiles/i);
+    expect(emitted[emitted.length - 1]).toEqual({
+      type: 'SET_RACK',
+      symbols: ['A', 'A', 'A', 'A', 'A', 'A', 'A'],
+      playerId: 'local-1',
+    });
+    unmount();
+
+    // Single-Device localSetRack clears stale board draft tiles so hidden gap slots do not persist
+    useAppStore.setState({sendIntent: realSendIntent});
+    const localStart = createStartEvent(manualSettings, players, 0, 2000);
+    const localRackEv = setRackCommand(foldEvents([localStart])!, 'local-1', ['A', 'B', 'C'], 'local-1', 2050);
+    if (!localRackEv.ok) throw new Error(localRackEv.message);
+    useAppStore.setState({
+      localEvents: [localStart, localRackEv.event],
+      localGame: foldEvents([localStart, localRackEv.event]),
+      draftTiles: [{r: 7, c: 7, symbol: 'A', blank: false}],
+      draftSlotIndices: [0],
+    });
+    render(<LocalGameScreen />);
+    fireEvent.click(screen.getByRole('button', {name: /Reveal Guest 1's Rack/i}));
+    expect(
+      screen.getByTestId('rack-slots').querySelector('[data-slot-state="gap"]'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
+    fireEvent.click(screen.getByRole('button', {name: 'Remove A from rack'}));
+    expect(useAppStore.getState().draftTiles).toEqual([]);
+    expect(useAppStore.getState().draftSlotIndices).toEqual([]);
+    expect(
+      screen.getByTestId('rack-slots').querySelector('[data-slot-state="gap"]'),
+    ).toBeNull();
+  });
+
+  it('Rack Mode Fix 3 & 4: shows Host myRacks in HostCtlModal, disables Play View for non-host spectators, and renders SpectatorRackPanel above Move Log with prominent names', () => {
+    const players: PlayerInfo[] = [
+      {id: 'local-1', memberId: 'host', name: 'Guest 1', color: '#0F5132', isLocal: true},
+      {id: 'm2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'host', name: 'Creator', role: 'spectator', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      {id: 'm3', name: 'TV Screen', role: 'spectator', isHost: false, connected: true},
+    ];
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const startEv = createStartEvent(manualSettings, players, 0, 1000);
+    let state = foldEvents([startEv])!;
+    const r1 = setRackCommand(state, 'local-1', ['H', 'I'], 'host', 1100);
+    const r2 = setRackCommand(state, 'm2', ['Z', 'O'], 'm2', 1200);
+    if (!r1.ok || !r2.ok) throw new Error('rack setup failed');
+    state = foldEvents([startEv, r1.event, r2.event])!;
+
+    // 1. Host with myRacks opening Host Controls sees Guest 1's actual rack tiles instead of "hidden tiles"
+    const hybridHostView = projectGameStateForViewer(state, 'spectator', ['local-1']);
+    const {unmount} = render(
+      <GameWorkspace
+        game={hybridHostView}
+        members={members}
+        myMemberId="host"
+        myRole="spectator"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onHostSetRack={vi.fn()}
+      />,
+    );
+    // Spectator host retains view toggle button
+    expect(screen.getByRole('button', {name: /Big Screen/i})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Show Host Controls/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Edit Player Rack/i}));
+    const hostDialog = screen.getByRole('dialog', {name: /Host Controls/i});
+    expect(within(hostDialog).queryByText(/hidden tiles/i)).not.toBeInTheDocument();
+    expect(within(hostDialog).getByText('H')).toBeInTheDocument();
+    expect(within(hostDialog).getByText('I')).toBeInTheDocument();
+    unmount();
+
+    // 2. Non-host pure Spectator: Play View toggle deleted & Big Screen enforced even if store override was 'play'
+    const pureSpecView = projectGameStateForViewer(state, 'spectator');
+    useAppStore.setState({viewModeOverride: 'play'});
+    render(
+      <GameWorkspace
+        game={pureSpecView}
+        members={members}
+        myMemberId="m3"
+        myRole="spectator"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', {name: /Play Entry/i})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Big Screen/i})).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
+
+    // SpectatorRackPanel renders ABOVE Move & Action Log in Big Screen
+    const racksHeading = screen.getByRole('heading', {
+      name: /All Player Racks \(Big Screen View\)/i,
+    });
+    const logHeading = screen.getByRole('heading', {name: /Move & Action Log/i});
+    expect(
+      Boolean(racksHeading.compareDocumentPosition(logHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    // Prominent player name with super-tiny secondary count/turn metadata
+    const guestCard = racksHeading.parentElement!.parentElement!.querySelector(
+      '[data-spectator-player="local-1"]',
+    )!;
+    const prominentName = within(guestCard as HTMLElement).getByText('Guest 1');
+    expect(prominentName.closest('strong')?.className).toContain('text-sm');
+    expect(guestCard).toHaveTextContent(/Turn · 2 tiles/i);
+  });
 });
+

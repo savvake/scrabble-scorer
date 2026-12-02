@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {useInRouterContext, useNavigate} from 'react-router-dom';
-import type {GameEvent} from '../../engine/types.ts';
 import {isStrictRackMode} from '../../engine/index.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {EndingView} from './EndingView.tsx';
@@ -56,7 +55,8 @@ export const LocalGameScreen: React.FC = () => {
   } = useAppStore();
 
   const [unlockedTurnRef, setUnlockedTurnRef] = useState<{
-    startEv: GameEvent | undefined;
+    startSeq: number | undefined;
+    startAtMs: number | undefined;
     turnNumber: number;
     turnIndex: number;
   } | null>(null);
@@ -119,13 +119,23 @@ export const LocalGameScreen: React.FC = () => {
     }
     if (localGame.status === 'finished') {
       return (
-        <ResultsView game={localGame} isHost onRematch={localRematch} onExit={clearLocalGame} />
+        <ResultsView
+          game={localGame}
+          isHost
+          onRematch={() => {
+            setUnlockedTurnRef(null);
+            localRematch();
+          }}
+          onExit={clearLocalGame}
+        />
       );
     }
     const isStrictLocal = isStrictRackMode(localGame.settings.distributionMode);
+    const startEv = localGame.events[0];
     const currentTurnUnlocked = Boolean(
       unlockedTurnRef &&
-      unlockedTurnRef.startEv === localGame.events[0] &&
+      unlockedTurnRef.startSeq === startEv?.seq &&
+      unlockedTurnRef.startAtMs === startEv?.atMs &&
       unlockedTurnRef.turnNumber === localGame.turnNumber &&
       unlockedTurnRef.turnIndex === localGame.turnIndex,
     );
@@ -143,7 +153,8 @@ export const LocalGameScreen: React.FC = () => {
           onResetLocalGame={clearLocalGame}
           onRevealRack={() =>
             setUnlockedTurnRef({
-              startEv: localGame.events[0],
+              startSeq: startEv?.seq,
+              startAtMs: startEv?.atMs,
               turnNumber: localGame.turnNumber,
               turnIndex: localGame.turnIndex,
             })
@@ -158,13 +169,13 @@ export const LocalGameScreen: React.FC = () => {
           onSkipTurn={localSkipTurn}
           onAdjustScore={(pid, delta, reason) => localAdjustScore(pid, delta, reason)}
           onEndGame={(declaredBy) => localBeginEnding(declaredBy)}
-          onSetRack={(symbols) => {
-            const activePlayer = localGame?.players[localGame.turnIndex];
-            if (activePlayer) localSetRack(activePlayer.id, symbols);
+          onSetRack={(symbols, playerId) => {
+            const targetId = playerId ?? localGame?.players[localGame.turnIndex]?.id;
+            if (targetId) localSetRack(targetId, symbols);
           }}
-          onReorderRack={(symbols) => {
-            const activePlayer = localGame?.players[localGame.turnIndex];
-            if (activePlayer) localReorderRack(activePlayer.id, symbols);
+          onReorderRack={(symbols, playerId) => {
+            const targetId = playerId ?? localGame?.players[localGame.turnIndex]?.id;
+            if (targetId) localReorderRack(targetId, symbols);
           }}
           onHostSetRack={(playerId, symbols) => localHostSetRack(playerId, symbols)}
         />

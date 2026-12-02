@@ -1,6 +1,7 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
-import {X, ZoomIn, ZoomOut} from 'lucide-react';
+import {Check, SkipForward, Undo2, X, ZoomIn, ZoomOut} from 'lucide-react';
 import {getPremium, STANDARD_LAYOUT} from '../../engine/layout.ts';
+import type {scoreMove} from '../../engine/scoring.ts';
 import type {GameState, PlacedTile, Premium} from '../../engine/types.ts';
 import type {EntryCursor} from '../entry/moveEntry.ts';
 import {STRINGS} from '../strings.ts';
@@ -13,12 +14,16 @@ interface BoardProps {
   suppressKeyboard?: boolean;
   focusTick?: number;
   fitStage?: boolean;
+  canSubmit?: boolean;
+  scored?: ReturnType<typeof scoreMove> | null;
+  onRecallDraft?: () => void;
+  onPass?: () => void;
+  onSubmitIfValid?: () => void;
   onTapCell?: (r: number, c: number) => void;
   onTypeText?: (text: string) => void;
   onBackspace?: () => void;
   onToggleBlank?: () => void;
   onMoveCursor?: (dr: number, dc: number) => void;
-  onSubmitIfValid?: () => void;
   showZoomToggle?: boolean;
   onClearCursor?: () => void;
 }
@@ -38,12 +43,16 @@ export const Board: React.FC<BoardProps> = ({
   focusTick = 0,
   suppressKeyboard = false,
   fitStage = false,
+  canSubmit = false,
+  scored = null,
+  onRecallDraft,
+  onPass,
+  onSubmitIfValid,
   onTapCell,
   onTypeText,
   onBackspace,
   onToggleBlank,
   onMoveCursor,
-  onSubmitIfValid,
   showZoomToggle = false,
   onClearCursor,
 }) => {
@@ -187,7 +196,7 @@ export const Board: React.FC<BoardProps> = ({
       type="button"
       onClick={() => setZoomed((z) => !z)}
       aria-pressed={zoomed}
-      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer min-h-[40px] whitespace-nowrap shrink-0"
+      className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-700 bg-white px-2.5 text-xs font-bold text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer min-h-[38px] whitespace-nowrap shrink-0"
     >
       {zoomed ? (
         <>
@@ -206,18 +215,20 @@ export const Board: React.FC<BoardProps> = ({
       type="button"
       onClick={onClearCursor}
       aria-label="Deselect cell"
-      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer min-h-[40px] whitespace-nowrap shrink-0"
+      title={STRINGS.play.deselectBoard}
+      className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-700 bg-white px-2.5 text-xs font-bold text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer min-h-[38px] whitespace-nowrap shrink-0"
     >
       <X className="w-3.5 h-3.5" aria-hidden="true" />
-      {STRINGS.play.deselectBoard}
+      <span className="hidden sm:inline">{STRINGS.play.deselectBoard}</span>
     </button>
   ) : null;
 
   const cursorArrow = cursor?.dir === 'down' ? '↓' : isRtl ? '←' : '→';
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
   const squareStyle =
-    fitStage && fittedSize !== null
+    fitStage && fittedSize !== null && !isMobile
       ? {width: `${fittedSize}px`, height: `${fittedSize}px`}
-      : undefined;
+      : {width: '100%', aspectRatio: '1 / 1'};
 
   return (
     <div
@@ -229,8 +240,8 @@ export const Board: React.FC<BoardProps> = ({
       }
     >
       <div
-        className={`relative flex justify-center ${
-          fitStage && fittedSize === null ? 'w-full max-w-[540px]' : ''
+        className={`relative flex justify-center w-full ${
+          fitStage && fittedSize === null ? 'max-w-[540px]' : ''
         }`}
         style={squareStyle}
       >
@@ -274,7 +285,7 @@ export const Board: React.FC<BoardProps> = ({
 
           <div
             dir={tileSet.direction}
-            className={`grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 ${
+            className={`grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 h-full ${
               zoomed ? 'w-[660px] min-w-[660px] aspect-square' : 'w-full aspect-square'
             }`}
             role="grid"
@@ -330,7 +341,7 @@ export const Board: React.FC<BoardProps> = ({
                           ? `, ${isCenter ? 'Center Double Word' : prem}`
                           : ''
                     }`}
-                    className={`relative flex items-center justify-center rounded-[2px] sm:rounded-[3px] select-none transition-transform duration-100 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                    className={`relative min-w-0 min-h-0 overflow-hidden flex items-center justify-center rounded-[2px] sm:rounded-[3px] select-none transition-transform duration-100 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
                       interactive ? 'cursor-pointer active:scale-95' : 'cursor-default'
                     } ${
                       cellTile
@@ -353,7 +364,7 @@ export const Board: React.FC<BoardProps> = ({
                       <>
                         <span
                           className={`font-bold leading-none ${
-                            zoomed ? 'text-[30px]' : 'text-[10px] sm:text-sm md:text-base lg:text-2xl xl:text-3xl'
+                            zoomed ? 'text-[30px]' : 'text-[10px] sm:text-sm md:text-base lg:text-xl xl:text-2xl'
                           } ${
                             cellTile.blank
                               ? 'underline decoration-dashed decoration-slate-400 text-slate-700 italic'
@@ -364,8 +375,8 @@ export const Board: React.FC<BoardProps> = ({
                         </span>
                         {!cellTile.blank && (
                           <span
-                            className={`absolute end-[1.5px] bottom-[1px] font-mono tabular-nums font-bold leading-none text-slate-600 ${
-                              zoomed ? 'text-[9px]' : 'text-[6px] sm:text-[8px]'
+                            className={`absolute end-[1px] bottom-[0.5px] font-mono tabular-nums font-bold leading-none text-slate-600 ${
+                              zoomed ? 'text-[9px]' : 'text-[5px] sm:text-[7px]'
                             }`}
                           >
                             {cellTile.points}
@@ -395,27 +406,57 @@ export const Board: React.FC<BoardProps> = ({
           </div>
         </div>
       </div>
-      {(showZoomToggle || cursorActive) && (
-        <div
-          data-testid="board-bottom-bar"
-          className="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-700 min-h-[40px]"
-          style={
-            fitStage && fittedSize !== null ? {width: `${fittedSize}px`} : {width: '100%'}
-          }
-        >
-          {showZoomToggle ? (
-            <span className="truncate">
-              Direction: <strong>{isRtl ? 'RTL (mirrored)' : 'LTR'}</strong>
-            </span>
-          ) : (
-            <span />
-          )}
-          <div className="flex items-center gap-2 shrink-0">
-            {deselectButton}
-            {showZoomToggle && zoomButton}
-          </div>
+
+      {/* Board Bottom Action Bar */}
+      <div
+        data-testid="board-bottom-bar"
+        className="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-700 min-h-[40px] w-full"
+      >
+        <div className="flex items-center gap-2 shrink-0">
+          {deselectButton}
+          {showZoomToggle && zoomButton}
         </div>
-      )}
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onRecallDraft && (
+            <button
+              type="button"
+              onClick={onRecallDraft}
+              disabled={draftTiles.length === 0}
+              aria-label={STRINGS.play.rackRecallDraft}
+              title={STRINGS.play.rackRecallDraft}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-slate-700 bg-white text-slate-900 shadow-sm hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
+            >
+              <Undo2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          {onPass && (
+            <button
+              type="button"
+              onClick={onPass}
+              disabled={!interactive}
+              aria-label={STRINGS.play.pass}
+              title={STRINGS.play.pass}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-amber-800 bg-amber-400 text-amber-950 shadow-sm hover:bg-amber-300 disabled:opacity-45 cursor-pointer"
+            >
+              <SkipForward className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          {onSubmitIfValid && (
+            <button
+              type="button"
+              onClick={onSubmitIfValid}
+              disabled={!canSubmit}
+              aria-label={STRINGS.play.submit}
+              title={scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-emerald-950 bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
+            >
+              <Check className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
+

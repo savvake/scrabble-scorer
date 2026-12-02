@@ -92,6 +92,8 @@ export const STRINGS = {
     rackUpdateAction: 'Update Rack',
     rackRecallDraft: 'Recall Draft',
     rackClearAction: 'Clear Rack',
+    rackEditorTapHint: 'Tap a held tile to remove it, or tap letters below to add:',
+    rackWaitingOnPrefix: 'Waiting on',
     curtainAriaLabel: 'Rack privacy curtain',
     passDeviceTo: 'Pass device to',
     curtainPromptSuffix: 'Tap to reveal rack.',

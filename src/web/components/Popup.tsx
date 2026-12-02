@@ -18,7 +18,7 @@ export function Popup({title, onClose, children}: PopupProps) {
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-4 shadow-2xl"
+        className="flex max-h-[85dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-900">{title}</h2>

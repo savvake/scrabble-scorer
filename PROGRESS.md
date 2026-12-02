@@ -4,6 +4,23 @@
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
 ## Session log
+### 2026-12-02  Mobile Layout, Board Sizing & Compact Rack Patches
+- Done:
+  - `src/web/components/Board.tsx`: relocated Submit Move, Pass Turn, and Recall Draft to the board bottom bar alongside Deselect and Zoom as compact icon-only controls; enforced full 100% width aspect-square sizing on mobile phones (`< lg`) while preserving `fitStage` bounded sizing on desktop; fixed uniform 15x15 CSS grid tracks (`grid-cols-[repeat(15,minmax(0,1fr))]` and `grid-rows-[repeat(15,minmax(0,1fr))]`) with `min-w-0 min-h-0 overflow-hidden` cells and clamped font scaling to prevent board deformation from cell contents.
+  - `src/web/components/RackDock.tsx`: unified slim header strip flush onto rack slots in one component container (`data-testid="rack-owner-header"`, `<bdi>` player name, count badge, compact edit/exchange/hide buttons); removed redundant outer action bar; cleaned unused action props and dead ConfirmDialog.
+  - `src/web/screens/GameWorkspace.tsx`, `src/web/components/HostBubbles.tsx`: consolidated top notification banner into a single row with responsive turn/overtime status and icon-only triggers on small screens; moved 10s sound cue toggle into Details collapsible; converted `HostBubbles` into a collapsible floating overlay anchored below HUD banner with toggle button and auto-retract on bubble action; wired Pass confirmation dialog in workspace.
+- Tests: Updated UI tests in `tests/web/components.test.tsx` for board bottom bar actions and HostBubbles toggle. Full verification passes (`tsc --noEmit && eslint .`, 14 Vitest files / 131 tests, `vite build`).
+- Deviations: None.
+
+### 2026-12-02  Rack Mode Stabilization & Spectator Big Screen Fixes
+- Done:
+  - `src/web/screens/RoomScreen.tsx`, `src/web/screens/LocalGameScreen.tsx`: fixed pass-and-play privacy curtain re-locking during a turn by matching primitive `START` event identifiers (`seq`, `atMs`) with `turnNumber` and `turnIndex` instead of deserialized object references; cleared unlock state on local rematch and forwarded explicit `playerId` on local `onSetRack` / `onReorderRack`.
+  - `src/web/store/appStore.ts`: added optimistic `SET_RACK` projection (`myRack`, `myRacks`, `rackCounts`, `unseenCounts`, `bagTotal`, `allRacks`) with sequential queue serialization, stale intermediate snapshot protection, and rollback; cleared stale board `draftTiles` / `draftSlotIndices` on `SET_RACK`, `HOST_SET_RACK`, `localSetRack`, and `localHostSetRack`.
+  - `src/web/components/RackDock.tsx`, `src/web/components/Popup.tsx`, `src/web/strings.ts`: converted rack slots to equal-column CSS grid (`grid-cols-{N}`), added player name/color attribution header (`rack-owner-header`), visually distinguished staged draft `gap` slots from empty slots, added a live scrollable 7-slot interactive rack editor (`rack-editor-slots` with tap-to-remove and Clear Rack) inside **Add Drawn Tiles**, and ensured synchronous rapid quick-taps accumulate cleanly up to `rackSize`.
+  - `src/web/screens/GameWorkspace.tsx`, `src/web/components/SpectatorRackPanel.tsx`, `src/web/components/HostCtlModal.tsx`: disabled/removed **Play Entry** toggle for non-host spectators (forcing **Big Screen**), moved `SpectatorRackPanel` above `MoveHistory` in **Big Screen**, highlighted only player `<bdi>` names prominently with super-tiny secondary metadata and aligned single-row `rackSize`-column open racks, deduplicated responsive HUD DOM mounting via `matchMedia`, enforced strict `myRacks` lookup per player seat, and read `myRacks`/`myRack` in `HostCtlModal` Host Rack Override.
+- Tests: Added regression suites (`Rack Mode Fix 1 & 2`, `Rack Mode Fix 3 & 4`) in `tests/web/components.test.tsx`. Full verification passes (`tsc --noEmit && eslint .`, 14 Vitest files / 131 tests, `vite build`).
+- Deviations: None.
+
 ### 2026-12-01  Unified Lobby & Pass-and-Play Milestone 3 (Tidy Board, Locked 100dvh Workspace & High-Contrast Controls)
 - Done:
   - `src/web/components/Board.tsx`: removed the floating `-start-2 -top-2` corner `X` overlay and placed the high-contrast **Deselect** button inside the bottom `board-bottom-bar` completely outside the 15×15 grid; added `fitStage` `ResizeObserver` square sizing so the full board fits cleanly inside the unscrollable stage while `Zoom Board` pans strictly inside the clipped square frame.
