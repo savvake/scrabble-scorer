@@ -416,7 +416,7 @@ export const Board: React.FC<BoardProps> = ({
                             ? 'bg-[#FEF9E7] text-slate-950 ring-2 ring-emerald-500 ring-inset shadow-xs'
                             : 'bg-[#FEF9E7] text-slate-950 border border-amber-300 shadow-xs'
                         : `${baseBg} border`
-                    } ${isCursor ? 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-emerald-950 z-10' : ''}`}
+                    } ${isCursor ? 'ring-[3px] ring-amber-300 ring-offset-2 ring-offset-emerald-950 z-10 animate-cursor-pulse' : ''}`}
                     style={
                       cellTile?.isDraft && activePlayer
                         ? {

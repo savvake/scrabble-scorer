@@ -49,6 +49,30 @@
   animation: bubble-slide-in 260ms ease-out both;
 }
 
+@keyframes cursor-pulse {
+  0%,
+  100% {
+    box-shadow:
+    0 0 0 3px rgba(52, 211, 153, 0.9),
+    0 0 10px 2px rgba(52, 211, 153, 0.5);
+  }
+  50% {
+    box-shadow:
+    0 0 0 3px rgba(52, 211, 153, 1),
+    0 0 20px 6px rgba(52, 211, 153, 0.9);
+  }
+}
+
+.animate-cursor-pulse {
+  animation: cursor-pulse 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-cursor-pulse {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-turn-pulse,
   .animate-bounce {
