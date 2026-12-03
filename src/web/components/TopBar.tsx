@@ -6,9 +6,10 @@ import {PWAInstallButton} from './PWAInstallButton.tsx';
 
 interface TopBarProps {
   gameMode?: boolean;
+  hidden?: boolean;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({gameMode = false}) => {
+export const TopBar: React.FC<TopBarProps> = ({gameMode = false, hidden = false}) => {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -53,7 +54,7 @@ export const TopBar: React.FC<TopBarProps> = ({gameMode = false}) => {
     </div>
     </header>
   );
-
+  if (hidden) return null;
   if (!gameMode) return header;
 
   return (

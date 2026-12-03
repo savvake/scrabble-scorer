@@ -289,14 +289,17 @@ export function RackDock({
         className="mx-auto flex w-full max-w-lg shrink-0 flex-col rounded-2xl border-2 border-emerald-900 bg-emerald-700 p-2 shadow-md gap-1.5 lg:max-w-none"
       >
         {/* Slim Header Strip */}
-        <div data-testid="rack-owner-header" className="bg-white flex items-center justify-between gap-2 px-1 text-xs text-slate-100">
+        <div
+          data-testid="rack-owner-header"
+          className="flex items-center justify-between gap-2 rounded-lg bg-white px-2 py-1 text-xs text-slate-900 shadow-sm"
+        >
           <span className="flex min-w-0 items-center gap-1.5">
             {playerColor && (
               <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0" aria-hidden="true">
                 <rect width="10" height="10" rx="2" fill={playerColor} />
               </svg>
             )}
-            <span className="truncate font-bold text-white">
+            <span className="truncate font-bold text-slate-900">
               <bdi>{playerName ? `${playerName}'s Rack` : STRINGS.play.rackTitle}</bdi>
             </span>
             <span className="font-mono text-[11px] font-semibold text-amber-200 tabular-nums shrink-0">
