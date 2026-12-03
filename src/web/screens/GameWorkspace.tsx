@@ -5,11 +5,11 @@ import {
   Clock,
   Eye,
   Flag,
-  Monitor,
-  Shield,
+  Monitor,,
   Smartphone,
   Volume2,
   VolumeX,
+  Layers,
 } from 'lucide-react';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
@@ -116,6 +116,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     clearDraft,
     clearCursor,
     leaveRoom,
+    showHeader,
+    setShowHeader,
   } = useAppStore();
 
   const [hostModalOpen, setHostModalOpen] = useState(false);
@@ -415,6 +417,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     !showRemoteWaitingScreen &&
     (game.status === 'in_progress' || game.status === 'paused');
 
+  const isInGame = game.status === 'in_progress' || game.status === 'paused';
+
   // Pinned Top HUD
   const scored =
     draftTiles.length > 0 ? scoreMove(game.board, STANDARD_LAYOUT, game.settings.tileSet, draftTiles) : null;
@@ -508,6 +512,23 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               ) : (
                 <Smartphone className="h-4 w-4" aria-hidden="true" />
               )}
+            </button>
+          )}
+
+          {isInGame && (
+            <button
+            type="button"
+            onClick={() => setShowHeader(!showHeader)}
+            aria-pressed={showHeader}
+            aria-label={showHeader ? 'Hide app header' : 'Show app header'}
+            title={showHeader ? 'Hide app header' : 'Show app header'}
+            className={`flex h-9 w-9 items-center justify-center rounded-xl shadow-xl cursor-pointer ${
+              showHeader
+              ? 'bg-emerald-800 text-white hover:bg-emerald-700'
+              : 'bg-white text-slate-900 hover:bg-slate-100'
+            }`}
+            >
+            <Layers className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
 

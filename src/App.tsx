@@ -12,6 +12,7 @@ function AppShell() {
   const location = useLocation();
   const localGame = useAppStore((s) => s.localGame);
   const room = useAppStore((s) => s.room);
+  const showHeader = useAppStore((s) => s.showHeader);
 
   const isLocalActive =
     (location.pathname.startsWith('/single') || location.pathname.startsWith('/local')) &&
@@ -20,17 +21,18 @@ function AppShell() {
     location.pathname.startsWith('/r/') &&
     Boolean(room?.game && (room.game.status === 'in_progress' || room.game.status === 'paused'));
   const isPreview = location.pathname === '/preview' || location.pathname === '/preview2';
-  const lockViewport = isLocalActive || isRoomActive || isPreview;
-  const isGameActive = isLocalActive || isRoomActive;
+
+  const isInGame = isLocalActive || isRoomActive;
+  const lockViewport = isInGame || isPreview;
 
   return (
     <div
       className={
         lockViewport
-        ? `h-dvh overflow-hidden flex flex-col bg-slate-50 text-slate-900 ${
-          isGameActive ? 'game-mode' : ''
-        }`
-        : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
+          ? `h-dvh overflow-hidden flex flex-col bg-slate-50 text-slate-900 ${
+              isInGame ? 'game-mode' : ''
+            }`
+          : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
       }
     >
       <TopBar gameMode={isInGame} hidden={isInGame && !showHeader} />
