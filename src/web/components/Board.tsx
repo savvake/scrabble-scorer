@@ -35,6 +35,8 @@ const PREMIUM_STYLES: Record<Premium, string> = {
   DL: 'bg-sky-100 text-sky-950 border-sky-300',
 };
 
+const BOARD_CONTROL_BTN =
+'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 shadow-xl hover:bg-slate-100 disabled:opacity-45 cursor-pointer';
 export const Board: React.FC<BoardProps> = ({
   game,
   draftTiles,
@@ -195,8 +197,9 @@ export const Board: React.FC<BoardProps> = ({
     <button
       type="button"
       onClick={() => setZoomed((z) => !z)}
-      aria-pressed={zoomed}
-      className="inline-flex items-center gap-1 rounded-xl bg-amber-800 px-2.5 text-xs font-bold text-slate-100 shadow-sm hover:bg-amber-600 cursor-pointer min-h-[38px] whitespace-nowrap shrink-0"
+      aria-label={zoomed ? 'Fit board' : 'Zoom board'}
+      title={zoomed ? 'Fit board' : 'Zoom board'}
+      className={BOARD_CONTROL_BTN}
     >
       {zoomed ? (
         <>
@@ -216,7 +219,7 @@ export const Board: React.FC<BoardProps> = ({
       onClick={onClearCursor}
       aria-label="Deselect cell"
       title={STRINGS.play.deselectBoard}
-      className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-700 bg-white px-2.5 text-xs font-bold text-slate-900 shadow-sm hover:bg-slate-100 cursor-pointer min-h-[38px] whitespace-nowrap shrink-0"
+      className={BOARD_CONTROL_BTN}
     >
       <X className="w-3.5 h-3.5" aria-hidden="true" />
       <span className="hidden sm:inline">{STRINGS.play.deselectBoard}</span>
@@ -229,6 +232,8 @@ export const Board: React.FC<BoardProps> = ({
     fitStage && fittedSize !== null && !isMobile
       ? {width: `${fittedSize}px`, height: `${fittedSize}px`}
       : {width: '100%', aspectRatio: '1 / 1'};
+
+  const showSubmit = Boolean(canSubmit && onSubmitIfValid);
 
   return (
     <div
@@ -425,34 +430,34 @@ export const Board: React.FC<BoardProps> = ({
               disabled={draftTiles.length === 0}
               aria-label={STRINGS.play.rackRecallDraft}
               title={STRINGS.play.rackRecallDraft}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-800 text-slate-900 shadow-sm hover:bg-amber-600 disabled:opacity-45 cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-600 text-white shadow-sm hover:bg-slate-300 cursor-pointer"
             >
               <Undo2 className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
-          {onPass && (
+          {showSubmit ? (
             <button
+            type="button"
+            onClick={onSubmitIfValid}
+            aria-label={STRINGS.play.submit}
+            title={scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
+            >
+            <Check className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : (
+            onPass && (
+              <button
               type="button"
               onClick={onPass}
               disabled={!interactive}
               aria-label={STRINGS.play.pass}
               title={STRINGS.play.pass}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
-            >
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
+              >
               <SkipForward className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-          {onSubmitIfValid && (
-            <button
-              type="button"
-              onClick={onSubmitIfValid}
-              disabled={!canSubmit}
-              aria-label={STRINGS.play.submit}
-              title={scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
-            >
-              <Check className="h-4 w-4" aria-hidden="true" />
-            </button>
+              </button>
+            )
           )}
         </div>
       </div>

@@ -898,23 +898,13 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               />
             </div>
 
-            <div className="shrink-0 lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end gap-2 lg:gap-3 lg:overflow-visible overflow-hidden">
+            <div className="shrink-0 lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-3 lg:overflow-visible overflow-hidden">
               {isDesktop && hud}
-              <div className="shrink-0 rounded-xl border-2 border-slate-700 bg-white p-2 shadow-xl">
+              <div className="shrink-0 p-1 rounded-xl">
                 <MovePreview
                   game={game}
-                  myRack={myRack}
                   draftTiles={draftTiles}
                   entryError={entryError}
-                  canAct={canAct}
-                  onSubmit={() => onSubmitMove(draftTiles)}
-                  onClear={() => {
-                    clearDraft();
-                    setFocusTick((t) => t + 1);
-                  }}
-                  onPass={onPass}
-                  onExchange={onExchange}
-                  onQuickTypeSubmit={(txt) => typeText(game, txt)}
                 />
               </div>
 
@@ -1005,15 +995,12 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                     disabled={!canAct}
                     onSelectSymbol={(sym) => {
                       placeFromPalette(game, sym);
-                      setFocusTick((t) => t + 1);
                     }}
                     onToggleBlank={() => {
                       toggleBlankPending();
-                      setFocusTick((t) => t + 1);
                     }}
                     onBackspace={() => {
                       backspaceDraft();
-                      setFocusTick((t) => t + 1);
                     }}
                   />
                 </div>
