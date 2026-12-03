@@ -897,7 +897,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-1 gap-2 lg:gap-5 overflow-hidden">
             <div
               ref={boardRef}
-              className="relative flex-1 min-h-0 lg:col-span-7 flex flex-col items-center justify-center overflow-hidden"
+              className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden lg:col-span-7 lg:h-full"
             >
               <Board
                 game={game}

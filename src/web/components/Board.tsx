@@ -75,16 +75,17 @@ export const Board: React.FC<BoardProps> = ({
     draftMap.set(`${t.r},${t.c}`, t);
   }
 
+  const BAR_RESERVE = 48; // bar (40px) + gap (6px) + margin
+
   useEffect(() => {
     if (!fitStage) return;
     const el = stageRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const toolbarReserve = showZoomToggle ? 48 : 0;
     const update = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
       if (w > 0 && h > 0) {
-        const sq = Math.floor(Math.min(w, Math.max(160, h - toolbarReserve)));
+        const sq = Math.floor(Math.min(w, Math.max(160, h - BAR_RESERVE)));
         setFittedSize((prev) => (prev === sq ? prev : sq));
       }
     };
@@ -92,7 +93,7 @@ export const Board: React.FC<BoardProps> = ({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [fitStage, showZoomToggle]);
+  }, [fitStage]);
 
   useEffect(() => {
     if (!interactive || focusTick <= 0) return;
@@ -252,16 +253,10 @@ export const Board: React.FC<BoardProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const squareStyle: React.CSSProperties =
-    fitStage && fittedSize !== null
-      ? isMobile
-        ? zoomed
-          ? {width: '100%', height: `${fittedSize}px`}
-          : {width: '100%', aspectRatio: '1 / 1'}
-        : {width: `${fittedSize}px`, height: `${fittedSize}px`}
-      : zoomed && fitStage
-        ? {width: '100%', flex: '1 1 0%', minHeight: 0}
-        : {width: '100%', aspectRatio: '1 / 1'};
+  const squareStyle =
+  fitStage && fittedSize !== null
+    ? {width: `${fittedSize}px`, height: `${fittedSize}px`}
+    : {width: '100%', aspectRatio: '1 / 1'};
 
   const baseZoomSize =
     fittedSize ??
