@@ -4,6 +4,21 @@
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
 ## Session log
+### 2026-12-03  Move LogDrawer Toggle to Board Bottom Action Bar
+- Done:
+  - `src/web/components/Board.tsx`: added optional `logOpen` / `onToggleLog` props and rendered the `lg:hidden` `ScrollText` drawer toggle in `board-bottom-bar` in `(Zoom, Scroll, X, ---, Undo2, Pass/Submit)` order.
+  - `src/web/components/LogDrawer.tsx`: converted to controlled `open` / `onClose`, removed the side folder-tab handle, added a `lg:hidden` tap-outside backdrop scrim, and added an inline `X` close button in the `Scores` header row.
+  - `src/web/screens/GameWorkspace.tsx`: wired `logOpen` state between `<Board />` and `<LogDrawer />` in Play View.
+- Tests: Added regression test in `tests/web/components.test.tsx` covering `(Zoom, Scroll, X, ---, Undo2, Pass)` ordering, `lg:hidden` class, folder-tab removal, and closing via board toggle, inline header `X`, and backdrop tap. Full verification passes (`tsc --noEmit && eslint .`, 14 files / 134 tests, `vite build`).
+- Deviations: None.
+
+### 2026-12-03  App TypeScript Fix, Test Alignment & Dev Server Restart
+- Done:
+  - `src/web/screens/GameWorkspace.tsx`: removed stale props from `<GameSidePanel />` matching `GameSidePanel: React.FC` (`src/web/components/GameSidePanel.tsx`) and cleaned unused `AlertTriangle`, `Layers`, and `X` icon imports.
+  - `tests/web/components.test.tsx`: updated stale assertions and prop calls to match `MovePreview` (preview-only strip), `Board` (keyboard IME entry, dynamic `zoomedSize` inline dimensions, borderless `rounded-full` controls), and `RackDock` (staged `Add Drawn Tiles` editor + `Stage typed tiles` / `Update Rack`, `Exchange` tile dialog, and exhausted-letter filtering).
+- Tests: Full verification passes (`tsc --noEmit && eslint .`, all 14 Vitest test files / 133 tests, `vite build`).
+- Deviations: None.
+
 ### 2026-12-02  Board Zoom Fix (Mobile Bottom Bar Clipping & Desktop Enlargement)
 - Done:
   - `src/web/components/Board.tsx`: made `isMobile` reactive (`matchMedia('(min-width: 1024px)')` + `resize` listener); clamped the zoomed mobile board wrapper height to `fittedSize` (or `flex: 1 1 0%; minHeight: 0`) with `min-h-0 overflow-hidden` so `board-bottom-bar` stays visible inside fixed-height phone containers; removed `h-full` clamping on the zoomed grid and scaled zoomed grid dimensions dynamically (`Math.max(660, Math.round(baseZoomSize * 1.5))`) so desktop zoom enlarges the board cleanly without shrinking height.

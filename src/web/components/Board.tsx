@@ -1,5 +1,5 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
-import {Check, SkipForward, Undo2, X, ZoomIn, ZoomOut} from 'lucide-react';
+import {Check, ScrollText, SkipForward, Undo2, X, ZoomIn, ZoomOut} from 'lucide-react';
 import {getPremium, STANDARD_LAYOUT} from '../../engine/layout.ts';
 import type {scoreMove} from '../../engine/scoring.ts';
 import type {GameState, PlacedTile, Premium} from '../../engine/types.ts';
@@ -26,6 +26,8 @@ interface BoardProps {
   onMoveCursor?: (dr: number, dc: number) => void;
   showZoomToggle?: boolean;
   onClearCursor?: () => void;
+  logOpen?: boolean;
+  onToggleLog?: () => void;
 }
 
 const PREMIUM_STYLES: Record<Premium, string> = {
@@ -57,6 +59,8 @@ export const Board: React.FC<BoardProps> = ({
   onMoveCursor,
   showZoomToggle = false,
   onClearCursor,
+  logOpen = false,
+  onToggleLog,
 }) => {
   const {tileSet} = game.settings;
   const isRtl = tileSet.direction === 'rtl';
@@ -213,6 +217,22 @@ export const Board: React.FC<BoardProps> = ({
       )}
     </button>
   );
+
+  const logButton = onToggleLog ? (
+    <button
+      type="button"
+      onClick={onToggleLog}
+      aria-expanded={logOpen}
+      aria-pressed={logOpen}
+      aria-label={logOpen ? 'Hide scores and log' : 'Show scores and log'}
+      title="Scores and log"
+      className={`${BOARD_CONTROL_BTN} lg:hidden ${
+        logOpen ? 'bg-emerald-800! text-white! hover:bg-emerald-700!' : ''
+      }`}
+    >
+      <ScrollText className="w-3.5 h-3.5" aria-hidden="true" />
+    </button>
+  ) : null;
 
   const deselectButton = cursorActive ? (
     <button
@@ -458,8 +478,9 @@ export const Board: React.FC<BoardProps> = ({
         className="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-700 min-h-[40px] w-full"
       >
         <div className="flex items-center gap-2 shrink-0">
-          {deselectButton}
           {showZoomToggle && zoomButton}
+          {logButton}
+          {deselectButton}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">

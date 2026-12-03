@@ -41,6 +41,7 @@ import {Board} from '../../src/web/components/Board.tsx';
 import {HostControls} from '../../src/web/components/HostControls.tsx';
 import {MoveHistory} from '../../src/web/components/MoveHistory.tsx';
 import {MovePreview} from '../../src/web/components/MovePreview.tsx';
+import {RackDock} from '../../src/web/components/RackDock.tsx';
 import {TimerDisplay} from '../../src/web/components/TimerDisplay.tsx';
 import {TopBar} from '../../src/web/components/TopBar.tsx';
 import * as tilesetApi from '../../src/web/net/tilesetApi.ts';
@@ -104,32 +105,33 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     vi.restoreAllMocks();
   });
 
-  it('MovePreview: guards Quick-Type input against IME composition fragmentation', () => {
-    const onQuickTypeSubmit = vi.fn();
+  it('Board & MovePreview: guards keyboard entry against IME composition fragmentation and previews move/errors', () => {
+    const onTypeText = vi.fn();
     const game = makeGame();
     render(
-      <MovePreview
-        game={game}
-        draftTiles={[]}
-        entryError={null}
-        canAct
-        onSubmit={vi.fn()}
-        onClear={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onQuickTypeSubmit={onQuickTypeSubmit}
-      />,
+      <>
+        <Board
+          game={game}
+          draftTiles={[]}
+          cursor={{r: 7, c: 7, dir: 'along'}}
+          interactive
+          onTypeText={onTypeText}
+        />
+        <MovePreview game={game} draftTiles={[]} entryError="Sample warning" />
+      </>,
     );
 
-    const input = screen.getByLabelText('Type letters at cursor') as HTMLInputElement;
+    expect(screen.getByRole('status')).toHaveTextContent('Sample warning');
+
+    const input = screen.getByLabelText('Board keyboard entry') as HTMLInputElement;
     fireEvent.compositionStart(input);
     fireEvent.change(input, {target: {value: 'e'}});
     fireEvent.change(input, {target: {value: 'é'}});
-    expect(onQuickTypeSubmit).not.toHaveBeenCalled();
+    expect(onTypeText).not.toHaveBeenCalled();
 
     fireEvent.compositionEnd(input, {data: 'é', currentTarget: input});
-    expect(onQuickTypeSubmit).toHaveBeenCalledTimes(1);
-    expect(onQuickTypeSubmit).toHaveBeenCalledWith('é');
+    expect(onTypeText).toHaveBeenCalledTimes(1);
+    expect(onTypeText).toHaveBeenCalledWith('é');
   });
 
   it('GameWorkspace & Board: blocks Enter on invalid draft, submits valid draft, retains typing after palette clicks, shows overtime warning & exact waiting copy', () => {
@@ -186,11 +188,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.keyDown(window, {key: 'Enter'});
     expect(onSubmitMove).toHaveBeenCalledTimes(1);
 
-    // Zoom Board toggles w-[660px] class and invokes scrollTo centering
-    const zoomBtn = screen.getByRole('button', {name: /Zoom Board/i});
+    // Zoom Board enlarges grid (>= 660px) and invokes scrollTo centering
+    const zoomBtn = screen.getByRole('button', {name: /Zoom board/i});
     fireEvent.click(zoomBtn);
     const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
-    expect(grid.className).toContain('w-[660px]');
+    expect(Number.parseInt(grid.style.width, 10)).toBeGreaterThanOrEqual(660);
     expect(scrollToSpy).toHaveBeenCalled();
 
     // Non-active player sees exact "Not your turn: Alice is playing" phrasing
@@ -1407,6 +1409,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const updateBtn = screen.getByRole('button', {name: /Update Rack/i});
     expect(rackInput).not.toBeDisabled();
     fireEvent.change(rackInput, {target: {value: 'CD?'}});
+    fireEvent.click(screen.getByRole('button', {name: /Stage typed tiles/i}));
     expect(updateBtn).not.toBeDisabled();
     fireEvent.click(updateBtn);
     expect(onSetRack).toHaveBeenCalledWith(['C', 'D', '?']);
@@ -1578,7 +1581,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(onHostSetRack).toHaveBeenCalledWith('p2', ['Q', '?']);
   });
 
-  it('Milestone 2 UI - Manual Exchange: selecting rack tiles in Exchange dialog passes symbols and enforces bagTotal, while off mode preserves optional tileCount', () => {
+  it('Milestone 2 UI - Manual Exchange: selecting rack tiles in Exchange dialog passes symbols and enforces bagTotal, while empty bag blocks exchange', () => {
     const players: PlayerInfo[] = [
       {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
       {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
@@ -1599,53 +1602,56 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const onExchange = vi.fn();
 
     const {rerender} = render(
-      <MovePreview
-        game={projected}
+      <RackDock
+        settings={projected.settings}
+        board={projected.board}
+        myRack={projected.myRack ?? []}
+        bagTotal={2}
         draftTiles={[]}
-        entryError={null}
         canAct
-        onSubmit={vi.fn()}
-        onClear={vi.fn()}
-        onPass={vi.fn()}
+        canEditRack
+        onPlaceTile={vi.fn()}
+        onSetRack={vi.fn()}
         onExchange={onExchange}
       />,
     );
 
     fireEvent.click(screen.getByRole('button', {name: 'Exchange'}));
-    const confirmBtn = screen.getByRole('button', {name: 'Confirm Exchange'});
+    const dialog = screen.getByRole('dialog', {name: 'Exchange'});
+    const confirmBtn = within(dialog).getByRole('button', {name: /Exchange \(0\)/i});
     expect(confirmBtn).toBeDisabled();
 
-    const checkH = screen.getByRole('checkbox', {name: /Exchange tile 1: H/i});
-    const checkE = screen.getByRole('checkbox', {name: /Exchange tile 2: E/i});
-    const checkL = screen.getByRole('checkbox', {name: /Exchange tile 3: L/i});
-    fireEvent.click(checkH);
-    fireEvent.click(checkE);
-    // bagTotal is 2, so 3rd tile must be disabled
-    expect(checkL).toBeDisabled();
-    expect(confirmBtn).not.toBeDisabled();
+    const btnH = within(dialog).getByRole('button', {name: 'H'});
+    const btnE = within(dialog).getByRole('button', {name: 'E'});
+    const btnL = within(dialog).getByRole('button', {name: 'L'});
+    fireEvent.click(btnH);
+    fireEvent.click(btnE);
+    // bagTotal is 2, so clicking a 3rd tile does not exceed maxSelectable=2
+    fireEvent.click(btnL);
+    expect(btnL).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(confirmBtn);
+    const readyBtn = within(dialog).getByRole('button', {name: /Exchange \(2\)/i});
+    expect(readyBtn).not.toBeDisabled();
+    fireEvent.click(readyBtn);
     expect(onExchange).toHaveBeenCalledWith(2, ['H', 'E']);
 
-    // In 'off' mode, legacy optional numeric count stays identical
-    const offGame = makeGame();
+    // Empty bag blocks exchange with explicit message
     rerender(
-      <MovePreview
-        game={offGame}
+      <RackDock
+        settings={projected.settings}
+        board={projected.board}
+        myRack={projected.myRack ?? []}
+        bagTotal={0}
         draftTiles={[]}
-        entryError={null}
         canAct
-        onSubmit={vi.fn()}
-        onClear={vi.fn()}
-        onPass={vi.fn()}
+        canEditRack
+        onPlaceTile={vi.fn()}
+        onSetRack={vi.fn()}
         onExchange={onExchange}
       />,
     );
     fireEvent.click(screen.getByRole('button', {name: 'Exchange'}));
-    const countInput = screen.getByPlaceholderText('Optional count');
-    fireEvent.change(countInput, {target: {value: '3'}});
-    fireEvent.click(screen.getByRole('button', {name: 'Confirm Exchange'}));
-    expect(onExchange).toHaveBeenLastCalledWith(3);
+    expect(screen.getByText(/Bag is empty/i)).toBeInTheDocument();
   });
 
   it('Milestone 2 UI - Audit Log & EndingView: MoveHistory and ResultsView CSV export include SET_RACK & HOST_SET_RACK, and EndingView displays surrender banner for projected player view', () => {
@@ -1837,28 +1843,22 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     expect(screen.getByRole('heading', {name: /Add Drawn Tiles/i})).toBeInTheDocument();
-    // Remaining-count hints in quick-tap symbol grid (Q has 0 left since Q is on p1's rack; A has 9 left)
+    // Exhausted Q (0 left since Q is on p1's rack) is omitted from quick-tap grid; A has 9 left
     const quickA = screen.getByRole('button', {name: /^Add A \(9 left\)$/i});
-    const quickQ = screen.getByRole('button', {name: /^Add Q \(0 left\)$/i});
     expect(quickA).toBeInTheDocument();
-    expect(quickQ).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /^Add Q \(/i})).not.toBeInTheDocument();
 
-    // Tapping available letter A adds it to current rack ['Q', 'A']
-    fireEvent.click(quickA);
-    expect(onSetRack).toHaveBeenCalledWith(['Q', 'A']);
-    onSetRack.mockClear();
-
-    // Tapping exhausted Q (attempting a 2nd Q) triggers inline warning and does NOT call onSetRack
-    fireEvent.click(quickQ);
-    expect(onSetRack).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/No "Q" tiles remaining/i);
-
-    // Typing 'QQ' directly and clicking Update Rack also triggers inline exhausted warning
+    // Typing 'QQ' directly and staging triggers inline exhausted warning without calling onSetRack
     const rackInput = screen.getByPlaceholderText(/Type drawn tiles/i);
     fireEvent.change(rackInput, {target: {value: 'QQ'}});
-    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Stage typed tiles/i}));
     expect(onSetRack).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(/only 1 left in the pool/i);
+
+    // Tapping available letter A stages it and clicking Update Rack commits ['Q', 'A']
+    fireEvent.click(quickA);
+    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
+    expect(onSetRack).toHaveBeenCalledWith(['Q', 'A']);
   });
 
   it('Milestone 2 UI - LocalGameScreen: uses turnIndex for active player SET_RACK and preserves off-mode UI unchanged', () => {
@@ -1882,6 +1882,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     const rackInput = screen.getByPlaceholderText(/Type drawn tiles/i);
     fireEvent.change(rackInput, {target: {value: 'AB'}});
+    fireEvent.click(screen.getByRole('button', {name: /Stage typed tiles/i}));
     fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
 
     expect(useAppStore.getState().localGame?.racks?.['local-1']).toEqual(['A', 'B']);
@@ -3255,7 +3256,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
     expect(bottomBar).toContainElement(deselectBtn);
     expect(grid).not.toContainElement(deselectBtn);
-    expect(deselectBtn.className).toContain('border-2');
+    expect(deselectBtn.className).toContain('rounded-full');
 
     // Tapping a palette button places a tile and keeps cursor active
     fireEvent.click(screen.getByRole('button', {name: /Place A/i}));
@@ -3338,25 +3339,25 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByTestId('rack-owner-header')).toHaveTextContent("Guest 1's Rack");
     expect(screen.getByTestId('rack-slots').className).toContain('grid-cols-7');
 
-    // Open Add Drawn Tiles and add letters C, A, T quickly in one render batch
+    // Open Add Drawn Tiles and stage letters C, A, T quickly in one render batch
     fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     fireEvent.click(screen.getByRole('button', {name: /^Add C \(/i}));
     fireEvent.click(screen.getByRole('button', {name: /^Add A \(/i}));
     fireEvent.click(screen.getByRole('button', {name: /^Add T \(/i}));
 
-    expect(emitted).toEqual([
-      {type: 'SET_RACK', symbols: ['C'], playerId: 'local-1'},
-      {type: 'SET_RACK', symbols: ['C', 'A'], playerId: 'local-1'},
-      {type: 'SET_RACK', symbols: ['C', 'A', 'T'], playerId: 'local-1'},
-    ]);
-
-    // Live 7-slot editor preview inside the popup renders C, A, T and lets user tap-to-remove
+    // Live 7-slot editor preview inside the popup renders C, A, T and lets user tap-to-remove before committing
     const editorSlots = screen.getByTestId('rack-editor-slots');
     expect(within(editorSlots).getByRole('button', {name: 'Remove C from rack'})).toBeInTheDocument();
     expect(within(editorSlots).getByRole('button', {name: 'Remove A from rack'})).toBeInTheDocument();
     expect(within(editorSlots).getByRole('button', {name: 'Remove T from rack'})).toBeInTheDocument();
+    expect(emitted).toEqual([]);
 
-    // Simulate JSON-parsed server broadcast snapshot (brand-new events[0] object reference!)
+    // Update Rack commits ['C', 'A', 'T'] in one SET_RACK intent
+    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
+    expect(emitted).toEqual([{type: 'SET_RACK', symbols: ['C', 'A', 'T'], playerId: 'local-1'}]);
+
+    // Reopen editor and simulate JSON-parsed server broadcast snapshot (brand-new events[0] object reference!)
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     const sr = setRackCommand(state0, 'local-1', ['C', 'A', 'T'], 'host', 1100);
     if (!sr.ok) throw new Error(sr.message);
     const stateAfterRack = foldEvents([startEv, sr.event])!;
@@ -3377,27 +3378,39 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.queryByRole('region', {name: /Rack privacy curtain/i})).not.toBeInTheDocument();
     expect(screen.getByRole('heading', {name: /Add Drawn Tiles/i})).toBeInTheDocument();
 
-    // Tapping "Remove A from rack" updates to ['C', 'T'] cleanly
+    // Tapping "Remove A from rack" + Update Rack emits ['C', 'T']
     fireEvent.click(screen.getByRole('button', {name: 'Remove A from rack'}));
+    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
     expect(emitted[emitted.length - 1]).toEqual({
       type: 'SET_RACK',
       symbols: ['C', 'T'],
       playerId: 'local-1',
     });
 
-    // Tapping Clear Rack empties rack cleanly
+    // Tapping Clear Rack + Update Rack empties rack cleanly
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     fireEvent.click(screen.getByRole('button', {name: /Clear Rack/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
     expect(emitted[emitted.length - 1]).toEqual({
       type: 'SET_RACK',
       symbols: [],
       playerId: 'local-1',
     });
 
-    // Rapidly add 7 A's then attempt an 8th -> stops at rackSize 7 with clear error
+    const srEmpty = setRackCommand(stateAfterRack, 'local-1', [], 'host', 1150);
+    if (!srEmpty.ok) throw new Error(srEmpty.message);
+    const stateEmpty = foldEvents([startEv, sr.event, srEmpty.event])!;
+    useAppStore.setState({
+      room: makeSnap(projectGameStateForViewer(stateEmpty, 'spectator', ['local-1', 'local-2'])),
+    });
+
+    // Rapidly add 7 A's then attempt an 8th -> stops at rackSize 7 with clear error, then Update Rack commits 7 A's
+    fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     for (let i = 0; i < 8; i++) {
       fireEvent.click(screen.getByRole('button', {name: /^Add A \(/i}));
     }
     expect(screen.getByRole('alert')).toHaveTextContent(/Rack cannot hold more than 7 tiles/i);
+    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
     expect(emitted[emitted.length - 1]).toEqual({
       type: 'SET_RACK',
       symbols: ['A', 'A', 'A', 'A', 'A', 'A', 'A'],
@@ -3424,6 +3437,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
     fireEvent.click(screen.getByRole('button', {name: 'Remove A from rack'}));
+    fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
     expect(useAppStore.getState().draftTiles).toEqual([]);
     expect(useAppStore.getState().draftSlotIndices).toEqual([]);
     expect(
@@ -3529,6 +3543,70 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const prominentName = within(guestCard as HTMLElement).getByText('Guest 1');
     expect(prominentName.closest('strong')?.className).toContain('text-sm');
     expect(guestCard).toHaveTextContent(/Turn · 2 tiles/i);
+  });
+
+  it('Board action bar hosts desktop-hidden LogDrawer toggle in (Zoom, Scroll, X, ---, Undo2, Pass) order and closes drawer via toggle, inline X, or backdrop tap', () => {
+    const game = makeGame();
+    useAppStore.setState({cursor: {r: 7, c: 7, dir: 'along'}});
+
+    render(
+      <GameWorkspace
+        game={game}
+        myMemberId="m1"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    const bottomBar = screen.getByTestId('board-bottom-bar');
+    const barButtons = within(bottomBar).getAllByRole('button');
+    expect(barButtons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Zoom board',
+      'Show scores and log',
+      'Deselect cell',
+      'Recall Draft',
+      'Pass',
+    ]);
+
+    const logBtn = within(bottomBar).getByRole('button', {name: 'Show scores and log'});
+    expect(logBtn.className).toContain('lg:hidden');
+
+    const drawer = screen.getByLabelText('Scores and action log') as HTMLElement;
+    expect(drawer).toHaveAttribute('aria-hidden', 'true');
+    expect(within(drawer).queryByRole('button', {name: /Show scores and log/i})).toBeNull();
+
+    // 1. Toggle open & close via board Scroll button
+    fireEvent.click(logBtn);
+    expect(screen.getByRole('region', {name: 'Scores and action log'})).toBe(drawer);
+    expect(drawer).toHaveAttribute('aria-hidden', 'false');
+    expect(drawer.style.transform).toMatch(/translateX\(0(px)?\)/);
+    expect(screen.getByTestId('log-drawer-backdrop')).toBeInTheDocument();
+
+    fireEvent.click(within(bottomBar).getByRole('button', {name: 'Hide scores and log'}));
+    expect(drawer).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByTestId('log-drawer-backdrop')).toBeNull();
+
+    // 2. Open and close via inline X button in drawer header
+    fireEvent.click(within(bottomBar).getByRole('button', {name: 'Show scores and log'}));
+    expect(drawer).toHaveAttribute('aria-hidden', 'false');
+    fireEvent.click(within(drawer).getByRole('button', {name: 'Close scores and log'}));
+    expect(drawer).toHaveAttribute('aria-hidden', 'true');
+
+    // 3. Open and close via tapping outside (backdrop)
+    fireEvent.click(within(bottomBar).getByRole('button', {name: 'Show scores and log'}));
+    expect(drawer).toHaveAttribute('aria-hidden', 'false');
+    fireEvent.click(screen.getByTestId('log-drawer-backdrop'));
+    expect(drawer).toHaveAttribute('aria-hidden', 'true');
   });
 });
 

@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
-  AlertTriangle,
   ChevronDown,
   Clock,
   Eye,
@@ -9,7 +8,6 @@ import {
   Smartphone,
   Volume2,
   VolumeX,
-  Layers,
 } from 'lucide-react';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
@@ -122,6 +120,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [hostModalOpen, setHostModalOpen] = useState(false);
   const [hostModalFocus, setHostModalFocus] = useState<HostModalFocus>('all');
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const [confirmOutOpen, setConfirmOutOpen] = useState(false);
   const [passOpen, setPassOpen] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
@@ -651,13 +650,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         {liveAnnouncement}
       </div>
 
-      <GameSidePanel
-      view={activeView}
-      canSwitchView={canUsePlayView}
-      onSwitchView={() => setViewModeOverride(activeView === 'play' ? 'board' : 'play')}
-      detailsOpen={detailsOpen}
-      onToggleDetails={() => setDetailsOpen((o) => !o)}
-      />
+      <GameSidePanel />
 
       {/* Status Banners */}
       {!localMode && connectionStatus !== 'connected' && (
@@ -908,6 +901,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 suppressKeyboard={suppressKeyboard}
                 fitStage
                 showZoomToggle
+                logOpen={logOpen}
+                onToggleLog={() => setLogOpen((o) => !o)}
                 canSubmit={canSubmit && !rackLocked}
                 scored={scored}
                 onRecallDraft={rackLocked ? undefined : () => {
@@ -1040,6 +1035,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             members={members}
             myMemberId={myMemberId}
             clockOffsetMs={clockOffsetMs}
+            open={logOpen}
+            onClose={() => setLogOpen(false)}
           />
         </>
       )}

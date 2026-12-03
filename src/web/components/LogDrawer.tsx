@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import {ScrollText} from 'lucide-react';
+import React from 'react';
+import {X} from 'lucide-react';
 import type {GameState, Member} from '../../engine/types.ts';
 import {STRINGS} from '../strings.ts';
 import {MoveHistory} from './MoveHistory.tsx';
@@ -10,34 +10,54 @@ interface LogDrawerProps {
   members: Member[];
   myMemberId?: string;
   clockOffsetMs: number;
+  open: boolean;
+  onClose: () => void;
 }
 
-export function LogDrawer({game, members, myMemberId, clockOffsetMs}: LogDrawerProps) {
-  const [open, setOpen] = useState(false);
+export function LogDrawer({
+  game,
+  members,
+  myMemberId,
+  clockOffsetMs,
+  open,
+  onClose,
+}: LogDrawerProps) {
   const activePlayer = game.players[game.turnIndex];
   const memberById = new Map(members.map((m) => [m.id, m]));
 
   return (
-    <div
-      role="region"
-      aria-label="Scores and action log"
-      style={{transform: open ? 'translateX(0)' : 'translateX(-100%)'}}
-      className="fixed left-0 top-20 bottom-20 z-40 flex w-72 max-w-[85vw] flex-col rounded-r-2xl border border-l-0 border-slate-300 bg-white/95 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-out lg:hidden"
-    >
-      {/* Folder tab: the only part visible when closed */}
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-label={open ? 'Hide scores and log' : 'Show scores and log'}
-        title="Scores and log"
-        className="absolute left-full top-1/2 flex h-14 w-10 -translate-y-1/2 items-center justify-center rounded-r-xl bg-white text-slate-900 shadow-lg hover:bg-slate-100 backdrop-blur-md cursor-pointer"
+    <>
+      {open && (
+        <div
+          data-testid="log-drawer-backdrop"
+          aria-hidden="true"
+          onClick={onClose}
+          className="fixed inset-0 z-30 bg-slate-950/20 lg:hidden"
+        />
+      )}
+      <div
+        role="region"
+        aria-label="Scores and action log"
+        aria-hidden={!open}
+        style={{transform: open ? 'translateX(0)' : 'translateX(-100%)'}}
+        className={`fixed left-0 top-20 bottom-20 z-40 flex w-72 max-w-[85vw] flex-col rounded-r-2xl border border-l-0 border-slate-300 bg-white/95 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-out lg:hidden ${
+          open ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
       >
-        <ScrollText className="h-5 w-5" aria-hidden="true" />
-      </button>
-
-      <div className="flex flex-col gap-2 border-b border-slate-200 p-3">
-        <div className="text-xs font-semibold text-slate-500">{STRINGS.play.scoresTitle}</div>
+        <div className="flex flex-col gap-2 border-b border-slate-200 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-slate-500">{STRINGS.play.scoresTitle}</div>
+            <button
+              type="button"
+              onClick={onClose}
+              tabIndex={open ? 0 : -1}
+              aria-label="Close scores and log"
+              title="Close scores and log"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         <div className="grid grid-cols-2 gap-1.5">
           {game.players.map((p) => {
             const member = memberById.get(p.memberId);
@@ -99,7 +119,8 @@ export function LogDrawer({game, members, myMemberId, clockOffsetMs}: LogDrawerP
         <div className="min-h-0 flex-1 overflow-y-auto">
           <MoveHistory game={game} members={members} maxHeightClass="max-h-none" />
         </div>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

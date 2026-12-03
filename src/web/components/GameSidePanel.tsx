@@ -1,6 +1,6 @@
 import React from 'react';
 import {Link} from 'react-router-dom';
-import {Menu, X} from 'lucide-react';
+import {Menu} from 'lucide-react';
 import {STRINGS} from '../strings.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {PWAInstallButton} from './PWAInstallButton.tsx';
