@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {EyeOff, Pencil, RefreshCw, Trash2, X} from 'lucide-react';
+import {EyeOff, Check, Pencil, RefreshCw, Trash2, X} from 'lucide-react';
 import {
   buildSymbolMap,
   computeUnseenCounts,
@@ -94,24 +94,30 @@ export function RackDock({
   // Sync synchronous pending edits so rapid taps while the editor is open never overwrite earlier taps
   const propKey = myRack.join('\u0000');
   const [pendingRack, setPendingRack] = useState<{propKey: string; rack: string[]} | null>(null);
+  const stagedRack = updateOpen && pendingRack?.propKey === propKey ? pendingRack.rack : null;
+  const shownRack = stagedRack ?? myRack;
+  const hasStagedChanges = stagedRack !== null && stagedRack.join('|') !== myRack.join('|');
   const rackQueueRef = useRef<{propKey: string; rack: string[]}>({propKey, rack: myRack});
   useEffect(() => {
     rackQueueRef.current = {propKey, rack: myRack};
   }, [propKey, myRack]);
-  const rack =
-    updateOpen && pendingRack && pendingRack.propKey === propKey ? pendingRack.rack : myRack;
+  const rack = myRack;
 
   const commitRackChange = (nextRack: string[]) => {
     rackQueueRef.current = {propKey, rack: nextRack};
     setPendingRack({propKey, rack: nextRack});
     onSetRack(nextRack);
   };
+  const stageRackChange = (nextRack: string[]) => {
+    rackQueueRef.current = {propKey, rack: nextRack};
+    setPendingRack({propKey, rack: nextRack});
+  };
 
   const symbolMap = buildSymbolMap(tileSet);
   const effectiveUnseen = unseenCounts ?? computeUnseenCounts(tileSet, board, myRack);
 
   const propCounts = countRackMap(myRack, tileSet.locale);
-  const workingCounts = countRackMap(rack, tileSet.locale);
+  const workingCounts = countRackMap(shownRack, tileSet.locale);
   const liveUnseen: Record<string, number> = {...effectiveUnseen};
   for (const [sym, wCount] of workingCounts.entries()) {
     const delta = wCount - (propCounts.get(sym) ?? 0);
@@ -168,7 +174,7 @@ export function RackDock({
     setError(null);
     setBouncingRackIndex(null);
     const current = rackQueueRef.current.propKey === propKey ? rackQueueRef.current.rack : myRack;
-    commitRackChange(current.filter((_, i) => i !== idx));
+    stageRackChange(current.filter((_, i) => i !== idx));
   };
 
   const handleTileClick = (sym: string, idx: number) => {
@@ -194,10 +200,18 @@ export function RackDock({
   };
 
   const totalSlots = Math.max(tileSet.rackSize, rack.length);
+  const popupSlots = Math.max(tileSet.rackSize, shownRack.length);
   const gridColsClass = RACK_GRID_COLS[totalSlots] ?? 'grid-cols-7';
 
-
-  const handleUpdate = (e: React.FormEvent) => {
+  const handleUpdateRack = () => {
+    if (!stagedRack) return;
+    setError(null);
+    setInputText('');
+    commitRackChange(stagedRack);
+    setPendingRack(null);
+    setUpdateOpen(false);
+  };
+  const handleCheck = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     const symbols = parseRackInput(inputText, tileSet);
@@ -225,10 +239,8 @@ export function RackDock({
         return;
       }
     }
-    onSetRack(normRes.normalized);
-    setPendingRack(null);
+    stageRackChange(normRes.normalized);
     setInputText('');
-    setUpdateOpen(false);
   };
 
   const handleQuickAdd = (sym: string) => {
@@ -247,7 +259,7 @@ export function RackDock({
       setError(`No "${sym}" tiles remaining in the pool.`);
       return;
     }
-    commitRackChange([...current, sym]);
+    stageRackChange([...current, sym]);
   };
 
   const quickTapSymbols = [
@@ -428,17 +440,17 @@ export function RackDock({
                   STRINGS.play.rackTitle
                 )}{' '}
                 <span className="font-mono text-slate-500 tabular-nums">
-                  ({rack.length}/{tileSet.rackSize})
+                  ({shownRack.length}/{tileSet.rackSize})
                 </span>
               </span>
-              {rack.length > 0 && (
+              {shownRack.length > 0 && (
                 <button
                   type="button"
                   aria-label={STRINGS.play.rackClearAction}
                   onClick={() => {
                     setError(null);
                     setBouncingRackIndex(null);
-                    commitRackChange([]);
+                    stageRackChange([]);
                   }}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
@@ -452,8 +464,8 @@ export function RackDock({
               dir={tileSet.direction}
               className={`grid ${gridColsClass} gap-1 rounded-xl border-2 border-amber-950 bg-amber-900 p-1.5`}
             >
-              {Array.from({length: totalSlots}, (_, idx) => {
-                if (idx >= rack.length) {
+              {Array.from({length: popupSlots}, (_, idx) => {
+                if (idx >= shownRack.length) {
                   return (
                     <div
                       key={`ed-empty-${idx}`}
@@ -462,7 +474,7 @@ export function RackDock({
                     />
                   );
                 }
-                const sym = rack[idx]!;
+                const sym = shownRack[idx]!;
                 const pts =
                   sym === '?'
                     ? 0
@@ -493,7 +505,29 @@ export function RackDock({
             <p className="text-[11px] text-slate-500">{STRINGS.play.rackEditorTapHint}</p>
           </div>
 
-          <form onSubmit={handleUpdate} className="flex gap-2">
+          <div dir={tileSet.direction} className="flex flex-wrap gap-1.5">
+            {quickTapSymbols
+              .filter((sym) => (liveUnseen[sym] ?? 0) > 0)
+              .map((sym) => {
+                const avail = liveUnseen[sym] ?? 0;
+                return (
+                  <button
+                    key={sym}
+                    type="button"
+                    onClick={() => handleQuickAdd(sym)}
+                    aria-label={`Add ${sym} (${avail} left)`}
+                    className="flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl border-2 border-slate-700 bg-white px-1.5 text-sm font-bold text-slate-900 hover:bg-emerald-50 cursor-pointer"
+                  >
+                    <bdi>{sym}</bdi>
+                    <span className="font-mono text-[10px] font-medium text-slate-500 leading-none">
+                      {avail}
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
+
+          <form onSubmit={handleCheck} className="flex gap-2">
             <input
               type="text"
               dir={tileSet.direction}
@@ -501,40 +535,26 @@ export function RackDock({
               onChange={(e) => setInputText(e.target.value)}
               placeholder={STRINGS.play.rackInputPlaceholder}
               aria-label={STRINGS.play.rackInputPlaceholder}
-              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
             <button
               type="submit"
               disabled={!inputText.trim()}
-              className="min-h-[44px] rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-45 cursor-pointer whitespace-nowrap shrink-0"
+              aria-label="Stage typed tiles"
+              title="Stage typed tiles"
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border-2 border-slate-700 bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
+            >
+              <Check className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleUpdateRack}
+              disabled={!hasStagedChanges}
+              className="min-h-[44px] shrink-0 rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
               {STRINGS.play.rackUpdateAction}
             </button>
           </form>
-
-          <div dir={tileSet.direction} className="flex flex-wrap gap-1.5">
-            {quickTapSymbols.map((sym) => {
-              const avail = liveUnseen[sym] ?? 0;
-              return (
-                <button
-                  key={sym}
-                  type="button"
-                  onClick={() => handleQuickAdd(sym)}
-                  aria-label={`Add ${sym} (${avail} left)`}
-                  className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl border-2 px-1.5 text-sm font-bold cursor-pointer ${
-                    avail <= 0
-                      ? 'border-dashed border-slate-400 bg-slate-100 text-slate-400'
-                      : 'border-slate-700 bg-white text-slate-900 hover:bg-emerald-50'
-                  }`}
-                >
-                  <bdi>{sym}</bdi>
-                  <span className="font-mono text-[10px] font-medium text-slate-500 leading-none">
-                    {avail}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
 
           {error && (
             <p role="alert" className="text-xs font-medium text-rose-700">
