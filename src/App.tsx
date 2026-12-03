@@ -12,7 +12,6 @@ function AppShell() {
   const location = useLocation();
   const localGame = useAppStore((s) => s.localGame);
   const room = useAppStore((s) => s.room);
-  const showHeader = useAppStore((s) => s.showHeader);
 
   const isLocalActive =
     (location.pathname.startsWith('/single') || location.pathname.startsWith('/local')) &&
@@ -35,7 +34,7 @@ function AppShell() {
           : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
       }
     >
-      <TopBar gameMode={isInGame} hidden={isInGame && !showHeader} />
+      <TopBar hidden={isInGame} />
       <div
         className={
           lockViewport ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 flex flex-col'

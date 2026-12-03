@@ -16,6 +16,7 @@ import {scoreMove} from '../../engine/scoring.ts';
 import {getOvertimeSeconds} from '../../engine/timer.ts';
 import type {GameState, Member, PlacedTile, PlayerId} from '../../engine/types.ts';
 import {isStrictRackMode} from '../../engine/index.ts';
+import {GameSidePanel} from '../components/GameSidePanel.tsx';
 import {useBoardCenter} from '../hooks/useBoardCenter.ts';
 import {Board} from '../components/Board.tsx';
 import {ConfirmDialog} from '../components/ConfirmDialog.tsx';
@@ -116,8 +117,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     clearDraft,
     clearCursor,
     leaveRoom,
-    showHeader,
-    setShowHeader,
   } = useAppStore();
 
   const [hostModalOpen, setHostModalOpen] = useState(false);
@@ -417,8 +416,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     !showRemoteWaitingScreen &&
     (game.status === 'in_progress' || game.status === 'paused');
 
-  const isInGame = game.status === 'in_progress' || game.status === 'paused';
-
   // Pinned Top HUD
   const scored =
     draftTiles.length > 0 ? scoreMove(game.board, STANDARD_LAYOUT, game.settings.tileSet, draftTiles) : null;
@@ -427,11 +424,28 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const hud = (
     <section
       aria-label="Turn, timer, and signed-in player details"
-      className={`relative shrink-0 z-30 flex flex-col gap-1.5 rounded-xl border-2 px-3 py-2 shadow-sm pe-12 sm:pe-3 ${bannerTone}`}
+      className={`relative shrink-0 z-30 mr-12 flex flex-col gap-1.5 rounded-xl border-2 px-3 py-2 shadow-sm ${bannerTone}`}
     >
       {/* Row 1: identity, turn/timer summary, shield host toggle, view toggle, details chevron */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex items-center gap-2 text-xs text-slate-700 truncate">
+      <div className="flex items-center justify-between gap-1.5">
+        <div className="shrink-0">
+          {activeView === 'play' && (
+            <button
+              type="button"
+              onClick={() => setDetailsOpen((o) => !o)}
+              aria-expanded={detailsOpen}
+              aria-label={detailsOpen ? 'Hide details' : 'Show details'}
+              title="Details & Settings"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-900 shadow-xl hover:bg-slate-100 cursor-pointer"
+            >
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+          )}
+        </div>
+        <div className="min-w-0 flex flex-1 items-center gap-2 text-xs text-slate-700 truncate">
           <span className="hidden md:inline font-medium text-slate-500 shrink-0">
             {STRINGS.play.signedInAs}:{' '}
           </span>
@@ -476,6 +490,22 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {canUsePlayView && (
+            <button
+              type="button"
+              onClick={() => setViewModeOverride(activeView === 'play' ? 'board' : 'play')}
+              aria-label={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
+              title={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-900 shadow-xl hover:bg-slate-100 cursor-pointer"
+            >
+              {activeView === 'play' ? (
+                <Monitor className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Smartphone className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          )}
+
           {isHost && (
             <HostBubbles
               game={game}
@@ -499,54 +529,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             />
           )}
 
-          {canUsePlayView && (
-            <button
-              type="button"
-              onClick={() => setViewModeOverride(activeView === 'play' ? 'board' : 'play')}
-              aria-label={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
-              title={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-900 shadow-xl hover:bg-slate-100 cursor-pointer"
-            >
-              {activeView === 'play' ? (
-                <Monitor className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Smartphone className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          )}
-
-          {isInGame && (
-            <button
-            type="button"
-            onClick={() => setShowHeader(!showHeader)}
-            aria-pressed={showHeader}
-            aria-label={showHeader ? 'Hide app header' : 'Show app header'}
-            title={showHeader ? 'Hide app header' : 'Show app header'}
-            className={`flex h-9 w-9 items-center justify-center rounded-xl shadow-xl cursor-pointer ${
-              showHeader
-              ? 'bg-emerald-800 text-white hover:bg-emerald-700'
-              : 'bg-white text-slate-900 hover:bg-slate-100'
-            }`}
-            >
-              <Layers className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-
-          {activeView === 'play' && (
-            <button
-              type="button"
-              onClick={() => setDetailsOpen((o) => !o)}
-              aria-expanded={detailsOpen}
-              aria-label={detailsOpen ? 'Hide details' : 'Show details'}
-              title="Details & Settings"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-900 shadow-xl hover:bg-slate-100 cursor-pointer"
-            >
-              <ChevronDown
-                className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-          )}
         </div>
       </div>
 
@@ -668,6 +650,14 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       <div className="sr-only" aria-live="polite">
         {liveAnnouncement}
       </div>
+
+      <GameSidePanel
+      view={activeView}
+      canSwitchView={canUsePlayView}
+      onSwitchView={() => setViewModeOverride(activeView === 'play' ? 'board' : 'play')}
+      detailsOpen={detailsOpen}
+      onToggleDetails={() => setDetailsOpen((o) => !o)}
+      />
 
       {/* Status Banners */}
       {!localMode && connectionStatus !== 'connected' && (

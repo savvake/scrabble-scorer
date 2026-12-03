@@ -69,6 +69,10 @@ interface AppStoreState {
   actionError: string | null;
   viewModeOverride: ViewMode | null;
 
+  //SidePanel
+  sidePanelOpen: boolean;
+  setSidePanelOpen: (value: boolean) => void;
+
   // Single-Device lobby & game
   localLobby: StoredLocalLobby;
   localEvents: GameEvent[];
@@ -609,6 +613,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   clearActionError: () => set({actionError: null}),
   clearKickedReason: () => set({kickedReason: null}),
   setViewModeOverride: (mode) => set({viewModeOverride: mode}),
+  sidePanelOpen: false,
+  setSidePanelOpen: (value) => set({sidePanelOpen: value}),
   setSoundEnabled: (enabled) => set({soundEnabled: enabled}),
   setBouncingRackIndex: (index) => set({bouncingRackIndex: index}),
   clearCursor: () => set({cursor: null, entryError: null}),

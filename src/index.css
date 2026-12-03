@@ -34,6 +34,21 @@
   animation: turn-pulse 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+@keyframes bubble-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(100vw);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-bubble-in {
+  animation: bubble-slide-in 260ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-turn-pulse,
   .animate-bounce {
