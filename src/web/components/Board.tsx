@@ -197,16 +197,9 @@ export const Board: React.FC<BoardProps> = ({
     <button
       type="button"
       onClick={() => setZoomed((z) => !z)}
-<<<<<<< HEAD
       aria-label={zoomed ? 'Fit board' : 'Zoom board'}
       title={zoomed ? 'Fit board' : 'Zoom board'}
       className={BOARD_CONTROL_BTN}
-=======
-      aria-pressed={zoomed}
-      aria-label={zoomed ? 'Reset Zoom' : 'Zoom Board'}
-      title={zoomed ? 'Reset Zoom' : 'Zoom Board'}
-      className="inline-flex items-center gap-1 rounded-xl bg-amber-800 px-2.5 text-xs font-bold text-slate-100 shadow-sm hover:bg-amber-600 cursor-pointer min-h-[38px] whitespace-nowrap shrink-0"
->>>>>>> refs/remotes/origin/main
     >
       {zoomed ? (
         <>

@@ -921,18 +921,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                   game={game}
                   draftTiles={draftTiles}
                   entryError={entryError}
-<<<<<<< HEAD
-=======
-                  canAct={canAct}
-                  onSubmit={() => onSubmitMove(draftTiles)}
-                  onClear={() => {
-                    clearDraft();
-                    setFocusTick((t) => t + 1);
-                  }}
-                  onPass={onPass}
-                  onExchange={!isStrictRack ? onExchange : undefined}
-                  onQuickTypeSubmit={(txt) => typeText(game, txt)}
->>>>>>> refs/remotes/origin/main
                 />
               </div>
 
