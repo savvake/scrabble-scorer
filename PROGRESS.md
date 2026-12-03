@@ -4,6 +4,14 @@
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
 ## Session log
+### 2026-12-02  Prominent HUD Timer Badge & MovePreview Fixes
+- Done:
+  - `src/web/components/TimerDisplay.tsx`: added optional `className` support so callers can customize color schemes (such as dark digital clock themes) while preserving default emerald/red/slate text for Scoreboard and LogDrawer.
+  - `src/web/screens/GameWorkspace.tsx`: rendered a prominent, high-contrast dark timer badge (`bg-slate-900 text-amber-300 font-mono`, `<Clock>` icon, `hud-active-timer`) next to the current active player name in the single-row top HUD; guarded `MovePreview` `onExchange` to avoid duplicate Exchange buttons in strict-rack mode.
+  - `src/web/components/Board.tsx`, `src/web/components/MovePreview.tsx`: restored accessible labels on Board zoom button and restored Quick-Type IME input and isolated Exchange dialog trigger in MovePreview.
+- Tests: Added `hud-active-timer` assertion in `tests/web/components.test.tsx`. Full test suite passes (14 files, 131 tests, `tsc --noEmit && eslint .`).
+- Deviations: None.
+
 ### 2026-12-02  Mobile Layout, Board Sizing & Compact Rack Patches
 - Done:
   - `src/web/components/Board.tsx`: relocated Submit Move, Pass Turn, and Recall Draft to the board bottom bar alongside Deselect and Zoom as compact icon-only controls; enforced full 100% width aspect-square sizing on mobile phones (`< lg`) while preserving `fitStage` bounded sizing on desktop; fixed uniform 15x15 CSS grid tracks (`grid-cols-[repeat(15,minmax(0,1fr))]` and `grid-rows-[repeat(15,minmax(0,1fr))]`) with `min-w-0 min-h-0 overflow-hidden` cells and clamped font scaling to prevent board deformation from cell contents.

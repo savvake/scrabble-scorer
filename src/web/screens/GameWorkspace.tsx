@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {
   AlertTriangle,
   ChevronDown,
+  Clock,
   Eye,
   Flag,
   Monitor,
@@ -451,6 +452,21 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               ) : (
                 `${STRINGS.play.notYourTurn} ${activePlayer.name} is playing`
               )}
+            </span>
+          )}
+          {activePlayer && game.settings.timer.mode !== 'none' && (
+            <span
+              data-testid="hud-active-timer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-700 bg-slate-900 text-amber-300 font-mono text-xs sm:text-sm font-bold shadow-xs shrink-0 tabular-nums"
+            >
+              <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400" aria-hidden="true" />
+              <TimerDisplay
+                game={game}
+                playerId={activePlayer.id}
+                clockOffsetMs={clockOffsetMs}
+                compact
+                className={inOvertime ? 'text-red-400' : 'text-amber-300'}
+              />
             </span>
           )}
         </div>
@@ -913,7 +929,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                     setFocusTick((t) => t + 1);
                   }}
                   onPass={onPass}
-                  onExchange={onExchange}
+                  onExchange={!isStrictRack ? onExchange : undefined}
                   onQuickTypeSubmit={(txt) => typeText(game, txt)}
                 />
               </div>

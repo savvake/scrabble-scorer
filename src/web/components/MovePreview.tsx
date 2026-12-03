@@ -1,15 +1,5 @@
 import React, {useState} from 'react';
-import {
-  Check,
-  Eraser,
-  Flag,
-  Monitor,
-  Plus,
-  RefreshCw,
-  ScrollText,
-  SkipForward,
-  type LucideIcon,
-} from 'lucide-react';
+import {RefreshCw} from 'lucide-react';
 import {isStrictRackMode} from '../../engine/index.ts';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
@@ -23,10 +13,10 @@ interface MovePreviewProps {
   draftTiles: PlacedTile[];
   entryError: string | null;
   canAct: boolean;
-  onSubmit: () => void;
-  onClear: () => void;
-  onPass: () => void;
-  onExchange: (tileCount?: number, symbols?: string[]) => void;
+  onSubmit?: () => void;
+  onClear?: () => void;
+  onPass?: () => void;
+  onExchange?: (tileCount?: number, symbols?: string[]) => void;
   onQuickTypeSubmit?: (text: string) => void;
   drawOpen?: boolean;
   onToggleDraw?: () => void; // undefined hides the Add Drawn Tiles icon
@@ -37,61 +27,24 @@ interface MovePreviewProps {
   onSurrender?: () => void; // undefined hides the surrender icon
 }
 
-function ActionIcon({
-  label,
-  icon: Icon,
-  onClick,
-  disabled,
-  active,
-  tone = 'default',
-}: {
-  label: string;
-  icon: LucideIcon;
-  onClick: () => void;
-  disabled?: boolean;
-  active?: boolean;
-  tone?: 'default' | 'primary' | 'warn';
-}) {
-  const tones = {
-    default: active
-      ? 'border-emerald-800 bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
-      : 'border-slate-700 bg-white text-slate-900 hover:bg-slate-100',
-    primary: 'border-emerald-950 bg-emerald-800 text-white hover:bg-emerald-700',
-    warn: 'border-amber-800 bg-amber-400 text-amber-950 hover:bg-amber-300',
-  };
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active}
-      disabled={disabled}
-      onClick={onClick}
-      className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-xl border-2 shadow-sm transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap ${tones[tone]}`}
-    >
-      <Icon className="w-5 h-5" aria-hidden="true" />
-    </button>
-  );
-}
-
 export const MovePreview: React.FC<MovePreviewProps> = ({
   game,
   myRack,
   draftTiles,
   entryError,
   canAct,
-  onSubmit,
-  onClear,
+  onSubmit: _onSubmit,
+  onClear: _onClear,
   onPass,
   onExchange,
   onQuickTypeSubmit,
-  drawOpen,
-  onToggleDraw,
-  onSwitchView,
-  logOpen,
-  onToggleLog,
-  surrenderLabel,
-  onSurrender,
+  drawOpen: _drawOpen,
+  onToggleDraw: _onToggleDraw,
+  onSwitchView: _onSwitchView,
+  logOpen: _logOpen,
+  onToggleLog: _onToggleLog,
+  surrenderLabel: _surrenderLabel,
+  onSurrender: _onSurrender,
 }) => {
   const [confirmPassOpen, setConfirmPassOpen] = useState(false);
   const [confirmExchangeOpen, setConfirmExchangeOpen] = useState(false);
@@ -119,8 +72,6 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
   const scored =
     draftTiles.length > 0 ? scoreMove(game.board, STANDARD_LAYOUT, tileSet, draftTiles) : null;
 
-  const isValidMove = Boolean(scored && scored.ok && canAct);
-
   const openExchange = () => {
     setExchangeCount('');
     setSelectedExchangeIdx([]);
@@ -129,65 +80,23 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
 
   return (
     <div className="flex flex-col gap-2 p-2 lg:gap-3 lg:p-4">
-      {/* Single action row
-      <div className="flex items-center gap-1">
-        {onToggleDraw && (
-          <ActionIcon
-            label={STRINGS.play.addDrawnTilesTitle}
-            icon={Plus}
-            onClick={onToggleDraw}
-            active={drawOpen}
-          />
-        )}
-        <ActionIcon
-          label={STRINGS.play.submit}
-          icon={Check}
-          onClick={onSubmit}
-          disabled={!isValidMove}
-          tone="primary"
-        />
-        {draftTiles.length > 0 && (
-          <ActionIcon
-            label={STRINGS.play.clear}
-            icon={Eraser}
-            onClick={onClear}
+      {onExchange && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label={STRINGS.play.exchange}
+            title={STRINGS.play.exchange}
+            onClick={openExchange}
             disabled={!canAct}
-          />
-        )}
-        <ActionIcon
-          label={STRINGS.play.pass}
-          icon={SkipForward}
-          onClick={() => setConfirmPassOpen(true)}
-          disabled={!canAct}
-        />
-        <ActionIcon
-          label={STRINGS.play.exchange}
-          icon={RefreshCw}
-          onClick={openExchange}
-          disabled={!canAct}
-        />
-        {onSwitchView && (
-          <ActionIcon label={STRINGS.play.boardView} icon={Monitor} onClick={onSwitchView} />
-        )}
-        {onToggleLog && (
-          <ActionIcon
-            label={logOpen ? 'Hide action log' : 'Show action log'}
-            icon={ScrollText}
-            onClick={onToggleLog}
-            active={logOpen}
-          />
-        )}
-        {onSurrender && (
-          <ActionIcon
-            label={surrenderLabel ?? STRINGS.play.surrender}
-            icon={Flag}
-            onClick={onSurrender}
-            tone="warn"
-          />
-        )}
-      </div> */}
+            className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-xl border-2 border-slate-700 bg-white px-3 text-slate-900 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer whitespace-nowrap"
+          >
+            <RefreshCw className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span className="ms-1.5 font-bold text-sm hidden sm:inline">{STRINGS.play.exchange}</span>
+          </button>
+        </div>
+      )}
 
-      {/* Direct keyboard / IME input box, only when no rack is in use
+      {/* Direct keyboard / IME input box, only when no rack is in use */}
       {canAct && onQuickTypeSubmit && !isStrictRack && (
         <div className="flex items-center gap-2">
           <input
@@ -222,7 +131,7 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
             className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-800 focus:bg-white focus:outline-none"
           />
         </div>
-      )} */}
+      )}
 
       {/* Live Preview Strip (fixed min-height prevents layout jumping) */}
       <div className="flex flex-col justify-center">
@@ -282,7 +191,7 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
         onCancel={() => setConfirmPassOpen(false)}
         onConfirm={() => {
           setConfirmPassOpen(false);
-          onPass();
+          onPass?.();
         }}
       />
 
@@ -304,12 +213,12 @@ export const MovePreview: React.FC<MovePreviewProps> = ({
               .map((idx) => heldRack[idx])
               .filter((s): s is string => typeof s === 'string');
             setConfirmExchangeOpen(false);
-            onExchange(chosenSymbols.length, chosenSymbols);
+            onExchange?.(chosenSymbols.length, chosenSymbols);
             return;
           }
           const parsed = exchangeCount.trim() ? Number(exchangeCount) : undefined;
           setConfirmExchangeOpen(false);
-          onExchange(parsed && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined);
+          onExchange?.(parsed && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined);
         }}
       >
         {isStrictRack ? (
