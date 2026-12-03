@@ -251,6 +251,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     });
     expect(sessionBanner).toHaveTextContent('Not your turn: Alice is playing');
     expect(sessionBanner).toHaveTextContent('Bob');
+    expect(screen.getByTestId('hud-active-timer')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     expect(sessionBanner).toHaveTextContent('Signed in as: Bob');
     expect(sessionBanner).toHaveTextContent('Role: Player');

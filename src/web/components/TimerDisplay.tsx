@@ -16,6 +16,7 @@ interface TimerDisplayProps {
   playerId: PlayerId;
   clockOffsetMs: number;
   compact?: boolean;
+  className?: string;
 }
 
 export const TimerDisplay: React.FC<TimerDisplayProps> = ({
@@ -23,6 +24,7 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
   playerId,
   clockOffsetMs,
   compact = false,
+  className,
 }) => {
   const [nowBaseMs, setNowBaseMs] = useState(() => Date.now());
   const timer = game.settings.timer;
@@ -68,11 +70,23 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
     <span
       className={`font-mono tabular-nums font-semibold ${
         compact ? 'text-xs' : 'text-sm'
-      } ${inOvertime ? 'text-red-700' : isActive ? 'text-emerald-900' : 'text-slate-600'}`}
+      } ${
+        className
+          ? className
+          : inOvertime
+            ? 'text-red-700'
+            : isActive
+              ? 'text-emerald-900'
+              : 'text-slate-600'
+      }`}
     >
       {formatClockSeconds(remaining)}
       {totalPenalty > 0 && (
-        <span className="ms-1.5 font-sans text-xs font-semibold text-red-700">
+        <span
+          className={`ms-1.5 font-sans text-xs font-semibold ${
+            className ? 'text-red-400' : 'text-red-700'
+          }`}
+        >
           (-{totalPenalty} pts)
         </span>
       )}
