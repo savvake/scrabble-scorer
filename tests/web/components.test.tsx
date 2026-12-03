@@ -502,6 +502,184 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByRole('button', {name: /Zoom Board/i})).toBeInTheDocument();
   });
 
+  it('Board Zoom (Phone): keeps board-bottom-bar inside fixed-height parent visible box when zoomed', () => {
+    const origInnerWidth = window.innerWidth;
+    const origInnerHeight = window.innerHeight;
+    const origRO = globalThis.ResizeObserver;
+    Object.defineProperty(window, 'innerWidth', {configurable: true, value: 375});
+    Object.defineProperty(window, 'innerHeight', {configurable: true, value: 667});
+
+    const parentW = 375;
+    const parentH = 440;
+    const clientWidthSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(parentW);
+    const clientHeightSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockReturnValue(parentH);
+
+    globalThis.ResizeObserver = class MockResizeObserver {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
+      observe(target: Element) {
+        this.cb(
+          [
+            {
+              target,
+              contentRect: {width: parentW, height: parentH} as DOMRectReadOnly,
+            } as ResizeObserverEntry,
+          ],
+          this as unknown as ResizeObserver,
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    };
+
+    try {
+      const game = makeGame();
+      render(
+        <div
+          data-testid="phone-fixed-parent"
+          style={{width: `${parentW}px`, height: `${parentH}px`, overflow: 'hidden'}}
+        >
+          <Board
+            game={game}
+            draftTiles={[]}
+            cursor={null}
+            interactive
+            fitStage
+            showZoomToggle
+          />
+        </div>,
+      );
+
+      fireEvent.click(screen.getByRole('button', {name: /Zoom board/i}));
+
+      const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
+      const scrollContainer = grid.parentElement!;
+      const boardWrapper = scrollContainer.parentElement!;
+      const bottomBar = screen.getByTestId('board-bottom-bar');
+
+      expect(scrollContainer.className).toContain('overflow-auto');
+      expect(boardWrapper.className).toContain('min-h-0');
+      expect(boardWrapper.className).toContain('overflow-hidden');
+
+      const gridZoomH = grid.style.height.endsWith('px')
+        ? parseFloat(grid.style.height)
+        : grid.className.includes('w-[660px]')
+          ? 660
+          : parentW;
+      const wrapperExplicitH = boardWrapper.style.height.endsWith('px')
+        ? parseFloat(boardWrapper.style.height)
+        : null;
+      const wrapperMaxH = boardWrapper.style.maxHeight.endsWith('px')
+        ? parseFloat(boardWrapper.style.maxHeight)
+        : null;
+      const effectiveWrapperH =
+        wrapperExplicitH ??
+        (boardWrapper.className.includes('min-h-0') && boardWrapper.className.includes('overflow-hidden')
+          ? Math.min(wrapperMaxH ?? parentW, parentW)
+          : Math.max(parentW, gridZoomH));
+
+      const bottomBarHeight = 40;
+      const stageGap = 6;
+      expect(bottomBar).toBeInTheDocument();
+      expect(effectiveWrapperH + stageGap + bottomBarHeight).toBeLessThanOrEqual(parentH);
+    } finally {
+      clientWidthSpy.mockRestore();
+      clientHeightSpy.mockRestore();
+      globalThis.ResizeObserver = origRO;
+      Object.defineProperty(window, 'innerWidth', {configurable: true, value: origInnerWidth});
+      Object.defineProperty(window, 'innerHeight', {configurable: true, value: origInnerHeight});
+    }
+  });
+
+  it('Board Zoom (Desktop): enlarges zoomed grid dimensions beyond unzoomed rendered size without h-full clamping', () => {
+    const origInnerWidth = window.innerWidth;
+    const origInnerHeight = window.innerHeight;
+    const origRO = globalThis.ResizeObserver;
+    Object.defineProperty(window, 'innerWidth', {configurable: true, value: 1280});
+    Object.defineProperty(window, 'innerHeight', {configurable: true, value: 900});
+
+    const stageW = 760;
+    const stageH = 760;
+    const clientWidthSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(stageW);
+    const clientHeightSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockReturnValue(stageH);
+
+    globalThis.ResizeObserver = class MockResizeObserver {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
+      observe(target: Element) {
+        this.cb(
+          [
+            {
+              target,
+              contentRect: {width: stageW, height: stageH} as DOMRectReadOnly,
+            } as ResizeObserverEntry,
+          ],
+          this as unknown as ResizeObserver,
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    };
+
+    try {
+      const game = makeGame();
+      render(
+        <div style={{width: `${stageW}px`, height: `${stageH}px`, overflow: 'hidden'}}>
+          <Board
+            game={game}
+            draftTiles={[]}
+            cursor={null}
+            interactive
+            fitStage
+            showZoomToggle
+          />
+        </div>,
+      );
+
+      const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
+      const boardWrapper = grid.parentElement!.parentElement!;
+      const unzoomedW = parseFloat(boardWrapper.style.width);
+      const unzoomedH = parseFloat(boardWrapper.style.height);
+      expect(unzoomedW).toBe(712);
+      expect(unzoomedH).toBe(712);
+
+      fireEvent.click(screen.getByRole('button', {name: /Zoom board/i}));
+
+      // Grid must not keep h-full (which clamps zoomed grid height to the scroll container)
+      expect(grid.className.split(/\s+/)).not.toContain('h-full');
+
+      const zoomedW = grid.style.width.endsWith('px')
+        ? parseFloat(grid.style.width)
+        : grid.className.includes('w-[660px]')
+          ? 660
+          : unzoomedW;
+      const zoomedH = grid.style.height.endsWith('px')
+        ? parseFloat(grid.style.height)
+        : unzoomedH;
+
+      expect(zoomedW).toBeGreaterThan(unzoomedW);
+      expect(zoomedH).toBeGreaterThan(unzoomedH);
+    } finally {
+      clientWidthSpy.mockRestore();
+      clientHeightSpy.mockRestore();
+      globalThis.ResizeObserver = origRO;
+      Object.defineProperty(window, 'innerWidth', {configurable: true, value: origInnerWidth});
+      Object.defineProperty(window, 'innerHeight', {configurable: true, value: origInnerHeight});
+    }
+  });
+
   it('MoveHistory, GameWorkspace & ResultsView: logs host overrides on other players turns and all host actions for fair play', () => {
     const startMs = 1_700_000_000_000;
     const players: PlayerInfo[] = [

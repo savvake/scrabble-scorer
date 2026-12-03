@@ -4,6 +4,12 @@
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
 ## Session log
+### 2026-12-02  Board Zoom Fix (Mobile Bottom Bar Clipping & Desktop Enlargement)
+- Done:
+  - `src/web/components/Board.tsx`: made `isMobile` reactive (`matchMedia('(min-width: 1024px)')` + `resize` listener); clamped the zoomed mobile board wrapper height to `fittedSize` (or `flex: 1 1 0%; minHeight: 0`) with `min-h-0 overflow-hidden` so `board-bottom-bar` stays visible inside fixed-height phone containers; removed `h-full` clamping on the zoomed grid and scaled zoomed grid dimensions dynamically (`Math.max(660, Math.round(baseZoomSize * 1.5))`) so desktop zoom enlarges the board cleanly without shrinking height.
+- Tests: Added `Board Zoom (Phone)` and `Board Zoom (Desktop)` regression tests in `tests/web/components.test.tsx` (both failed pre-fix and pass post-fix). Verified `eslint .`, `vite build`, and full Vitest run (125 passed, 8 pre-existing failures from user edits to `MovePreview.tsx` / `RackDock.tsx` / `Board.tsx` button styling).
+- Deviations: None.
+
 ### 2026-12-02  Prominent HUD Timer Badge & MovePreview Fixes
 - Done:
   - `src/web/components/TimerDisplay.tsx`: added optional `className` support so callers can customize color schemes (such as dark digital clock themes) while preserving default emerald/red/slate text for Scoreboard and LogDrawer.

@@ -227,11 +227,46 @@ export const Board: React.FC<BoardProps> = ({
   ) : null;
 
   const cursorArrow = cursor?.dir === 'down' ? '↓' : isRtl ? '←' : '→';
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
-  const squareStyle =
-    fitStage && fittedSize !== null && !isMobile
-      ? {width: `${fittedSize}px`, height: `${fittedSize}px`}
-      : {width: '100%', aspectRatio: '1 / 1'};
+  const getIsMobile = () => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') {
+      return !window.matchMedia('(min-width: 1024px)').matches;
+    }
+    return window.innerWidth < 1024;
+  };
+  const [isMobile, setIsMobile] = useState(getIsMobile);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsMobile(getIsMobile());
+    window.addEventListener('resize', onResize);
+    if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(min-width: 1024px)');
+      const onChange = (e: MediaQueryListEvent) => setIsMobile(!e.matches);
+      mql.addEventListener('change', onChange);
+      return () => {
+        window.removeEventListener('resize', onResize);
+        mql.removeEventListener('change', onChange);
+      };
+    }
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const squareStyle: React.CSSProperties =
+    fitStage && fittedSize !== null
+      ? isMobile
+        ? zoomed
+          ? {width: '100%', height: `${fittedSize}px`}
+          : {width: '100%', aspectRatio: '1 / 1'}
+        : {width: `${fittedSize}px`, height: `${fittedSize}px`}
+      : zoomed && fitStage
+        ? {width: '100%', flex: '1 1 0%', minHeight: 0}
+        : {width: '100%', aspectRatio: '1 / 1'};
+
+  const baseZoomSize =
+    fittedSize ??
+    (typeof window !== 'undefined' ? Math.min(window.innerWidth, window.innerHeight) : 440);
+  const zoomedSize = Math.max(660, Math.round(baseZoomSize * 1.5));
 
   const showSubmit = Boolean(canSubmit && onSubmitIfValid);
 
@@ -247,7 +282,7 @@ export const Board: React.FC<BoardProps> = ({
       <div
         className={`relative flex justify-center w-full ${
           fitStage && fittedSize === null ? 'max-w-[540px]' : ''
-        }`}
+        } ${zoomed ? 'min-h-0 overflow-hidden' : ''}`}
         style={squareStyle}
       >
         <div
@@ -290,9 +325,19 @@ export const Board: React.FC<BoardProps> = ({
 
           <div
             dir={tileSet.direction}
-            className={`grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 h-full ${
-              zoomed ? 'w-[660px] min-w-[660px] aspect-square' : 'w-full aspect-square'
+            className={`grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 ${
+              zoomed ? 'aspect-square' : 'h-full w-full aspect-square'
             }`}
+            style={
+              zoomed
+                ? {
+                    width: `${zoomedSize}px`,
+                    height: `${zoomedSize}px`,
+                    minWidth: `${zoomedSize}px`,
+                    minHeight: `${zoomedSize}px`,
+                  }
+                : undefined
+            }
             role="grid"
             aria-label="15 by 15 Scrabble board"
           >
