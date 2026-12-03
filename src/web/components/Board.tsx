@@ -1,5 +1,5 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
-import {Check, ScrollText, SkipForward, Undo2, X, ZoomIn, ZoomOut} from 'lucide-react';
+import {Check, Crown, Flag, ScrollText, SkipForward, Undo2, X, ZoomIn, ZoomOut} from 'lucide-react';
 import {getPremium, STANDARD_LAYOUT} from '../../engine/layout.ts';
 import type {scoreMove} from '../../engine/scoring.ts';
 import type {GameState, PlacedTile, Premium} from '../../engine/types.ts';
@@ -15,10 +15,13 @@ interface BoardProps {
   focusTick?: number;
   fitStage?: boolean;
   canSubmit?: boolean;
+  canCrown?: boolean;
+  showOutOfTilesFlag?: boolean;
   scored?: ReturnType<typeof scoreMove> | null;
   onRecallDraft?: () => void;
   onPass?: () => void;
   onSubmitIfValid?: () => void;
+  onOutOfTiles?: () => void;
   onTapCell?: (r: number, c: number) => void;
   onTypeText?: (text: string) => void;
   onBackspace?: () => void;
@@ -48,10 +51,13 @@ export const Board: React.FC<BoardProps> = ({
   suppressKeyboard = false,
   fitStage = false,
   canSubmit = false,
+  canCrown = false,
+  showOutOfTilesFlag = false,
   scored = null,
   onRecallDraft,
   onPass,
   onSubmitIfValid,
+  onOutOfTiles,
   onTapCell,
   onTypeText,
   onBackspace,
@@ -248,30 +254,6 @@ export const Board: React.FC<BoardProps> = ({
   ) : null;
 
   const cursorArrow = cursor?.dir === 'down' ? '↓' : isRtl ? '←' : '→';
-  const getIsMobile = () => {
-    if (typeof window === 'undefined') return false;
-    if (typeof window.matchMedia === 'function') {
-      return !window.matchMedia('(min-width: 1024px)').matches;
-    }
-    return window.innerWidth < 1024;
-  };
-  const [isMobile, setIsMobile] = useState(getIsMobile);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onResize = () => setIsMobile(getIsMobile());
-    window.addEventListener('resize', onResize);
-    if (typeof window.matchMedia === 'function') {
-      const mql = window.matchMedia('(min-width: 1024px)');
-      const onChange = (e: MediaQueryListEvent) => setIsMobile(!e.matches);
-      mql.addEventListener('change', onChange);
-      return () => {
-        window.removeEventListener('resize', onResize);
-        mql.removeEventListener('change', onChange);
-      };
-    }
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   const squareStyle =
   fitStage && fittedSize !== null
@@ -284,6 +266,8 @@ export const Board: React.FC<BoardProps> = ({
   const zoomedSize = Math.max(660, Math.round(baseZoomSize * 1.5));
 
   const showSubmit = Boolean(canSubmit && onSubmitIfValid);
+  const showCrown = showSubmit && canCrown;
+  const showFlag = !showSubmit && Boolean(showOutOfTilesFlag && onOutOfTiles);
 
   return (
     <div
@@ -497,26 +481,55 @@ export const Board: React.FC<BoardProps> = ({
             </button>
           )}
           {showSubmit ? (
+            showCrown ? (
+              <button
+                type="button"
+                onClick={onSubmitIfValid}
+                aria-label={STRINGS.play.submitAndOutOfTiles}
+                title={
+                  scored && scored.ok
+                    ? `${STRINGS.play.submitAndOutOfTiles} +${scored.move.total}`
+                    : STRINGS.play.submitAndOutOfTiles
+                }
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 cursor-pointer"
+              >
+                <Crown className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSubmitIfValid}
+                aria-label={STRINGS.play.submit}
+                title={
+                  scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit
+                }
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
+              >
+                <Check className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )
+          ) : showFlag ? (
             <button
-            type="button"
-            onClick={onSubmitIfValid}
-            aria-label={STRINGS.play.submit}
-            title={scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
+              type="button"
+              onClick={onOutOfTiles}
+              disabled={!interactive}
+              aria-label={STRINGS.play.outOfTiles}
+              title={STRINGS.play.outOfTiles}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 disabled:opacity-45 cursor-pointer"
             >
-            <Check className="h-4 w-4" aria-hidden="true" />
+              <Flag className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
             onPass && (
               <button
-              type="button"
-              onClick={onPass}
-              disabled={!interactive}
-              aria-label={STRINGS.play.pass}
-              title={STRINGS.play.pass}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
+                type="button"
+                onClick={onPass}
+                disabled={!interactive}
+                aria-label={STRINGS.play.pass}
+                title={STRINGS.play.pass}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
               >
-              <SkipForward className="h-4 w-4" aria-hidden="true" />
+                <SkipForward className="h-4 w-4" aria-hidden="true" />
               </button>
             )
           )}

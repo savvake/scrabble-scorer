@@ -1715,4 +1715,138 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     expect(rematchSnap.game?.players.map((p) => p.name)).toEqual(['Guest 1', 'Bob', 'Guest 2']);
     expect(rematchSnap.game?.players[0]?.isLocal).toBe(true);
   });
+
+  it('END-1: Early Ending voting tracks connected devices, handles decline/disconnect, and runs immediately with 0 other player devices', async () => {
+    const {url} = await startTestServer(true);
+    const hostSock = await connectClient(url);
+    const bobSock = await connectClient(url);
+    const specSock = await connectClient(url);
+
+    // 1. Room with Host (spectator controlling 2 local seats) + Spectator only (0 other player devices)
+    const soloCreate = await emitIntent<{roomCode: string; memberId: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'TableHost',
+      playing: false,
+    });
+    if (!soloCreate.ok) throw new Error(soloCreate.message);
+    const soloCode = soloCreate.data!.roomCode;
+
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Local 1'})).toMatchObject({
+      ok: true,
+    });
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Local 2'})).toMatchObject({
+      ok: true,
+    });
+    expect(
+      await emitIntent(specSock, {
+        type: 'JOIN_ROOM',
+        code: soloCode,
+        name: 'TV',
+        role: 'spectator',
+      }),
+    ).toMatchObject({ok: true});
+
+    const soloStartWait = waitForState(hostSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    await soloStartWait;
+
+    // Non-host spectator cannot propose or vote on Early Ending
+    expect(await emitIntent(specSock, {type: 'PROPOSE_EARLY_ENDING'})).toMatchObject({
+      ok: false,
+      code: 'FORBIDDEN',
+    });
+
+    // Only 1 connected player-controlling device (host controlling Local 1 & Local 2) -> ends immediately
+    const soloEndingWait = waitForState(hostSock, (s) => s.game?.status === 'ending');
+    expect(await emitIntent(hostSock, {type: 'PROPOSE_EARLY_ENDING'})).toMatchObject({ok: true});
+    const soloEndingSnap = await soloEndingWait;
+    expect(soloEndingSnap.game?.ending?.finisherId).toBeUndefined();
+    expect(soloEndingSnap.earlyEndingVote).toBeUndefined();
+
+    // 2. Multi-device room: Host + 1 local seat + Bob (remote player device) + TV (spectator)
+    const multiCreate = await emitIntent<{roomCode: string; memberId: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    if (!multiCreate.ok) throw new Error(multiCreate.message);
+    const multiCode = multiCreate.data!.roomCode;
+    const aliceId = multiCreate.data!.memberId;
+
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Proxy Guest'})).toMatchObject(
+      {ok: true},
+    );
+    const bobJoin = await emitIntent<{memberId: string}>(bobSock, {
+      type: 'JOIN_ROOM',
+      code: multiCode,
+      name: 'Bob',
+      role: 'player',
+    });
+    if (!bobJoin.ok) throw new Error(bobJoin.message);
+    const bobId = bobJoin.data!.memberId;
+
+    const multiSpecSock = await connectClient(url);
+    expect(
+      await emitIntent(multiSpecSock, {
+        type: 'JOIN_ROOM',
+        code: multiCode,
+        name: 'WallScreen',
+        role: 'spectator',
+      }),
+    ).toMatchObject({ok: true});
+
+    const multiStartWait = waitForState(bobSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    await multiStartWait;
+
+    // Bob proposes Early Ending -> eligibleMemberIds are just the 2 connected devices [aliceId, bobId]
+    const voteOpenWait = waitForState(hostSock, (s) => Boolean(s.earlyEndingVote));
+    expect(await emitIntent(bobSock, {type: 'PROPOSE_EARLY_ENDING'})).toMatchObject({ok: true});
+    const voteOpenSnap = await voteOpenWait;
+    expect(voteOpenSnap.earlyEndingVote).toEqual({
+      proposedByMemberId: bobId,
+      proposedByName: 'Bob',
+      eligibleMemberIds: expect.arrayContaining([aliceId, bobId]),
+      confirmedMemberIds: [bobId],
+    });
+    expect(voteOpenSnap.earlyEndingVote?.eligibleMemberIds.length).toBe(2);
+    expect(voteOpenSnap.game?.status).toBe('in_progress');
+
+    // Host declines -> vote clears and game remains in_progress
+    const voteClearedWait = waitForState(bobSock, (s) => s.earlyEndingVote === undefined);
+    expect(await emitIntent(hostSock, {type: 'VOTE_EARLY_ENDING', accept: false})).toMatchObject({
+      ok: true,
+    });
+    const voteClearedSnap = await voteClearedWait;
+    expect(voteClearedSnap.game?.status).toBe('in_progress');
+
+    // Host proposes, Bob confirms -> unanimous -> BEGIN_ENDING (no finisher)
+    const voteReopenWait = waitForState(bobSock, (s) => Boolean(s.earlyEndingVote));
+    expect(await emitIntent(hostSock, {type: 'PROPOSE_EARLY_ENDING'})).toMatchObject({ok: true});
+    await voteReopenWait;
+
+    const multiEndingWait = waitForState(hostSock, (s) => s.game?.status === 'ending');
+    expect(await emitIntent(bobSock, {type: 'VOTE_EARLY_ENDING', accept: true})).toMatchObject({
+      ok: true,
+    });
+    const multiEndingSnap = await multiEndingWait;
+    expect(multiEndingSnap.game?.ending?.finisherId).toBeUndefined();
+    expect(multiEndingSnap.earlyEndingVote).toBeUndefined();
+
+    // Cancel ending, propose again, and disconnect Bob -> remaining connected device (Alice) finishes unanimously
+    const resumeWait = waitForState(hostSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'CANCEL_ENDING'})).toMatchObject({ok: true});
+    await resumeWait;
+
+    const voteWait3 = waitForState(hostSock, (s) => Boolean(s.earlyEndingVote));
+    expect(await emitIntent(hostSock, {type: 'PROPOSE_EARLY_ENDING'})).toMatchObject({ok: true});
+    await voteWait3;
+
+    const disconnectEndingWait = waitForState(hostSock, (s) => s.game?.status === 'ending');
+    bobSock.disconnect();
+    const disconnectEndingSnap = await disconnectEndingWait;
+    expect(disconnectEndingSnap.game?.ending?.finisherId).toBeUndefined();
+    expect(disconnectEndingSnap.earlyEndingVote).toBeUndefined();
+  });
 });
+

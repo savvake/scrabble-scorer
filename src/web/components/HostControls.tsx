@@ -268,9 +268,9 @@ export const HostControls: React.FC<HostControlsProps> = ({
 
       <ConfirmDialog
         open={confirmEndOpen}
-        title="End the game?"
-        description="Clocks will stop and players can enter their leftover tiles before final scores are calculated."
-        confirmLabel="Enter Ending Phase"
+        title={STRINGS.play.earlyEndingTitle}
+        description={STRINGS.play.earlyEndingDesc}
+        confirmLabel={STRINGS.host.endGame}
         onCancel={() => setConfirmEndOpen(false)}
         onConfirm={() => {
           setConfirmEndOpen(false);

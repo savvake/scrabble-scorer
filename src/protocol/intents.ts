@@ -145,6 +145,15 @@ export const IntentSchema = z.discriminatedUnion('type', [
     declaredBy: z.string().min(1).max(64).optional(),
   }),
   z.object({
+    type: z.literal('PROPOSE_EARLY_ENDING'),
+    clientIntentId: z.string().max(64).optional(),
+  }),
+  z.object({
+    type: z.literal('VOTE_EARLY_ENDING'),
+    clientIntentId: z.string().max(64).optional(),
+    accept: z.boolean(),
+  }),
+  z.object({
     type: z.literal('CANCEL_ENDING'),
     clientIntentId: z.string().max(64).optional(),
   }),

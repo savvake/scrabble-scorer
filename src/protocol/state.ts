@@ -5,6 +5,13 @@ export interface RackOrderUpdate {
   symbols: string[];
 }
 
+export interface EarlyEndingVoteState {
+  proposedByMemberId: MemberId;
+  proposedByName: string;
+  eligibleMemberIds: MemberId[];
+  confirmedMemberIds: MemberId[];
+}
+
 export interface RoomStateSnapshot {
   version: number;
   serverNowMs: number;
@@ -17,6 +24,7 @@ export interface RoomStateSnapshot {
   members: Member[];
   game: GameState | null;
   lobbySettings: LobbySettings;
+  earlyEndingVote?: EarlyEndingVoteState;
 }
 
 export interface CreateRoomAckData {

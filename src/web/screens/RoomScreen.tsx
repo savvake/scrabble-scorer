@@ -136,6 +136,7 @@ export const RoomScreen: React.FC = () => {
       clockOffsetMs={clockOffsetMs}
       connectionStatus={connectionStatus}
       roomCode={room.roomCode}
+      earlyEndingVote={room.earlyEndingVote}
       rackLocked={rackLocked}
       onRevealRack={() =>
         setUnlockedTurnRef({
@@ -157,6 +158,8 @@ export const RoomScreen: React.FC = () => {
         sendIntent({type: 'ADJUST_SCORE', playerId, delta, reason})
       }
       onEndGame={(declaredBy) => sendIntent({type: 'BEGIN_ENDING', declaredBy})}
+      onProposeEarlyEnding={() => sendIntent({type: 'PROPOSE_EARLY_ENDING'})}
+      onVoteEarlyEnding={(accept) => sendIntent({type: 'VOTE_EARLY_ENDING', accept})}
       onSetRack={(symbols, playerId) =>
         sendIntent({type: 'SET_RACK', symbols, ...(playerId ? {playerId} : {})})
       }

@@ -76,12 +76,12 @@ export const EndingView: React.FC<EndingViewProps> = ({
                 </>
               ) : (
                 <>
-                  <bdi className="font-semibold">{finisher.name}</bdi> declared out of tiles and
-                  will receive the sum of other players’ remaining tiles.
+                  <bdi className="font-semibold">{finisher.name}</bdi> is out of tiles and will
+                  receive the sum of other players’ remaining tiles.
                 </>
               )
             ) : (
-              'Manual end: each player subtracts their own remaining tiles.'
+              'Early Ending: each player subtracts their own remaining tiles.'
             )}
           </p>
           {isAutoMode && (

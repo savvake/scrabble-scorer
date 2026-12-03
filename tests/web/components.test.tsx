@@ -842,7 +842,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 
     render(<ResultsView game={finishedGame} members={members} isHost={false} />);
-    expect(screen.getByText('#11').closest('li')!).toHaveTextContent(/Ending phase started/i);
+    expect(screen.getByText('#11').closest('li')!).toHaveTextContent(/Early Ending started/i);
     expect(screen.getByText('#12').closest('li')!).toHaveTextContent(/Ending phase cancelled/i);
     expect(screen.getByText('#13').closest('li')!).toHaveTextContent(/Bob declared out of tiles/i);
     expect(screen.getByText('#14').closest('li')!).toHaveTextContent(/Alice leftovers set: Q/i);
@@ -1259,12 +1259,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     cleanup();
 
-    // 3. Surrender button label when player has tiles remaining during in_progress game
-    const surrenderState = foldEvents([startEv])!;
-    surrenderState.racks = {p1: ['A', 'B'], p2: []};
+    // 3. Early Ending button in HUD Details when player has tiles remaining during in_progress game
+    const earlyEndState = foldEvents([startEv])!;
+    earlyEndState.racks = {p1: ['A', 'B'], p2: []};
     render(
       <GameWorkspace
-        game={surrenderState}
+        game={earlyEndState}
         members={members}
         myMemberId="m1"
         myRole="player"
@@ -1282,10 +1282,10 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
-    const surrenderBtn = screen.getByRole('button', {name: /Surrender/i});
-    expect(surrenderBtn).toBeInTheDocument();
-    fireEvent.click(surrenderBtn);
-    expect(screen.getByText(/You still have tiles on your rack/i)).toBeInTheDocument();
+    const earlyEndingBtn = screen.getByRole('button', {name: /^Early Ending$/i});
+    expect(earlyEndingBtn).toBeInTheDocument();
+    fireEvent.click(earlyEndingBtn);
+    expect(screen.getByText(/No finisher bonus is awarded/i)).toBeInTheDocument();
   });
 
   it('Milestone 2 UI - Lobby: host selects distributionMode and emits UPDATE_SETTINGS, non-host sees read-only mode', async () => {
@@ -1896,10 +1896,10 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     expect(screen.getByRole('button', {name: /Place Z/i})).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
-    expect(screen.getByRole('button', {name: "I'm out of tiles"})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Out of tiles'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Early Ending'})).toBeInTheDocument();
     expect(screen.queryByText(/Your Rack/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Add Drawn Tiles/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /Surrender/i})).not.toBeInTheDocument();
   });
 
   it('Milestone 3 UI - Lobby & LocalGameScreen: exposes auto mode in online LobbyScreen and excludes auto from LocalGameScreen', () => {
@@ -2105,10 +2105,10 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    const dialog = screen.getByRole('dialog', {name: 'Game end'});
-    expect(within(dialog).getByText(/Bag is empty/i)).toBeInTheDocument();
-    expect(within(dialog).getByText(/out of tiles/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /Declare Game End/i}));
+    const dialog = screen.getByRole('dialog', {name: 'Out of tiles'});
+    expect(within(dialog).getByText(/Alice/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/is out of tiles/i)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Out of tiles'}));
     expect(onEndGameSpy).toHaveBeenCalledWith('p1');
 
     // 3. EndingView in auto mode: auto-filled leftovers are read-only (no tile palette or remove buttons)
@@ -2266,9 +2266,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(useAppStore.getState().localGame?.bagTotal).toBe(0);
 
     render(<LocalGameScreen />);
-    const dialog = screen.getByRole('dialog', {name: 'Game end'});
-    expect(within(dialog).getByText(/Bag is empty/i)).toBeInTheDocument();
-    expect(within(dialog).getByText(/out of tiles/i)).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', {name: 'Out of tiles'});
+    expect(within(dialog).getByText(/Alice/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/is out of tiles/i)).toBeInTheDocument();
     getRandomValuesSpy.mockRestore();
   });
 
@@ -3607,6 +3607,270 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(drawer).toHaveAttribute('aria-hidden', 'false');
     fireEvent.click(screen.getByTestId('log-drawer-backdrop'));
     expect(drawer).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('END-1 UI: Board primary slot cycles Pass / Submit / Flag / Crown, manual & auto Out of tiles auto-opens with Cancel over curtain, off-mode defaults recent mover, and Early Ending stays in HUD with device voting', () => {
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+
+    // 1. Tracked manual mode with bagTotal === 0:
+    //    - empty rack & no draft -> Flag replaces Pass
+    //    - draft empties remaining rack -> Crown replaces Submit
+    const manualSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'manual',
+    };
+    const evStart = createStartEvent(manualSettings, players, 0, 1000);
+    const baseManual = foldEvents([evStart])!;
+
+    const onEndGameSpy = vi.fn();
+    const onSubmitMoveSpy = vi.fn();
+
+    // Case A: bagTotal === 0 and p1 rack is empty -> Board Flag ("Out of tiles") replaces Pass
+    const emptyFlagState: GameState = {
+      ...baseManual,
+      bagTotal: 0,
+      racks: {p1: [], p2: ['Q']},
+      rackCounts: {p1: 0, p2: 1},
+    };
+    useAppStore.setState({draftTiles: [], draftSlotIndices: []});
+
+    const {rerender, unmount} = render(
+      <GameWorkspace
+        game={emptyFlagState}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={onSubmitMoveSpy}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={onEndGameSpy}
+      />,
+    );
+
+    const barA = screen.getByTestId('board-bottom-bar');
+    expect(within(barA).queryByRole('button', {name: 'Pass'})).toBeNull();
+    const flagBtn = within(barA).getByRole('button', {name: 'Out of tiles'});
+    fireEvent.click(flagBtn);
+    const manualDialog = screen.getByRole('dialog', {name: 'Out of tiles'});
+    expect(within(manualDialog).getByText(/Alice/i)).toBeInTheDocument();
+    fireEvent.click(within(manualDialog).getByRole('button', {name: 'Out of tiles'}));
+    expect(onEndGameSpy).toHaveBeenCalledWith('p1');
+
+    // Case B: bagTotal === 0, rack has 2 tiles, valid draft places all 2 -> Crown replaces Submit
+    const twoTileState: GameState = {
+      ...baseManual,
+      bagTotal: 0,
+      racks: {p1: ['A', 'T'], p2: ['Q']},
+      rackCounts: {p1: 2, p2: 1},
+    };
+    useAppStore.setState({
+      draftTiles: [
+        {r: 7, c: 6, symbol: 'A', blank: false},
+        {r: 7, c: 7, symbol: 'T', blank: false},
+      ],
+      draftSlotIndices: [0, 1],
+    });
+    rerender(
+      <GameWorkspace
+        game={twoTileState}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={onSubmitMoveSpy}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={onEndGameSpy}
+      />,
+    );
+    const barB = screen.getByTestId('board-bottom-bar');
+    expect(within(barB).queryByRole('button', {name: 'Submit Move'})).toBeNull();
+    const crownBtn = within(barB).getByRole('button', {name: /Submit Move & Out of tiles/i});
+    fireEvent.click(crownBtn);
+    expect(onSubmitMoveSpy).toHaveBeenCalledWith([
+      {r: 7, c: 6, symbol: 'A', blank: false},
+      {r: 7, c: 7, symbol: 'T', blank: false},
+    ]);
+
+    // Case C: Shared device manual move that empties rack with bagTotal === 0 auto-opens modal over curtain and supports Cancel
+    useAppStore.setState({draftTiles: [], draftSlotIndices: []});
+    const mRes = playMoveCommand(
+      twoTileState,
+      'p1',
+      [
+        {r: 7, c: 6, symbol: 'A', blank: false},
+        {r: 7, c: 7, symbol: 'T', blank: false},
+      ],
+      'host',
+      2000,
+    );
+    if (!mRes.ok) throw new Error(mRes.message);
+    const sharedAfterEmpty: GameState = {
+      ...foldEvents([evStart, mRes.event])!,
+      bagTotal: 0,
+      racks: {p1: [], p2: ['Q']},
+      rackCounts: {p1: 0, p2: 1},
+    };
+    onEndGameSpy.mockClear();
+    rerender(
+      <GameWorkspace
+        game={sharedAfterEmpty}
+        localMode
+        rackLocked
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={onEndGameSpy}
+      />,
+    );
+    expect(screen.getByRole('region', {name: /privacy curtain/i})).toBeInTheDocument();
+    const autoOutDialog = screen.getByRole('dialog', {name: 'Out of tiles'});
+    expect(within(autoOutDialog).getByText(/Alice/i)).toBeInTheDocument();
+    expect(within(autoOutDialog).getByText(/is out of tiles/i)).toBeInTheDocument();
+    fireEvent.click(within(autoOutDialog).getByRole('button', {name: 'Cancel'}));
+    expect(screen.queryByRole('dialog', {name: 'Out of tiles'})).toBeNull();
+
+    // Case D: Early Ending stays in HUD Details even when bagTotal === 0, triggers voting when another player device is connected, and renders vote modal
+    const onProposeVoteSpy = vi.fn();
+    const onVoteSpy = vi.fn();
+    rerender(
+      <GameWorkspace
+        game={emptyFlagState}
+        members={members}
+        myMemberId="m2"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onProposeEarlyEnding={onProposeVoteSpy}
+        onVoteEarlyEnding={onVoteSpy}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
+    fireEvent.click(screen.getByRole('button', {name: 'Early Ending'}));
+    expect(onProposeVoteSpy).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <GameWorkspace
+        game={emptyFlagState}
+        members={members}
+        myMemberId="m2"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        earlyEndingVote={{
+          proposedByMemberId: 'm1',
+          proposedByName: 'Alice',
+          eligibleMemberIds: ['m1', 'm2'],
+          confirmedMemberIds: ['m1'],
+        }}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onProposeEarlyEnding={onProposeVoteSpy}
+        onVoteEarlyEnding={onVoteSpy}
+      />,
+    );
+    const voteDialog = screen.getByRole('dialog', {name: 'Early Ending Vote'});
+    expect(within(voteDialog).getByText(/Alice/i)).toBeInTheDocument();
+    expect(within(voteDialog).getByText(/1 of 2 devices confirmed/i)).toBeInTheDocument();
+    fireEvent.click(within(voteDialog).getByRole('button', {name: 'Confirm Early Ending'}));
+    expect(onVoteSpy).toHaveBeenCalledWith(true);
+    fireEvent.click(within(voteDialog).getByRole('button', {name: 'Decline'}));
+    expect(onVoteSpy).toHaveBeenCalledWith(false);
+
+    // Case E: Off-mode shared device defaults Out of tiles attribution to last mover even after turn rotates
+    unmount();
+    const offSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+    };
+    const offStart = createStartEvent(offSettings, players, 0, 1000);
+    const offMoveRes = playMoveCommand(
+      foldEvents([offStart])!,
+      'p1',
+      [
+        {r: 7, c: 6, symbol: 'A', blank: false},
+        {r: 7, c: 7, symbol: 'T', blank: false},
+      ],
+      'host',
+      2000,
+    );
+    if (!offMoveRes.ok) throw new Error(offMoveRes.message);
+    const offAfterMove = foldEvents([offStart, offMoveRes.event])!;
+    onEndGameSpy.mockClear();
+
+    render(
+      <GameWorkspace
+        game={offAfterMove}
+        localMode
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={onEndGameSpy}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
+    fireEvent.click(screen.getByRole('button', {name: 'Out of tiles'}));
+    const offOutDialog = screen.getByRole('dialog', {name: 'Out of tiles'});
+    const whoSelect = within(offOutDialog).getByLabelText(/Player out of tiles/i) as HTMLSelectElement;
+    expect(whoSelect.value).toBe('p1');
+    fireEvent.click(within(offOutDialog).getByRole('button', {name: 'Out of tiles'}));
+    expect(onEndGameSpy).toHaveBeenCalledWith('p1');
   });
 });
 

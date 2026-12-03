@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {
   ChevronDown,
   Clock,
+  Crown,
   Eye,
   Flag,
   Monitor,
@@ -14,6 +15,7 @@ import {scoreMove} from '../../engine/scoring.ts';
 import {getOvertimeSeconds} from '../../engine/timer.ts';
 import type {GameState, Member, PlacedTile, PlayerId} from '../../engine/types.ts';
 import {isStrictRackMode} from '../../engine/index.ts';
+import type {EarlyEndingVoteState} from '../../protocol/state.ts';
 import {GameSidePanel} from '../components/GameSidePanel.tsx';
 import {useBoardCenter} from '../hooks/useBoardCenter.ts';
 import {Board} from '../components/Board.tsx';
@@ -44,6 +46,7 @@ interface GameWorkspaceProps {
   connectionStatus?: ConnectionStatus;
   roomCode?: string;
   localMode?: boolean;
+  earlyEndingVote?: EarlyEndingVoteState;
   onSubmitMove: (tiles: PlacedTile[]) => void;
   onPass: () => void;
   onExchange: (tileCount?: number, symbols?: string[]) => void;
@@ -53,6 +56,8 @@ interface GameWorkspaceProps {
   onSkipTurn: () => void;
   onAdjustScore: (playerId: PlayerId, delta: number, reason: string) => void;
   onEndGame: (declaredBy?: PlayerId) => void;
+  onProposeEarlyEnding?: () => void;
+  onVoteEarlyEnding?: (accept: boolean) => void;
   onSetRack?: (symbols: string[], playerId?: PlayerId) => void;
   onReorderRack?: (symbols: string[], playerId?: PlayerId) => void;
   onHostSetRack?: (playerId: PlayerId, symbols: string[]) => void;
@@ -74,6 +79,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   connectionStatus = 'connected',
   roomCode,
   localMode = false,
+  earlyEndingVote,
   onSubmitMove,
   onPass,
   onExchange,
@@ -83,6 +89,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   onSkipTurn,
   onAdjustScore,
   onEndGame,
+  onProposeEarlyEnding,
+  onVoteEarlyEnding,
   onSetRack,
   onReorderRack,
   onHostSetRack,
@@ -121,7 +129,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [hostModalFocus, setHostModalFocus] = useState<HostModalFocus>('all');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const [confirmOutOpen, setConfirmOutOpen] = useState(false);
+  const [dismissedOutModalSeq, setDismissedOutModalSeq] = useState<number | null>(null);
+  const [manualOutModalOpen, setManualOutModalOpen] = useState(false);
+  const [manualOutFinisherId, setManualOutFinisherId] = useState<PlayerId>('');
+  const [earlyEndingConfirmOpen, setEarlyEndingConfirmOpen] = useState(false);
   const [passOpen, setPassOpen] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
   const [nowBaseMs, setNowBaseMs] = useState(() => Date.now());
@@ -359,7 +370,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         game.myRack ??
         [])
     : [];
-  const hasTilesOnRack = isStrictRack && myRack.length > 0;
   const canEditMyRack =
     Boolean(currentPlayingPlayer) && (game.status === 'in_progress' || game.status === 'paused');
 
@@ -379,16 +389,38 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
   const lastMoveRackCount = lastEffectiveMove
     ? (game.rackCounts?.[lastEffectiveMove.playerId] ??
+      game.racks?.[lastEffectiveMove.playerId]?.length ??
       (lastEffectiveMove.playerId === currentPlayingPlayer?.id ? myRack.length : undefined))
     : undefined;
   const emptiedByLastMove =
-    game.settings.distributionMode === 'auto' &&
+    isStrictRack &&
     game.status === 'in_progress' &&
-    (game.bagTotal ?? 0) === 0 &&
+    game.bagTotal === 0 &&
     lastEffectiveMove &&
     lastMoveRackCount === 0
       ? game.players.find((p) => p.id === lastEffectiveMove.playerId)
       : undefined;
+  const canConfirmAutoOut = Boolean(
+    emptiedByLastMove &&
+      (localMode ||
+        emptiedByLastMove.memberId === myMemberId ||
+        (isHost && Boolean(emptiedByLastMove.isLocal))),
+  );
+  const showAutoOutModal = Boolean(
+    emptiedByLastMove &&
+      lastEffectiveMove &&
+      dismissedOutModalSeq !== lastEffectiveMove.seq &&
+      (canConfirmAutoOut || isHost),
+  );
+
+  const connectedPlayerDevices = useMemo(() => {
+    if (localMode) return [];
+    const controllerIds = new Set(game.players.map((p) => p.memberId));
+    return members.filter((m) => m.connected && controllerIds.has(m.id));
+  }, [localMode, game.players, members]);
+  const otherConnectedPlayerDevicesCount = connectedPlayerDevices.filter(
+    (m) => m.id !== myMemberId,
+  ).length;
 
   const boardRef = useBoardCenter<HTMLDivElement>(
     activeView === 'play' && !showRemoteWaitingScreen,
@@ -410,7 +442,12 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         : 'border-emerald-700 bg-emerald-500/15 backdrop-blur-sm animate-turn-pulse'
       : 'border-slate-300 bg-white/40 backdrop-blur-sm';
 
-  const showSurrender =
+  const showEarlyEndingButton =
+    (localMode || isHost || myPlayers.length > 0) &&
+    !showRemoteWaitingScreen &&
+    (game.status === 'in_progress' || game.status === 'paused');
+  const showOffOutOfTilesButton =
+    !isStrictRack &&
     Boolean(currentPlayingPlayer) &&
     !showRemoteWaitingScreen &&
     (game.status === 'in_progress' || game.status === 'paused');
@@ -419,6 +456,21 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const scored =
     draftTiles.length > 0 ? scoreMove(game.board, STANDARD_LAYOUT, game.settings.tileSet, draftTiles) : null;
   const canSubmit = Boolean(scored && scored.ok && canAct);
+  const isBagEmptyStrict = isStrictRack && game.bagTotal === 0;
+  const remainingRackAfterDraft = isStrictRack
+    ? Math.max(0, myRack.length - draftTiles.length)
+    : myRack.length;
+  const canCrown = Boolean(
+    canSubmit && !rackLocked && isBagEmptyStrict && remainingRackAfterDraft === 0,
+  );
+  const showOutOfTilesFlag = Boolean(
+    canAct &&
+      !rackLocked &&
+      !canSubmit &&
+      isBagEmptyStrict &&
+      myRack.length === 0 &&
+      draftTiles.length === 0,
+  );
 
   const hud = (
     <section
@@ -611,7 +663,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => leaveRoom()}
-                className={`${showSurrender ? '' : 'ms-auto'} inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer whitespace-nowrap shrink-0`}
+                className={`${showEarlyEndingButton || showOffOutOfTilesButton ? '' : 'ms-auto'} inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer whitespace-nowrap shrink-0`}
               >
                 {STRINGS.lobby.leaveRoom}
               </button>
@@ -625,17 +677,40 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 {STRINGS.play.resetLocalGame}
               </button>
             )}
-            {showSurrender && (
+            {showOffOutOfTilesButton && (
               <button
                 type="button"
                 onClick={() => {
                   setDetailsOpen(false);
-                  setConfirmOutOpen(true);
+                  const preferred =
+                    lastEffectiveMove?.playerId &&
+                    (localMode || myPlayers.some((p) => p.id === lastEffectiveMove.playerId))
+                      ? lastEffectiveMove.playerId
+                      : (currentPlayingPlayer?.id ?? activePlayer?.id ?? '');
+                  setManualOutFinisherId(preferred);
+                  setManualOutModalOpen(true);
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-emerald-800 bg-emerald-50 px-3 text-xs font-bold text-emerald-950 hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                {STRINGS.play.outOfTiles}
+              </button>
+            )}
+            {showEarlyEndingButton && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailsOpen(false);
+                  if (!localMode && otherConnectedPlayerDevicesCount > 0 && onProposeEarlyEnding) {
+                    onProposeEarlyEnding();
+                  } else {
+                    setEarlyEndingConfirmOpen(true);
+                  }
                 }}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-amber-800 bg-amber-400 px-3 text-xs font-bold text-amber-950 hover:bg-amber-300 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                {hasTilesOnRack ? STRINGS.play.surrender : STRINGS.play.outOfTiles}
+                {STRINGS.play.earlyEnding}
               </button>
             )}
           </div>
@@ -706,27 +781,39 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         </div>
       )}
 
-      {emptiedByLastMove && (
+      {showAutoOutModal && emptiedByLastMove && lastEffectiveMove && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Game end"
+          aria-label={STRINGS.play.outOfTilesModalTitle}
         >
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
-            <p className="text-lg font-bold text-slate-900">Bag is empty</p>
+            <h2 className="text-lg font-bold text-slate-900">
+              {STRINGS.play.outOfTilesModalTitle}
+            </h2>
             <p className="mt-2 text-sm text-slate-700">
-              <bdi className="font-semibold">{emptiedByLastMove.name}</bdi> is out of tiles.
+              <bdi className="font-semibold">{emptiedByLastMove.name}</bdi>{' '}
+              {STRINGS.play.outOfTilesModalDescSuffix}
             </p>
-            {(isHost || emptiedByLastMove.memberId === myMemberId) && (
+            <div className="mt-5 flex gap-2">
               <button
                 type="button"
-                onClick={() => onEndGame(emptiedByLastMove.id)}
-                className="mt-5 min-h-[52px] w-full rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-base font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                onClick={() => setDismissedOutModalSeq(lastEffectiveMove.seq)}
+                className="min-h-[48px] flex-1 rounded-xl border-2 border-slate-700 bg-white px-4 text-sm font-bold text-slate-900 hover:bg-slate-100 cursor-pointer"
               >
-                {STRINGS.play.declareGameEnd}
+                Cancel
               </button>
-            )}
+              {canConfirmAutoOut && (
+                <button
+                  type="button"
+                  onClick={() => onEndGame(emptiedByLastMove.id)}
+                  className="min-h-[48px] flex-1 rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  {STRINGS.play.declareGameEnd}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -904,13 +991,32 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 logOpen={logOpen}
                 onToggleLog={() => setLogOpen((o) => !o)}
                 canSubmit={canSubmit && !rackLocked}
+                canCrown={canCrown}
+                showOutOfTilesFlag={showOutOfTilesFlag}
                 scored={scored}
-                onRecallDraft={rackLocked ? undefined : () => {
-                  clearDraft();
-                  setFocusTick((t) => t + 1);
-                }}
+                onRecallDraft={
+                  rackLocked
+                    ? undefined
+                    : () => {
+                        clearDraft();
+                        setFocusTick((t) => t + 1);
+                      }
+                }
                 onPass={rackLocked ? undefined : () => setPassOpen(true)}
                 onSubmitIfValid={rackLocked ? undefined : submitIfValid}
+                onOutOfTiles={
+                  rackLocked
+                    ? undefined
+                    : () => {
+                        const candidate =
+                          emptiedByLastMove?.id ??
+                          currentPlayingPlayer?.id ??
+                          activePlayer?.id ??
+                          '';
+                        setManualOutFinisherId(candidate);
+                        setManualOutModalOpen(true);
+                      }
+                }
                 onClearCursor={clearCursor}
                 onTapCell={(r, c) => tapCell(game, r, c)}
                 onTypeText={(text) => typeText(game, text)}
@@ -1041,22 +1147,172 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         </>
       )}
 
+      {manualOutModalOpen &&
+        (() => {
+          const selectablePlayers = !isStrictRack
+            ? localMode
+              ? game.players
+              : myPlayers
+            : [];
+          const resolvedId =
+            selectablePlayers.some((p) => p.id === manualOutFinisherId)
+              ? manualOutFinisherId
+              : (currentPlayingPlayer?.id ?? activePlayer?.id ?? game.players[0]?.id ?? '');
+          const finisherObj = game.players.find((p) => p.id === resolvedId);
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label={STRINGS.play.outOfTilesTitle}
+              onClick={() => setManualOutModalOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"
+              >
+                <h2 className="text-lg font-bold text-slate-900">
+                  {STRINGS.play.outOfTilesTitle}
+                </h2>
+                <p className="mt-2 text-sm text-slate-700">
+                  {finisherObj ? (
+                    <>
+                      <bdi className="font-semibold">{finisherObj.name}</bdi>{' '}
+                      {STRINGS.play.outOfTilesModalDescSuffix}{' '}
+                    </>
+                  ) : null}
+                  {STRINGS.play.outOfTilesManualDesc}
+                </p>
+
+                {!isStrictRack && selectablePlayers.length >= 2 && (
+                  <div className="mt-3 flex flex-col gap-1">
+                    <label
+                      htmlFor="manual-out-finisher-select"
+                      className="text-xs font-bold text-slate-700"
+                    >
+                      {STRINGS.play.outOfTilesWhoLabel}
+                    </label>
+                    <select
+                      id="manual-out-finisher-select"
+                      value={resolvedId}
+                      onChange={(e) => setManualOutFinisherId(e.target.value)}
+                      className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900"
+                    >
+                      {selectablePlayers.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="mt-5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setManualOutModalOpen(false)}
+                    className="min-h-[44px] rounded-xl border-2 border-slate-700 bg-white px-4 text-sm font-bold text-slate-900 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualOutModalOpen(false);
+                      if (resolvedId) onEndGame(resolvedId);
+                    }}
+                    className="min-h-[44px] rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                  >
+                    {STRINGS.play.outOfTiles}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
       <ConfirmDialog
-        open={confirmOutOpen}
-        title={hasTilesOnRack ? STRINGS.play.surrenderConfirmTitle : 'Declare out of tiles?'}
-        description={
-          hasTilesOnRack
-            ? STRINGS.play.surrenderConfirmDesc
-            : 'This stops the clocks and moves to ending where players enter their remaining tiles.'
-        }
-        confirmLabel={hasTilesOnRack ? STRINGS.play.surrender : 'Declare Out'}
-        onCancel={() => setConfirmOutOpen(false)}
+        open={earlyEndingConfirmOpen}
+        title={STRINGS.play.earlyEndingTitle}
+        description={STRINGS.play.earlyEndingDesc}
+        confirmLabel={STRINGS.play.earlyEnding}
+        onCancel={() => setEarlyEndingConfirmOpen(false)}
         onConfirm={() => {
-          setConfirmOutOpen(false);
-          const finisher = currentPlayingPlayer?.id ?? activePlayer?.id;
-          onEndGame(finisher);
+          setEarlyEndingConfirmOpen(false);
+          if (!localMode && onProposeEarlyEnding) {
+            onProposeEarlyEnding();
+          } else {
+            onEndGame(undefined);
+          }
         }}
       />
+
+      {earlyEndingVote &&
+        (game.status === 'in_progress' || game.status === 'paused') &&
+        myMemberId &&
+        (earlyEndingVote.eligibleMemberIds.includes(myMemberId) ||
+          earlyEndingVote.proposedByMemberId === myMemberId) &&
+        (() => {
+          const hasConfirmed = earlyEndingVote.confirmedMemberIds.includes(myMemberId);
+          const confirmedCount = earlyEndingVote.confirmedMemberIds.length;
+          const totalCount = earlyEndingVote.eligibleMemberIds.length;
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label={STRINGS.play.earlyEndingVoteTitle}
+            >
+              <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {STRINGS.play.earlyEndingVoteTitle}
+                </h2>
+                <p className="mt-2 text-sm text-slate-700">
+                  {hasConfirmed ? (
+                    STRINGS.play.earlyEndingDesc
+                  ) : (
+                    <>
+                      <bdi className="font-semibold">{earlyEndingVote.proposedByName}</bdi>{' '}
+                      {STRINGS.play.earlyEndingVotePromptSuffix}
+                    </>
+                  )}
+                </p>
+                <p className="mt-2 text-xs font-semibold text-slate-600 tabular-nums">
+                  {confirmedCount} of {totalCount} devices confirmed
+                </p>
+
+                <div className="mt-5 flex justify-end gap-2">
+                  {hasConfirmed ? (
+                    <button
+                      type="button"
+                      onClick={() => onVoteEarlyEnding?.(false)}
+                      className="min-h-[44px] w-full rounded-xl border-2 border-slate-700 bg-white px-4 text-sm font-bold text-slate-900 hover:bg-slate-100 cursor-pointer"
+                    >
+                      {STRINGS.play.earlyEndingVoteCancelAction}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onVoteEarlyEnding?.(false)}
+                        className="min-h-[44px] flex-1 rounded-xl border-2 border-slate-700 bg-white px-4 text-sm font-bold text-slate-900 hover:bg-slate-100 cursor-pointer"
+                      >
+                        {STRINGS.play.earlyEndingVoteDeclineAction}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onVoteEarlyEnding?.(true)}
+                        className="min-h-[44px] flex-1 rounded-xl border-2 border-amber-800 bg-amber-400 px-4 text-sm font-bold text-amber-950 hover:bg-amber-300 cursor-pointer"
+                      >
+                        {STRINGS.play.earlyEndingVoteConfirmAction}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       <HostCtlModal
         game={game}

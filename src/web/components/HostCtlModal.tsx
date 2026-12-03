@@ -442,8 +442,8 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
             {showEndConfirm && (
               <div className="flex flex-col gap-2.5">
                 <p className="text-xs text-slate-700">
-                  End the game? Clocks will stop and players can enter their leftover tiles before
-                  final scores are calculated.
+                  Start an Early Ending? Clocks will stop and players subtract their own remaining
+                  tiles (no finisher bonus).
                 </p>
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -451,7 +451,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
                     onClick={() => setConfirmEndActive(false)}
                     className="min-h-[40px] rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
                   >
-                    Cancel End Game
+                    Cancel
                   </button>
                   <button
                     type="button"
@@ -463,7 +463,7 @@ export const HostCtlModal: React.FC<HostCtlModalProps> = ({
                     }}
                     className="min-h-[40px] rounded-xl border-2 border-red-950 bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800 cursor-pointer whitespace-nowrap"
                   >
-                    Enter Ending Phase
+                    {STRINGS.host.endGame}
                   </button>
                 </div>
               </div>

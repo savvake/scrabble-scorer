@@ -4,6 +4,15 @@
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
 ## Session log
+### 2026-12-03  Finisher ("Out of tiles") & Early Ending Device-Voting Flow (`END-1`)
+- Done:
+  - `SPEC.md` & `DECISIONS.md`: recorded `END-1` and aligned §§7.2, 9.1, 10.3, and 11.2 for unified `"Out of tiles"` / `"Early Ending"` semantics, Board single-slot 2×2 action matrix, auto-opening finisher modal, shared-device recent-mover attribution, and connected-device Early Ending voting.
+  - `src/protocol/intents.ts`, `src/protocol/state.ts`, `src/server/rooms.ts`: added `PROPOSE_EARLY_ENDING` and `VOTE_EARLY_ENDING { accept }` Zod schemas, `EarlyEndingVoteState` on `RoomStateSnapshot`, connected player-controlling device filtering (excluding passive spectators and disconnected devices), immediate `BEGIN_ENDING {}` when 0 other player devices are connected, ephemeral room-state clearing on `appendEvent` / `REMATCH`, and disconnect consensus re-evaluation in `RoomManager.markDisconnected`.
+  - `src/web/components/Board.tsx`: replaced the single right-hand primary action slot (`Pass` / `Submit`) with the 2×2 matrix (`Pass`, `Submit`, `Flag` for empty rack+bag, and `Crown` for valid draft emptying rack when bag is empty).
+  - `src/web/screens/GameWorkspace.tsx`, `src/web/screens/RoomScreen.tsx`, `src/web/screens/EndingView.tsx`, `src/web/components/HostCtlModal.tsx`, `src/web/components/HostControls.tsx`, `src/web/strings.ts`: auto-opened dismissible `"Out of tiles"` confirmation modal (`Cancel` + `"Out of tiles"`) naming `lastEffectiveMove.playerId` above shared-device curtains in both `manual` and `auto` modes, defaulted untracked `off`-mode `"Out of tiles"` attribution to the most recent mover on shared devices, kept `"Early Ending"` always visible inside HUD Details across all modes, wired Multi-Device unanimous device voting dialogs, and unified all UI copy (`"Out of tiles"`, `"Early Ending"`).
+- Tests: Added `END-1` protocol/disconnect/voting integration test in `tests/server/protocol.test.ts` and `END-1 UI` regression suite in `tests/web/components.test.tsx`; aligned pre-existing assertions to unified copy. All 14 test files (136 tests) pass (`npm test`), `tsc --noEmit && eslint .`, and `vite build` pass.
+- Deviations: None.
+
 ### 2026-12-03  Move LogDrawer Toggle to Board Bottom Action Bar
 - Done:
   - `src/web/components/Board.tsx`: added optional `logOpen` / `onToggleLog` props and rendered the `lg:hidden` `ScrollText` drawer toggle in `board-bottom-bar` in `(Zoom, Scroll, X, ---, Undo2, Pass/Submit)` order.

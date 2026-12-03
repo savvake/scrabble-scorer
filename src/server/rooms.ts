@@ -48,6 +48,12 @@ interface InternalMember extends Member {
   tokenHash: string;
 }
 
+interface EarlyEndingVoteRecord {
+  proposedByMemberId: MemberId;
+  proposedByName: string;
+  confirmedMemberIds: MemberId[];
+}
+
 interface RoomRecord {
   code: string;
   createdAt: number;
@@ -59,6 +65,7 @@ interface RoomRecord {
   game: GameState | null;
   rackOrders: Map<PlayerId, string[]>;
   recentIntents: Map<string, AckResponse>;
+  earlyEndingVote?: EarlyEndingVoteRecord;
 }
 
 export interface SocketSession {
@@ -285,8 +292,39 @@ export class RoomManager {
     }
     room.events = nextEvents;
     room.game = nextGame;
+    room.earlyEndingVote = undefined;
     room.version = nextVersion;
     room.updatedAt = nowMs;
+  }
+
+  private controlsAnyPlayer(game: GameState, member: InternalMember): boolean {
+    return game.players.some(
+      (p) => p.memberId === member.id && (member.role === 'player' || Boolean(p.isLocal)),
+    );
+  }
+
+  private getEligibleVoteMemberIds(room: RoomRecord): MemberId[] {
+    const game = room.game;
+    if (!game) return [];
+    return room.members
+      .filter((m) => m.connected && this.controlsAnyPlayer(game, m))
+      .map((m) => m.id);
+  }
+
+  private resolveEarlyEndingConsensus(room: RoomRecord, actorId: MemberId, nowMs: number): boolean {
+    if (!room.game || !room.earlyEndingVote) return false;
+    const eligible = this.getEligibleVoteMemberIds(room);
+    const confirmed = new Set(room.earlyEndingVote.confirmedMemberIds);
+    if (eligible.length > 0 && eligible.every((id) => confirmed.has(id))) {
+      const outcome = beginEndingCommand(room.game, undefined, actorId, nowMs);
+      if (outcome.ok) {
+        this.appendEvent(room, outcome.event, nowMs);
+        return true;
+      }
+    } else if (eligible.length === 0) {
+      room.earlyEndingVote = undefined;
+    }
+    return false;
   }
 
   getMemberRole(roomCode: string, memberId: MemberId): 'player' | 'spectator' | null {
@@ -325,6 +363,26 @@ export class RoomManager {
       ? projectGameStateForViewer(gameForProjection, me.role, viewerPlayerIds)
       : null;
 
+    const eligibleVoteIds =
+      room.earlyEndingVote &&
+      room.game &&
+      (room.game.status === 'in_progress' || room.game.status === 'paused')
+        ? this.getEligibleVoteMemberIds(room)
+        : [];
+    const earlyEndingVote =
+      room.earlyEndingVote &&
+      room.game &&
+      (room.game.status === 'in_progress' || room.game.status === 'paused')
+        ? {
+            proposedByMemberId: room.earlyEndingVote.proposedByMemberId,
+            proposedByName: room.earlyEndingVote.proposedByName,
+            eligibleMemberIds: eligibleVoteIds,
+            confirmedMemberIds: room.earlyEndingVote.confirmedMemberIds.filter((id) =>
+              eligibleVoteIds.includes(id),
+            ),
+          }
+        : undefined;
+
     return {
       version: room.version,
       serverNowMs: nowMs,
@@ -337,6 +395,7 @@ export class RoomManager {
       members: room.members.map(({tokenHash: _th, ...rest}) => rest),
       game: projectedGame,
       lobbySettings: room.lobbySettings,
+      ...(earlyEndingVote ? {earlyEndingVote} : {}),
     };
   }
 
@@ -351,8 +410,19 @@ export class RoomManager {
     if (!room) return false;
     const member = room.members.find((m) => m.id === memberId);
     if (!member) return false;
-    this.touchRoom(room, nowMs);
     member.connected = false;
+    if (
+      room.earlyEndingVote &&
+      room.game &&
+      (room.game.status === 'in_progress' || room.game.status === 'paused')
+    ) {
+      if (
+        this.resolveEarlyEndingConsensus(room, room.earlyEndingVote.proposedByMemberId, nowMs)
+      ) {
+        return true;
+      }
+    }
+    this.touchRoom(room, nowMs);
     return true;
   }
 
@@ -1152,6 +1222,63 @@ export class RoomManager {
         return {ack: ok(), broadcastRoomCode: room.code};
       }
 
+      case 'PROPOSE_EARLY_ENDING': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (room.game.status !== 'in_progress' && room.game.status !== 'paused') {
+          return {ack: err('WRONG_PHASE', 'Early Ending can only be proposed during play.')};
+        }
+        const controlsPlayer = this.controlsAnyPlayer(room.game, actor);
+        if (!controlsPlayer && !actor.isHost) {
+          return {ack: err('FORBIDDEN', 'Spectators cannot propose Early Ending.')};
+        }
+        if (room.earlyEndingVote) {
+          if (controlsPlayer && !room.earlyEndingVote.confirmedMemberIds.includes(actor.id)) {
+            room.earlyEndingVote.confirmedMemberIds.push(actor.id);
+          }
+          if (!this.resolveEarlyEndingConsensus(room, actor.id, nowMs)) {
+            this.touchRoom(room, nowMs);
+          }
+          return {ack: ok(), broadcastRoomCode: room.code};
+        }
+        const initialConfirmed = controlsPlayer ? [actor.id] : [];
+        room.earlyEndingVote = {
+          proposedByMemberId: actor.id,
+          proposedByName: actor.name,
+          confirmedMemberIds: initialConfirmed,
+        };
+        if (!this.resolveEarlyEndingConsensus(room, actor.id, nowMs)) {
+          this.touchRoom(room, nowMs);
+        }
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'VOTE_EARLY_ENDING': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        if (room.game.status !== 'in_progress' && room.game.status !== 'paused') {
+          return {ack: err('WRONG_PHASE', 'Early Ending votes are only valid during play.')};
+        }
+        if (!room.earlyEndingVote) {
+          return {ack: err('WRONG_PHASE', 'No Early Ending vote is currently active.')};
+        }
+        const controlsPlayer = this.controlsAnyPlayer(room.game, actor);
+        const isProposer = actor.id === room.earlyEndingVote.proposedByMemberId;
+        if (!controlsPlayer && !isProposer) {
+          return {ack: err('FORBIDDEN', 'Spectators cannot vote on Early Ending.')};
+        }
+        if (!intent.accept) {
+          room.earlyEndingVote = undefined;
+          this.touchRoom(room, nowMs);
+          return {ack: ok(), broadcastRoomCode: room.code};
+        }
+        if (controlsPlayer && !room.earlyEndingVote.confirmedMemberIds.includes(actor.id)) {
+          room.earlyEndingVote.confirmedMemberIds.push(actor.id);
+        }
+        if (!this.resolveEarlyEndingConsensus(room, actor.id, nowMs)) {
+          this.touchRoom(room, nowMs);
+        }
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
       case 'CANCEL_ENDING': {
         if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can cancel ending.')};
         if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
@@ -1294,6 +1421,7 @@ export class RoomManager {
         tx();
         room.events = nextEvents;
         room.game = nextGame;
+        room.earlyEndingVote = undefined;
         room.rackOrders.clear();
         room.recentIntents.clear();
         room.version = nextVersion;
