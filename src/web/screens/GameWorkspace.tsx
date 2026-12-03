@@ -5,7 +5,7 @@ import {
   Clock,
   Eye,
   Flag,
-  Monitor,,
+  Monitor,
   Smartphone,
   Volume2,
   VolumeX,
@@ -528,7 +528,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               : 'bg-white text-slate-900 hover:bg-slate-100'
             }`}
             >
-            <Layers className="h-4 w-4" aria-hidden="true" />
+              <Layers className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
 
