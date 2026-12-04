@@ -55,7 +55,7 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 - Host interventions, strict LIFO undo, manual score adjustment, endgame settlement (`FINALIZE`), rankings, and UTF-8 JSON / BOM CSV audit exports.
 
 **Out of Scope:**
-- Dictionary word validation and challenge adjudication (honor system + host Undo covers disputes **[D3]**).
+- Dictionary word validation and formal challenge adjudication (optional Lobby rules; honor system + host Undo remains available when Challenges are `Off` **[D3]**).
 - User accounts, passwords, login flows, or public matchmaking **[D8]**.
 - Custom board dimensions or non-symmetric premium layout editors **[D16]**.
 - Native mobile apps (delivered as an installable PWA).
@@ -118,7 +118,7 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 
 ### 3.2 Unified Permissions & Rack Rules
 - **Turn actions (`PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `REORDER_RACK` on own rack):** allowed for the logged-in player on their own turn, and for the host on a proxy player's turn. Anyone else is rejected with `FORBIDDEN`. **The host can never act on a logged-in player's turn.** (`SET_RACK` when `trackTiles: true` and `REORDER_RACK` when tile tracking is on are also allowed off-turn by that player's controller on their own rack.)
-- **Host interventions (any turn, any player):** `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `BEGIN_ENDING`, `CANCEL_ENDING`, `FINALIZE`, `KICK`, `TRANSFER_HOST`, lobby settings, `START_GAME`, `REMATCH`.
+- **Host interventions (any turn, any player):** `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `ADJUST_TIME` (`chess` and `fixed` timer modes), `ADJUST_MOVE` (`off` and `manual` / `trackTiles: true` modes; disabled in `auto`), `BEGIN_ENDING`, `CANCEL_ENDING`, `FINALIZE`, `KICK`, `TRANSFER_HOST`, lobby settings, `START_GAME`, `REMATCH`, `BACK_TO_LOBBY`.
 - **Ending & Early Ending Voting:** A logged-in player may declare their own finisher end with `BEGIN_ENDING { declaredBy: self }` ("Out of tiles"); the host may declare `BEGIN_ENDING { declaredBy }` for a proxy player, or trigger `BEGIN_ENDING {}` (no finisher) directly from Host Controls / Scoreless banner. In addition, any connected player-controlling member (or host) may propose an **Early Ending** vote (`PROPOSE_EARLY_ENDING`) via the HUD banner. The vote targets all currently connected devices that control at least one player (plus the proposer if host spectator); passive spectators and disconnected devices never block consensus. Every eligible connected device confirms or declines (`VOTE_EARLY_ENDING { accept }`); unanimous connected confirmation (or `1` device when no other player devices are connected) appends `BEGIN_ENDING {}` ("Early Ending", no finisher), while any decline cancels the vote. `SET_LEFTOVERS` is entered by the player's controller: the logged-in player for themselves, the host for proxies.
 - **Racks (tile tracking on):**
   - A proxy player's rack is visible to the host and spectators. Logged-in players see only counts.
@@ -167,10 +167,10 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 ### 4.3 Active Play (`in_progress` / `paused`)
 - Active player's controller (the logged-in player on their own device, or the host for a proxy player) places tiles on the board, inspects live word & score preview, and submits (`PLAY_MOVE`), or chooses `PASS` / `EXCHANGE`.
 - In `gameType: 'multi'`, the server validates rules, appends event, updates SQLite before committing memory state, and broadcasts role-projected snapshots to all members.
-- Host may create proxy players or issue host interventions: `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `HOST_SET_RACK` (proxy players only, when `trackTiles: true`), `KICK`, `TRANSFER_HOST`, or `BEGIN_ENDING`.
+- Host may create proxy players or issue host interventions: `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `ADJUST_TIME`, `ADJUST_MOVE`, `HOST_SET_RACK` (proxy players only, when `trackTiles: true`), `KICK`, `TRANSFER_HOST`, or `BEGIN_ENDING`.
 
 ### 4.4 Reconnect & Leaving
-- **Multi Device:** Client stores `{ roomCode, sessionToken }` in `localStorage`. Refreshing or reconnecting emits `RESUME_SESSION`; disconnecting never auto-pauses the clock and keeps member identity intact. Members may exit an online room via **Leave Room** (in Lobby and inside the collapsible notification banner details).
+- **Multi Device:** Client stores `{ roomCode, sessionToken }` in `localStorage`. Refreshing or reconnecting emits `RESUME_SESSION`; disconnecting never auto-pauses the clock and keeps member identity intact. Members may exit an online room via **Leave Room** in the Lobby.
 - **Single Device:** Autosaved to browser storage after every action, with JSON export and import for backup.
 
 ---
@@ -278,6 +278,8 @@ All state transitions append immutable `GameEvent` records; current `GameState` 
 - `SKIP_TURN`: `{ playerId, elapsedSeconds, penalty, byMemberId }`
 - `SET_RACK` / `HOST_SET_RACK`: `{ playerId, symbols, tileCount?, byMemberId }`
 - `ADJUST`: `{ playerId, delta /* non-zero int */, reason /* 1..200 chars */, byMemberId }`
+- `ADJUST_TIME`: `{ playerId, seconds /* int 0..7200 */, previousSeconds?, byMemberId }`
+- `ADJUST_MOVE`: `{ targetSeq, playerId, previousWords, newWords, previousScore, newScore, cleared?, byMemberId }` *(audit log record appended alongside atomic in-place update of affected effective `MOVE` event(s))*
 - `UNDO`: `{ targetSeq, byMemberId }`
 - `PAUSE` / `RESUME`: `{ byMemberId }`
 - `BEGIN_ENDING`: `{ declaredBy?, byMemberId }`
@@ -289,10 +291,16 @@ All state transitions append immutable `GameEvent` records; current `GameState` 
 - `MOVE`, `PASS`, `EXCHANGE`, `SKIP_TURN` advance `turnIndex = (turnIndex + 1) % players.length` and increment `turnNumber`.
 - `PASS`, `EXCHANGE`, `SKIP_TURN` increment `consecutiveScoreless`; `MOVE` resets it to `0`. Reaching `scorelessTurnLimit` triggers a banner only (never auto-ends **[D11]**).
 
+**Move Adjustment (`ADJUST_MOVE`) Rules:**
+- Host-only during `in_progress`, `paused`, or `ending` in `'off'` (`trackTiles: false` or `true` / `'manual'`) modes; **disabled (`BAD_REQUEST`) in `distributionMode: 'auto'`**.
+- Targets any effective (non-undone) `MOVE` and accepts `0..rackSize` normalized `PlacedTile` entries (`0` tiles clears/voids the move to empty `"nothing"` with `words = []`, `score = 0`, `bingo = false`). Supports repositioning `(r, c)`, swapping non-blank symbols, and toggling `blank: true ↔ false`.
+- **Strict Counting Across All Modes:** Enforces strict `TileSet` inventory limits (`SYMBOL_OVER_COUNT` / `BLANK_OVER_COUNT` are hard errors even when `trackTiles: false`) plus full rack & pool conservation when `trackTiles: true` (`'manual'`).
+- **Atomic Replay & In-Place Update:** Replays deterministically from `START`, re-validating and re-scoring the target `MOVE` and every subsequent effective `MOVE`/`EXCHANGE`/`SET_RACK`/`HOST_SET_RACK`/`SET_LEFTOVERS` (retaining each turn's original `elapsedSeconds` and `penalty`). If any turn or rack check fails, rejects atomically (`INVALID_MOVE` / `BAD_REQUEST`) naming the first failing turn (`Move #<seq> (<Player>)`) and changes nothing. On success, updates affected `MOVE` event(s) in-place and appends the `ADJUST_MOVE` audit log event.
+
 ### 6.4 Undo Rules (Strict LIFO)
 - **Undoable events:** `MOVE`, `PASS`, `EXCHANGE`, `SKIP_TURN`, `ADJUST`, and (when `trackTiles: true`) `SET_RACK` and `HOST_SET_RACK` **[D2, RACK-2]**.
 - **Strict LIFO:** `UNDO` always targets the latest effective (non-undone) undoable event; no target sequence picker. Undone events remain in `events` (listed in `undoneSeqs`) and are rendered struck-through with who undid them.
-- **Non-undoable events:** `START`, `PAUSE`, `RESUME`, `BEGIN_ENDING`, `CANCEL_ENDING`, `SET_LEFTOVERS`, `FINALIZE`, and `UNDO` itself.
+- **Non-undoable events:** `START`, `PAUSE`, `RESUME`, `ADJUST_TIME`, `ADJUST_MOVE`, `BEGIN_ENDING`, `CANCEL_ENDING`, `SET_LEFTOVERS`, `FINALIZE`, and `UNDO` itself.
 - **Restoring state on `UNDO`:**
   - Replays effective events prior to the `UNDO`.
   - **Turn-ending event (`MOVE`/`PASS`/`EXCHANGE`/`SKIP_TURN`):** Restores board, scores (removing its penalty), turn pointer, `consecutiveScoreless`, and exact pre-turn rack/bag state (`auto` prepends `MOVE.drawn` or restores pre-`EXCHANGE` `bag`). Subsequent non-undone rack edits (when `trackTiles: true`) are re-applied via multiset delta (`applyRackEditWithPrior`). Clock returns to the undone player with `carrySeconds = target.elapsedSeconds` and `turnStartedAtMs = undo.atMs` (or `null` if paused/`none`), without refunding spent chess bank time.
@@ -390,6 +398,10 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 - Server broadcasts `serverNowMs` on every `state` snapshot; clients compute `offset = serverNowMs - Date.now()` and tick every **250 ms**. Only the server computes authoritative event penalties.
 - Timer expiry **MUST NOT** auto-skip turns **[D5]**; overtime counts upward in red alongside the player's **total cumulative penalty** `(-N pts)` (shown even when paused in overtime).
 - Optional **10s Cue** audio toggle (`useTenSecondAudioCue`): emits a gentle 660 Hz tone once per turn when remaining time hits `<= 10 s`.
+- **`ADJUST_TIME` (Host Only, Both `chess` & `fixed` Modes):**
+  - Allowed during `in_progress`, `paused`, and `ending` whenever `timer.mode !== 'none'` (rejected with `BAD_REQUEST` in `'none'`).
+  - Sets `playerId`'s remaining seconds (`0..7200` integer): in `'chess'`, updates `clock.banks[playerId]`; in `'fixed'`, sets a one-turn `clock.fixedOverrides[playerId]` (consumed on that player's next `applyTurnEndClock` so subsequent turns revert to `timer.seconds`).
+  - If `playerId` is currently active, resets `carrySeconds = 0` and updates `turnStartedAtMs = (status === 'in_progress' ? event.atMs : null)` so running clocks continue smoothly from the new value. Does not alter `UNDO`'s turn-timer restoration behavior. Logged publicly and non-undoable.
 
 ---
 
@@ -419,10 +431,10 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 - **Ranking:** Sorted descending by `finalScore`; ties share the same `rank`.
 - **Worked Example (required test):** `A: 300, B: 280, C: 250`. `A` declares out; `B` holds `{ Q, I, ? }` (11 pts); `C` holds `{ E }` (1 pt). Result: `A = 312`, `B = 269`, `C = 249`.
 
-### 9.3 Exports & Rematch
+### 9.3 Exports, Rematch & Back to Lobby
 - **JSON Export:** Uses `stripBagSecretsFromGame(game)` so `bag`, `START.bagOrder`, and `EXCHANGE.nextBagOrder` are never leaked.
-- **CSV Export:** UTF-8 **with BOM (`\uFEFF`)** for spreadsheet compatibility; outputs Final Rankings table plus full chronological Audit Log (`Seq, Type, Player, ByMember, Details, Score, Penalty, Status`) including `HOST_SET_RACK` and `Host override` attributions.
-- **Rematch:** Host restarts a fresh game in the same room with identical `lobbySettings` and turn order (new `bagOrder` shuffled when `distributionMode: 'auto'`).
+- **CSV Export:** UTF-8 **with BOM (`\uFEFF`)** for spreadsheet compatibility; outputs Final Rankings table plus full chronological Audit Log (`Seq, Type, Player, ByMember, Details, Score, Penalty, Status`) including `HOST_SET_RACK`, `ADJUST_TIME`, `ADJUST_MOVE`, and `Host override` attributions.
+- **Rematch & Back to Lobby (Host-Only):** On `ResultsView` (`status: 'finished'`), both Single Device and Multi Device expose identical host-only **Rematch (Reset Scores)** (restarts a fresh game immediately with identical settings and turn order, shuffling a new `bagOrder` when `distributionMode: 'auto'`) and **Back to Lobby** (`BACK_TO_LOBBY` in `multi` clears persisted room events and sets `game: null` so all members return to Lobby with `lobbySettings`, `members`, and local/proxy players preserved; `single` clears the active local game to return to its Lobby).
 
 ---
 
@@ -434,19 +446,20 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 ### 10.1 Routes & Views
 > **Status:** ⏳ not started (`/single` route, dock condition).
 
-- `/` (`HomeScreen`), `/single` (`gameType: 'single'`; `/local` removed), `/r/:code` (`RoomScreen`, `gameType: 'multi'`), `/tilesets` (`TileSetsLibraryScreen`), `/tilesets/new` & `/tilesets/:id` (`TileSetEditorScreen`), plus standalone UI fixture preview routes (`/preview`, `/preview2`).
+- `/` (`HomeScreen`), `/single` (`gameType: 'single'`; `/local` removed), `/r/:code` (`RoomScreen`, `gameType: 'multi'`), `/tilesets` (`TileSetsLibraryScreen`), `/tilesets/new` & `/tilesets/:id` (`TileSetEditorScreen`), `/dictionaries` (`DictionariesScreen`), plus standalone UI fixture preview routes (`/preview`, `/preview2`).
 - **Workspace Views (`GameWorkspace`):**
-  - **Board View (`view === 'board'`):** Landscape big screen (`lg:grid-cols-12`), large board alongside `Scoreboard` (with member IDs, roles, online/offline status, clocks), **Last Move** summary (with Host override badge when applicable), `SpectatorRackPanel` / **Remaining Letter Distribution Grid** (showing `Out` exhausted tiles and `Bag Total`), and scrollable `MoveHistory`.
+  - **Board View (`view === 'board'`):** Landscape big screen (`lg:grid-cols-12`), large board alongside `Scoreboard` (names, scores, turn status, clocks), **Last Move** summary (with Host override badge when applicable), `SpectatorRackPanel` / **Remaining Letter Distribution Grid** (showing `Out` exhausted tiles and `Bag Total`), and scrollable `MoveHistory`.
   - **Play View (`view === 'play'`):** Mobile-first compact `Scoreboard` + Timer, interactive `Board`, and entry dock (`RackDock` when tile tracking is on, otherwise `MovePreview` and `TilePalette`), plus a slide-over `LogDrawer` on narrow viewports.
   - Spectators default to Board View; Players default to Play View. Any member can switch views via header toggle.
+  - **Screen Parity:** All non-lobby screens (`GameWorkspace`, `EndingView`, `ResultsView`) render identical UI across `gameType: 'single'` and `gameType: 'multi'`; Multi-Device-specific room code, connected device list, member IDs, roles, and room-management actions (`Make Host`, `Kick`, `Leave Room`) appear only in `LobbyScreen`.
 
 ### 10.2 Top Sticky Panel & Host Controls
-> **Status:** 🔧 partial. Host bubbles and modal exist. The Open Host Controls bubble is in the code from the earlier merge, but a duplicate Big Screen button remains as a code bug.
+> **Status:** ✅ done.
 
-- **Integrated Status & Turn Banner:** Combines local player identity details (`name`, `id`, `role`, `status`) with active turn/overtime timer (`YOUR TURN` / `Waiting on ...` / `Paused`), `10s Cue` audio toggle, View toggle, and a **collapsible details section** containing room info and **Leave Room** (`gameType: 'multi'` only).
+- **Integrated Status & Turn Banner:** Combines player/turn indicator with active turn/overtime timer (`YOUR TURN` / `Waiting on ...` / `Paused`), `10s Cue` audio toggle, View toggle, and a **collapsible details section** containing turn status, distribution mode, and ending actions (`Out of tiles` in untracked mode, `Early Ending`). Room code, role, member ID, and connected/offline badges are omitted outside the Lobby so Single Device and Multi Device share identical gameplay UI.
 - **`HostBubbles` & `HostCtlModal`:**
   - Host bubbles (`HostBubbles`) for one-tap actions: **Pause/Resume**, **Undo**, **Skip Turn**, and **Open Host Controls**, which opens `HostCtlModal`.
-  - Modal (`HostCtlModal`) for anything needing a player choice: **Edit Rack** (when `trackTiles: true`, opening the modal with a player selector for proxy players), **Adjust Score** (`reason` + integer `delta`), and **End Game**.
+  - Modal (`HostCtlModal`) keeps **all accordion sections collapsed by default** when opened generically (`focusSection: 'all'`), opening only the targeted section when launched from a specific bubble (`rack`, `end`). Sections cover: **Edit Rack** (when `trackTiles: true`), **Adjust Score** (`reason` + integer `delta`), **Adjust Time** (`chess` & `fixed` timer modes, using `-1m`, `-10s`, `+10s`, `+1m` steps clamped to `0..7200`), **Adjust Move** (non-`auto` modes, opening the interactive replica-`Board` + `TilePalette` modal editor, also launchable from effective `MOVE` rows in `MoveHistory`), and **End Game**.
 
 ### 10.3 Move Entry & Modals
 > **Status:** ⏳ not started (44px removal and Reorder Rack toggle removal in code).
@@ -482,24 +495,28 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 
 ### 11.2 Socket.IO Protocol (`src/protocol/`)
 All client intents are validated via `zod` (`IntentSchema`) and acknowledged `{ ok: true, data? }` or `{ ok: false, code, message, details? }`:
-- **Intents:** `CREATE_ROOM`, `JOIN_ROOM`, `RESUME_SESSION`, `UPDATE_SETTINGS`, `SET_MEMBER_ROLE`, `SET_TURN_ORDER`, `ADD_PROXY` `{ name }`, `REMOVE_PROXY` `{ proxyId }`, `START_GAME`, `PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `HOST_SET_RACK`, `REORDER_RACK`, `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `BEGIN_ENDING`, `PROPOSE_EARLY_ENDING`, `VOTE_EARLY_ENDING` `{ accept }`, `CANCEL_ENDING`, `FINALIZE`, `SET_LEFTOVERS`, `KICK`, `TRANSFER_HOST`, `REMATCH`.
+- **Intents:** `CREATE_ROOM`, `JOIN_ROOM`, `RESUME_SESSION`, `UPDATE_SETTINGS`, `SET_MEMBER_ROLE`, `SET_TURN_ORDER`, `ADD_PROXY` `{ name }`, `REMOVE_PROXY` `{ proxyId }`, `START_GAME`, `PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `HOST_SET_RACK`, `REORDER_RACK`, `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `ADJUST_TIME`, `ADJUST_MOVE`, `RAISE_CHALLENGE` `{ targetSeq, challengerId? }`, `RESOLVE_MANUAL_CHALLENGE` `{ valid }`, `BEGIN_ENDING`, `PROPOSE_EARLY_ENDING`, `VOTE_EARLY_ENDING` `{ accept }`, `CANCEL_ENDING`, `FINALIZE`, `SET_LEFTOVERS`, `KICK`, `TRANSFER_HOST`, `REMATCH`, `BACK_TO_LOBBY`.
 - **Error codes:** `BAD_REQUEST`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_TAKEN`, `FORBIDDEN`, `WRONG_PHASE`, `NOT_YOUR_TURN`, `INVALID_MOVE`, `RATE_LIMITED`, `NOT_ENOUGH_PLAYERS`.
 - **Server pushes:** `state` (`RoomStateSnapshot` with `version, serverNowMs, roomCode, me, members, game, lobbySettings, earlyEndingVote?`), `rack_order` (`{ playerId, symbols }`), `kicked`, `room_closed`.
 
-### 11.3 REST API (`/api/tilesets`)
+### 11.3 REST API (`/api/tilesets`, `/api/dictionaries`)
 - `GET /api/tilesets?locale=&q=` (summaries with `canEdit`)
 - `GET /api/tilesets/:id`
 - `POST /api/tilesets` (requires `X-Owner-Key`, optional non-built-in UUID)
 - `PUT /api/tilesets/:id` (requires `X-Owner-Key` + `If-Match: <revision>`)
 - `DELETE /api/tilesets/:id` (requires `X-Owner-Key`)
+- `GET /api/dictionaries?locale=&q=` (metadata summaries only; never returns bulk word lists)
+- `POST /api/dictionaries` (upload custom `.txt` / parsed word list with `name`, `locale`; requires `X-Owner-Key`)
+- `POST /api/dictionaries/:id/check` (single-word check for Library outside active play)
+- `DELETE /api/dictionaries/:id` (requires `X-Owner-Key`; built-ins immutable)
 - Status codes: `400`, `403`, `404`, `409`, `413`, `429`.
 
 ### 11.4 Persistence, Limits & Architecture
 - **Persistence:**
-  - **`gameType: 'single'`:** browser storage, autosaved after every action, with JSON export/import for backup.
+  - **`gameType: 'single'`:** browser storage (`localStorage` for game/lobby autosave; IndexedDB for offline custom/built-in dictionaries), with JSON export/import for backup.
   - **`gameType: 'multi'`:** SQLite WAL (`better-sqlite3`) on the server.
 - **Single Node Service [D15, ENV-1, OPS-1]:** Express 4 + Vite/dist + Socket.IO + SQLite WAL on port `3000`.
-- **SQLite Tables:** `rooms(code, created_at, updated_at, settings_json)`, `members(room_code, member_id, token_hash, name, role, is_host)`, `events(room_code, seq, json, PRIMARY KEY(room_code, seq))`, `tile_sets(id, name, locale, direction, json, owner_key_hash, revision, created_at, updated_at)`. Persistence writes commit before in-memory room state updates; server restarts reconstruct rooms via `foldEvents`.
+- **SQLite Tables:** `rooms`, `members`, `events`, `tile_sets`, `dictionaries(id, name, locale, word_count, built_in, owner_key_hash, words_gz, created_at, updated_at)`. Persistence writes commit before in-memory room state updates; server restarts reconstruct rooms via `foldEvents`.
 - **Limits & Security:**
   - Room code alphabet: `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (5 chars, no look-alikes).
   - Caps: 200 live rooms, 4 players (logged-in + proxy) + 20 spectators per room, 24 h expiry with no connected members **[D13]**.
@@ -577,14 +594,47 @@ Scoring-mode wording in the UI follows the same table: "Manual" and "Auto" appea
 | **UNSPEC-1 & UI Updates** | `RackDock`, `HostBubbles`, `HostCtlModal`, `LogDrawer`, unified `Popup` blank modal, collapsible banner `Leave Room`, `"Duplicate & Edit"`, `BUILTIN_ARABIC_SET`, and `/preview` routes. | `DECISIONS.md`, `PROGRESS.md` |
 
 ### 14. Deferred Features
-> **Status:** ⏳ not started. Not built.
+> **Status:** Small Patch v1.3 (`ADJUST_TIME` & `ADJUST_MOVE`) promoted to active spec **`ADJ-1`**; stretch items below remain deferred.
 
-### 14.1 Small Patch v1.3 (`ADJUST_TIME` & `ADJUST_MOVE`, Deferred, Do Not Build Yet)
+### 14.1 Small Patch v1.3 (`ADJUST_TIME` & `ADJUST_MOVE` — Active `ADJ-1`)
 
-- **`ADJUST_TIME`:** Host only, `chess` mode only (else `BAD_REQUEST`). Sets a player's remaining bank (`0..7200` integer seconds); if their clock is running, it continues from the new value. Logged in audit log and CSV; not undoable. Does not alter Undo's current timer behavior.
-- **`ADJUST_MOVE`:** Host only. Edits an effective `MOVE`'s tile positions or blank letter assignments and re-scores all subsequent moves; if any later move becomes invalid, rejects the entire edit, names the first failing move, and changes nothing. When `trackTiles: true` or `distributionMode: 'auto'`, the same rack tiles must remain played. Undoable under strict LIFO.
+- **`ADJUST_TIME`:** Host only, active phases (`in_progress`, `paused`, `ending`), **`chess` and `fixed`** modes (rejected on `none`). Sets a player's remaining seconds (`0..7200` integer); if their clock is active, resets `carrySeconds = 0` and restarts from the new value (`turnStartedAtMs = status === 'in_progress' ? ev.atMs : null`). In `fixed`, sets a one-turn override for that player. Logged in audit log and CSV; not undoable. Does not alter Undo's current timer behavior.
+- **`ADJUST_MOVE`:** Host only, active phases (`in_progress`, `paused`, `ending`), **`off` and `manual`** modes (**disabled/`BAD_REQUEST` in `auto` mode**). Edits any effective `MOVE` (tile positions, non-blank symbols, blank ↔ non-blank toggles, or clearing to `0` tiles) under strict `TileSet` counting (`SYMBOL_OVER_COUNT`/`BLANK_OVER_COUNT` are hard rejections) and rack conservation in `manual`. Atomically validates and re-scores from `START` via dry-run; rejects naming the first failing turn if invalid. Mutates modified effective `MOVE` row(s) in place and appends a non-undoable `ADJUST_MOVE` audit log event.
 
 ### 14.2 Stretch Backlog
-- Host recovery PIN (if host loses browser `sessionToken`), optional challenge/dictionary integration, Playwright E2E suite across 3 browser contexts (including RTL fixture).
+- Host recovery PIN (if host loses browser `sessionToken`), Playwright E2E suite across 3 browser contexts (including RTL fixture).
+
+---
+
+## 15. Challenge System & Language-Tagged Dictionaries (v1.5 — Active `CHAL-1`)
+
+### 15.1 Lobby Preset, Dictionary & Challenge Configuration (`LobbySettings`, `ChallengeSettings`)
+- **`lobbyPreset?: 'tournament' | 'custom'`:** Header-level preset affecting all Lobby settings sections at once (new rooms and Single-Device lobbies default to `'tournament'`):
+  - **`tournament` (`Official Tournament`):** Built-in English (`builtin-en-100`) tile set, 15-minute Chess Clock (`mode: 'chess', seconds: 900, penaltyPerMinute: 0`), `scorelessTurnLimit: 6`, `distributionMode: 'off'`, Dictionary Judge On (`judgeMode: 'dictionary'`, `dictionaryId: 'builtin-en-wespa'`), `strictReject: false`, and Challenges On (`challengerScope: 'any_opponent'`, `windowMode: 'action'`, `rules: { validChallengerPts: 0, validChallengerBurn: true, validChallengedPts: 0, invalidChallengerPts: 0, invalidChallengedPts: 0 }`).
+  - **`custom` (`Custom`):** Switched automatically whenever any Lobby setting across any section is modified, or selected directly. Legacy challenge-only ruling presets are omitted from the Lobby Challenge UI; all outcome matrix values remain directly editable.
+- **Separated Dictionary & Word Judging vs. Challenge Rules:**
+  - **Dictionary & Word Judging:** Configures `judgeMode: 'dictionary' | 'manual'`, active language-matching `dictionaryId` / `dictionaryMeta`, and **`strictReject: boolean`** (`"Reject invalid words on submit"`, available when `judgeMode === 'dictionary'`). Built-in **English WESPA** (`builtin-en-wespa`, `locale: 'en'`, CSW21 279,076 words) is seeded from a compact compressed static asset (`public/dictionaries/builtin-en-wespa.txt.gz`). Users may upload `.txt` word lists tagged with a BCP-47 `locale`. Selecting a Tile Set prioritizes dictionaries matching its `locale`; if none exist, Lobby indicates no matching dictionary is available and defaults `judgeMode` to `'manual'`.
+  - **Strict Submit Rejection (`strictReject`):** When `judgeMode === 'dictionary'` and `strictReject` is `true`, post-play challenges are disabled (`enabled: false`, no `challengeWindow` is opened on `MOVE`, `RAISE_CHALLENGE` is rejected, and the Lobby Challenge Rules section is disabled). Both authoritative server `PLAY_MOVE` and offline `localPlayMove` evaluate every formed word against the active dictionary at submit time and reject moves with any unverified word (`INVALID_WORD`) with zero board, score, turn, or clock mutation.
+- **Challenge Rules (when `strictReject` is `false`):**
+  - `enabled: boolean`.
+  - `challengerScope: 'next_player' | 'any_opponent'`: controls who can challenge an open move before the window closes.
+  - `windowMode: 'action' | 'countdown'` (`windowSeconds`: integer `15..120`, default `30`):
+    - **`action`** (official rule): opens on any effective `MOVE`; closes when the next player logs any turn action (`PLAY_MOVE`, `PASS`, `EXCHANGE`, `SKIP_TURN`) or `FINALIZE`.
+    - **`countdown`**: opens on any effective `MOVE`; displays a non-prominent countdown (`N` seconds) and closes when the countdown reaches `0` OR **any player submits a `PLAY_MOVE`** (or `FINALIZE`). `PASS` / `EXCHANGE` / `SKIP_TURN` do not close `'countdown'`. Pausing the game freezes remaining window milliseconds (`pausedRemainingMs`).
+  - **Always-Expanded Outcome Matrix:**
+    - **Valid Words (Challenge Fails):** Challenger `{ validChallengerPts: -99..99, validChallengerBurn: boolean }`; Challenged Mover `{ validChallengedPts: -99..99 }`.
+    - **Invalid Word (Challenge Succeeds):** Challenger `{ invalidChallengerPts: -99..99 }`; Challenged Mover `{ invalidChallengedPts: -99..99, uneditable Void Move & Lose Turn }`.
+
+### 15.2 Pause Overlay & Adjudication Rules
+- **Pause Behavior (All Modes & Game Types):** Whenever `game.status === 'paused'` across all modes (`off`, `manual`, `auto`, Single-Device, Multi-Device), gameplay dims the entire interactive board/entry area and blocks all moves/turn actions, keeping only Host Pause/Resume controls and (if `pendingChallenge` is active) Host-only manual adjudication interactive above the overlay.
+- **`dictionary` Mode (`Judge On`):** Raises and resolves instantaneously via `CHALLENGE_RESOLVED` without pausing clocks. Checks every word in `targetMove.words` using locale-normalized uppercase matching; succeeds if *any* word is invalid, fails if *all* words are valid.
+- **`manual` Mode (`Judge Off`):** Emits `CHALLENGE_RAISED` which pauses the game using the exact Host Pause mechanism (`preChallengeStatus` preserved for `'in_progress'` or `'ending'`, clocks paused, countdown frozen). Only the Host sees the adjudication modal (`Words Valid — Challenge Fails` / `Word Invalid — Retract Move`). Submitting `RESOLVE_MANUAL_CHALLENGE` emits `CHALLENGE_RESOLVED` and automatically resumes the game (returning to `'ending'` if raised during `'ending'` and the move stood, or `'in_progress'` otherwise). While `pendingChallenge` is active, moves/passes/exchanges/finalize remain blocked.
+- **Final ("Out of Tiles") Move:** Opponents may challenge the final move on the `Out of tiles` modal or `EndingView` banner prior to `FINALIZE`. If Invalid, `'ending'` exits back to `'in_progress'` with the move retracted.
+- **`ADJUST_MOVE` Isolation:** `ADJUST_MOVE` is strictly an audit correction tool and neither opens, closes, nor interacts with challenge windows.
+
+### 15.3 Retraction, Turn Burn & Undo Semantics
+- **Invalid Word (`succeeded: true`):** Marks `targetSeq` retracted (`retractedMoveSeqs`), removes its tiles from `board`, subtracts `targetMove.score` (retaining spent clock time & overtime `penalty`), increments `consecutiveScoreless` by `+1`, restores racks (`manual`: restores `tiles` symbols; `auto`: removes available `drawn` symbols, restores `tiles`, and applies reshuffled `nextBagOrder`), exits `'ending'` if applicable, and applies `invalidChallengerPts` / `invalidChallengedPts`.
+- **Valid Words (`succeeded: false`):** `targetMove` stands; applies `validChallengerPts` / `validChallengedPts`. If `validChallengerBurn` is `true`, burns challenger's current turn immediately (closing their turn clock at `atMs`) if they are active in `'in_progress'`, or increments `queuedTurnBurns[challengerId]` so their upcoming turn skips automatically (displaying a non-hue `Burn Next Turn` cue on `Scoreboard`). Auto-burned skips increment `consecutiveScoreless` and deduct `0` clock time.
+- **Strict LIFO `UNDO`:** `CHALLENGE_RAISED` and `CHALLENGE_RESOLVED` are undoable via Host LIFO `UNDO` (deterministically restoring board, scores, racks, bag, turn pointer, pause/ending status, and queued burns from event replay).
 
 ---

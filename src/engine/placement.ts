@@ -16,6 +16,7 @@ export const MOVE_ERROR_MESSAGES: Record<MoveErrorCode, string> = {
   CENTER_REQUIRED: 'The first word must cover the center star.',
   NOT_CONNECTED: 'New tiles must connect to existing tiles on the board.',
   NO_WORD_FORMED: 'Placed tiles must form at least one word of two or more letters.',
+  INVALID_WORD: 'Word not found in dictionary.',
 };
 
 export type MoveValidationOutcome =

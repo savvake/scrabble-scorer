@@ -1,20 +1,28 @@
 import {create} from 'zustand';
 import {
+  adjustMoveCommand,
   adjustScoreCommand,
+  adjustTimeCommand,
   beginEndingCommand,
+  BUILTIN_WESPA_DICTIONARY_ID,
+  BUILTIN_WESPA_DICTIONARY_META,
   cancelEndingCommand,
   computeUnseenCounts,
+  DEFAULT_CHALLENGE_SETTINGS,
   exchangeCommand,
   finalizeCommand,
   foldEvents,
+  hostSetRackCommand,
+  normalizeChallengeSettings,
   normalizeRackSymbols,
   passCommand,
   pauseCommand,
   playMoveCommand,
+  raiseChallengeCommand,
+  resolveManualChallengeCommand,
   resumeCommand,
   setLeftoversCommand,
   setRackCommand,
-  hostSetRackCommand,
   skipTurnCommand,
   startGameCommand,
   swapRackSlots,
@@ -25,6 +33,7 @@ import {
 import {BUILTIN_ENGLISH_SET} from '../../engine/tileset.ts';
 import {validateName} from '../../engine/text.ts';
 import type {
+  ChallengeSettings,
   DistributionMode,
   GameEvent,
   GameSettings,
@@ -36,6 +45,10 @@ import type {
   TileSet,
   TimerSettings,
 } from '../../engine/types.ts';
+import {
+  getCachedDictionaryWords,
+  loadDictionaryWordsForLocalJudge,
+} from '../dictionaryStore.ts';
 import type {AckResponse} from '../../protocol/errors.ts';
 import type {ClientIntent} from '../../protocol/intents.ts';
 import type {CreateRoomAckData, JoinRoomAckData, RoomStateSnapshot} from '../../protocol/state.ts';
@@ -128,6 +141,7 @@ interface AppStoreState {
     scorelessTurnLimit?: number;
     distributionMode?: DistributionMode;
     trackTiles?: boolean;
+    challenge?: ChallengeSettings;
   }) => void;
   addLocalLobbyPlayer: (name: string) => {ok: boolean; message?: string};
   removeLocalLobbyPlayer: (playerId: PlayerId) => void;
@@ -139,6 +153,11 @@ interface AppStoreState {
   localPlayMove: (tiles: PlacedTile[]) => {ok: boolean; message?: string};
   localPass: () => {ok: boolean; message?: string};
   localExchange: (tileCount?: number, symbols?: string[]) => {ok: boolean; message?: string};
+  localRaiseChallenge: (
+    targetSeq?: number,
+    challengerId?: PlayerId,
+  ) => Promise<{ok: boolean; message?: string}>;
+  localResolveManualChallenge: (valid: boolean) => {ok: boolean; message?: string};
   localPause: () => void;
   localResume: () => void;
   localUndo: () => void;
@@ -148,6 +167,8 @@ interface AppStoreState {
     delta: number,
     reason: string,
   ) => {ok: boolean; message?: string};
+  localAdjustTime: (playerId: PlayerId, remainingSeconds: number) => {ok: boolean; message?: string};
+  localAdjustMove: (targetSeq: number, tiles: PlacedTile[]) => {ok: boolean; message?: string};
   localBeginEnding: (declaredBy?: PlayerId) => void;
   localCancelEnding: () => void;
   localSetLeftovers: (playerId: PlayerId, symbols: string[]) => {ok: boolean; message?: string};
@@ -209,6 +230,12 @@ export function createDefaultLocalLobby(): StoredLocalLobby {
         {id: 'local-1', name: 'Player 1', controllerMemberId: 'local'},
         {id: 'local-2', name: 'Player 2', controllerMemberId: 'local'},
       ],
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        dictionaryId: BUILTIN_WESPA_DICTIONARY_ID,
+        dictionaryMeta: BUILTIN_WESPA_DICTIONARY_META,
+        rules: {...DEFAULT_CHALLENGE_SETTINGS.rules},
+      },
     },
   };
 }
@@ -298,9 +325,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
                 pendingBlankSlotIndex: null,
                 bouncingRackIndex: null,
                 entryError: null,
+                ...(snap.game === null ? {cursor: null} : {}),
               }
             : {}),
-          viewModeOverride: state.room?.roomCode !== snap.roomCode ? null : state.viewModeOverride,
+          viewModeOverride:
+            state.room?.roomCode !== snap.roomCode || snap.game === null
+              ? null
+              : state.viewModeOverride,
         }));
       },
       onRackOrder: (update) => {
@@ -620,6 +651,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   clearCursor: () => set({cursor: null, entryError: null}),
 
   tapCell: (game, r, c) => {
+    if (game.status !== 'in_progress') return;
     const {draftTiles, draftSlotIndices, cursor, bouncingRackIndex} = get();
     if (bouncingRackIndex !== null) {
       const activePlayer = game.players[game.turnIndex];
@@ -664,6 +696,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     }),
 
   placeFromPalette: (game, symbol) => {
+    if (game.status !== 'in_progress') return;
     const {draftTiles, draftSlotIndices, cursor, blankPending, pendingBlankSlotIndex} = get();
     const res = placeSymbolAtCursor(
       game.board,
@@ -685,6 +718,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   placeFromRackSlot: (game, symbol, slotIndex) => {
+    if (game.status !== 'in_progress') return;
     if (symbol === '?') {
       set((s) => {
         if (s.blankPending && s.pendingBlankSlotIndex === slotIndex) {
@@ -717,6 +751,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   typeText: (game, text) => {
+    if (game.status !== 'in_progress') return;
     const {draftTiles, draftSlotIndices, cursor, blankPending, pendingBlankSlotIndex} = get();
     const res = applyTypedInputString(
       game.board,
@@ -782,12 +817,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const nextDistRaw = patch.distributionMode ?? prevSettings.distributionMode ?? 'off';
     const nextDist: DistributionMode =
       nextDistRaw === 'off' && patch.trackTiles === true ? 'manual' : nextDistRaw;
+    const nextChallenge =
+      patch.challenge !== undefined
+        ? normalizeChallengeSettings(patch.challenge)
+        : prevSettings.challenge;
     const nextSettings: LobbySettings = {
       ...prevSettings,
       tileSet: patch.tileSet ?? prevSettings.tileSet,
       timer: patch.timer ?? prevSettings.timer,
       scorelessTurnLimit: patch.scorelessTurnLimit ?? prevSettings.scorelessTurnLimit,
       distributionMode: nextDist,
+      ...(nextChallenge ? {challenge: nextChallenge} : {}),
     };
     const nextLobby: StoredLocalLobby = {lobbySettings: nextSettings};
     saveLocalLobby(nextLobby);
@@ -918,6 +958,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       scorelessTurnLimit: lobbySettings.scorelessTurnLimit,
       distributionMode: mode,
       ...(mode === 'manual' ? {trackTiles: true} : {}),
+      ...(lobbySettings.challenge
+        ? {challenge: normalizeChallengeSettings(lobbySettings.challenge)}
+        : {}),
     };
     get().startLocalGame(settings, players);
   },
@@ -959,7 +1002,22 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       return {ok: false, message: msg};
     }
     const active = localGame.players[localGame.turnIndex];
-    const outcome = playMoveCommand(localGame, active.id, tiles, active.memberId, Date.now());
+    let dictionaryWords: Set<string> | undefined;
+    const cfg = localGame.settings.challenge
+      ? normalizeChallengeSettings(localGame.settings.challenge)
+      : null;
+    if (cfg?.judgeMode === 'dictionary' && cfg.strictReject) {
+      const dictId = cfg.dictionaryId ?? BUILTIN_WESPA_DICTIONARY_ID;
+      dictionaryWords = getCachedDictionaryWords(dictId);
+    }
+    const outcome = playMoveCommand(
+      localGame,
+      active.id,
+      tiles,
+      active.memberId,
+      Date.now(),
+      {dictionaryWords},
+    );
     if (!outcome.ok) {
       set({actionError: outcome.message});
       return {ok: false, message: outcome.message};
@@ -1048,6 +1106,123 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       cursor: null,
       blankPending: false,
       pendingBlankSlotIndex: null,
+      actionError: null,
+    });
+    return {ok: true};
+  },
+
+  localRaiseChallenge: async (targetSeq, challengerId) => {
+    const initialGame = get().localGame;
+    if (!initialGame) {
+      const msg = 'No active local game.';
+      set({actionError: msg});
+      return {ok: false, message: msg};
+    }
+    const cfg = initialGame.settings.challenge
+      ? normalizeChallengeSettings(initialGame.settings.challenge)
+      : null;
+    let dictionaryWords: ReadonlySet<string> | undefined;
+    if (cfg?.enabled && cfg.judgeMode === 'dictionary') {
+      const dictId = cfg.dictionaryId ?? BUILTIN_WESPA_DICTIONARY_ID;
+      try {
+        const loaded = await loadDictionaryWordsForLocalJudge(dictId);
+        if (!loaded) {
+          const msg = 'Selected dictionary is not cached on this device.';
+          set({actionError: msg});
+          return {ok: false, message: msg};
+        }
+        dictionaryWords = loaded;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to load dictionary offline.';
+        set({actionError: msg});
+        return {ok: false, message: msg};
+      }
+    }
+
+    const {localGame, localEvents, localRackOrders} = get();
+    if (!localGame) {
+      const msg = 'No active local game.';
+      set({actionError: msg});
+      return {ok: false, message: msg};
+    }
+    const active = localGame.players[localGame.turnIndex];
+    const resolvedChallengerId = challengerId ?? active?.id;
+    const resolvedMemberId =
+      localGame.players.find((p) => p.id === resolvedChallengerId)?.memberId ?? 'local';
+    const outcome = raiseChallengeCommand(
+      localGame,
+      resolvedChallengerId,
+      resolvedMemberId,
+      Date.now(),
+      {
+        ...(targetSeq !== undefined ? {targetSeq} : {}),
+        ...(dictionaryWords ? {dictionaryWords} : {}),
+        rng: createCryptoRng(),
+      },
+    );
+    if (!outcome.ok) {
+      set({actionError: outcome.message});
+      return {ok: false, message: outcome.message};
+    }
+    const nextOrders = {...localRackOrders};
+    if (outcome.event.type === 'CHALLENGE_RESOLVED' && outcome.event.succeeded) {
+      delete nextOrders[outcome.event.challengedPlayerId];
+    }
+    const nextEvents = [...localEvents, outcome.event];
+    const nextGame = foldLocalGame(nextEvents, nextOrders);
+    saveLocalGame({settings: localGame.settings, players: localGame.players, events: nextEvents});
+    set({
+      localEvents: nextEvents,
+      localGame: nextGame,
+      localRackOrders: nextOrders,
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: null,
+      blankPending: false,
+      pendingBlankSlotIndex: null,
+      bouncingRackIndex: null,
+      entryError: null,
+      actionError: null,
+    });
+    return {ok: true};
+  },
+
+  localResolveManualChallenge: (valid) => {
+    const {localGame, localEvents, localRackOrders} = get();
+    if (!localGame) {
+      const msg = 'No active local game.';
+      set({actionError: msg});
+      return {ok: false, message: msg};
+    }
+    const outcome = resolveManualChallengeCommand(
+      localGame,
+      valid,
+      'host',
+      Date.now(),
+      createCryptoRng(),
+    );
+    if (!outcome.ok) {
+      set({actionError: outcome.message});
+      return {ok: false, message: outcome.message};
+    }
+    const nextOrders = {...localRackOrders};
+    if (outcome.event.type === 'CHALLENGE_RESOLVED' && outcome.event.succeeded) {
+      delete nextOrders[outcome.event.challengedPlayerId];
+    }
+    const nextEvents = [...localEvents, outcome.event];
+    const nextGame = foldLocalGame(nextEvents, nextOrders);
+    saveLocalGame({settings: localGame.settings, players: localGame.players, events: nextEvents});
+    set({
+      localEvents: nextEvents,
+      localGame: nextGame,
+      localRackOrders: nextOrders,
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: null,
+      blankPending: false,
+      pendingBlankSlotIndex: null,
+      bouncingRackIndex: null,
+      entryError: null,
       actionError: null,
     });
     return {ok: true};
@@ -1161,6 +1336,50 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set({
       localEvents: nextEvents,
       localGame: foldLocalGame(nextEvents, localRackOrders),
+      actionError: null,
+    });
+    return {ok: true};
+  },
+
+  localAdjustTime: (playerId, remainingSeconds) => {
+    const {localGame, localEvents, localRackOrders} = get();
+    if (!localGame) {
+      const msg = 'No active game.';
+      set({actionError: msg});
+      return {ok: false, message: msg};
+    }
+    const outcome = adjustTimeCommand(localGame, playerId, remainingSeconds, 'host', Date.now());
+    if (!outcome.ok) {
+      set({actionError: outcome.message});
+      return {ok: false, message: outcome.message};
+    }
+    const nextEvents = [...localEvents, outcome.event];
+    saveLocalGame({settings: localGame.settings, players: localGame.players, events: nextEvents});
+    set({
+      localEvents: nextEvents,
+      localGame: foldLocalGame(nextEvents, localRackOrders),
+      actionError: null,
+    });
+    return {ok: true};
+  },
+
+  localAdjustMove: (targetSeq, tiles) => {
+    const {localGame, localEvents} = get();
+    if (!localGame) {
+      const msg = 'No active game.';
+      set({actionError: msg});
+      return {ok: false, message: msg};
+    }
+    const outcome = adjustMoveCommand(localEvents, targetSeq, tiles, 'host', Date.now());
+    if (!outcome.ok) {
+      return {ok: false, message: outcome.message};
+    }
+    const nextEvents = [...outcome.updatedEvents, outcome.auditEvent];
+    saveLocalGame({settings: localGame.settings, players: localGame.players, events: nextEvents});
+    set({
+      localEvents: nextEvents,
+      localGame: foldLocalGame(nextEvents, {}),
+      localRackOrders: {},
       actionError: null,
     });
     return {ok: true};

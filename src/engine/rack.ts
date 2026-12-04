@@ -320,6 +320,10 @@ function redactEventsForViewer(
       }
       return ev;
     }
+    if (ev.type === 'CHALLENGE_RESOLVED' && ev.nextBagOrder !== undefined) {
+      const {nextBagOrder: _hiddenNextBag, ...rest} = ev;
+      return rest;
+    }
     return ev;
   });
 }

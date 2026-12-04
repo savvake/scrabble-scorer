@@ -10,10 +10,19 @@ import type {
 } from './types.ts';
 import {STANDARD_LAYOUT} from './layout.ts';
 import {scoreMove} from './scoring.ts';
-import {applyTurnEndClock} from './timer.ts';
+import {applyTurnEndClock, getPlayerRemainingSeconds} from './timer.ts';
 import {validateLeftoverSymbols} from './endgame.ts';
-import {getLatestUndoableEvent} from './reducer.ts';
-import {validateName} from './text.ts';
+import {
+  applySingleEffectiveEvent,
+  foldEvents,
+  getLatestUndoableEvent,
+  initFromStart,
+} from './reducer.ts';
+import {normalizeSymbol, validateName} from './text.ts';
+import {
+  evaluateWordsAgainstSet,
+  normalizeChallengeSettings,
+} from './dictionary.ts';
 import {
   buildShuffledBag,
   computeBagCounts,
@@ -92,6 +101,9 @@ export function playMoveCommand(
   tiles: PlacedTile[],
   byMemberId: MemberId,
   nowMs: number,
+  options?: {
+    dictionaryWords?: ReadonlySet<string>;
+  },
 ): CommandOutcome {
   if (state.status !== 'in_progress') {
     return {
@@ -116,6 +128,36 @@ export function playMoveCommand(
       message: scored.message,
       details: scored.code,
     };
+  }
+
+  const challengeCfg = state.settings.challenge
+    ? normalizeChallengeSettings(state.settings.challenge)
+    : null;
+  if (challengeCfg?.judgeMode === 'dictionary' && challengeCfg.strictReject) {
+    if (!options?.dictionaryWords) {
+      return {
+        ok: false,
+        code: 'BAD_REQUEST',
+        message: 'Active dictionary is not loaded for strict move validation.',
+      };
+    }
+    const evalRes = evaluateWordsAgainstSet(
+      scored.move.words,
+      options.dictionaryWords,
+      state.settings.tileSet.locale,
+    );
+    if (!evalRes.allValid) {
+      const invalidWords = evalRes.wordResults
+        .filter((w) => !w.valid)
+        .map((w) => w.text)
+        .join(', ');
+      return {
+        ok: false,
+        code: 'INVALID_MOVE',
+        message: `Word not found in dictionary: ${invalidWords || 'played word'}.`,
+        details: 'INVALID_WORD',
+      };
+    }
   }
 
   let drawn: string[] | undefined;
@@ -447,6 +489,13 @@ export function resumeCommand(
   if (state.status !== 'paused') {
     return {ok: false, code: 'WRONG_PHASE', message: 'Game is not paused.'};
   }
+  if (state.pendingChallenge) {
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'Resolve the pending challenge before resuming.',
+    };
+  }
   return {
     ok: true,
     event: {seq: nextSeq(state), atMs: nowMs, type: 'RESUME', byMemberId},
@@ -461,6 +510,13 @@ export function beginEndingCommand(
 ): CommandOutcome {
   if (state.status !== 'in_progress' && state.status !== 'paused') {
     return {ok: false, code: 'WRONG_PHASE', message: 'Game cannot enter ending from this state.'};
+  }
+  if (state.pendingChallenge) {
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'Resolve the pending challenge before ending.',
+    };
   }
   if (declaredBy !== undefined && !state.players.some((p) => p.id === declaredBy)) {
     return {ok: false, code: 'BAD_REQUEST', message: 'Unknown finisher player.'};
@@ -478,6 +534,13 @@ export function cancelEndingCommand(
 ): CommandOutcome {
   if (state.status !== 'ending') {
     return {ok: false, code: 'WRONG_PHASE', message: 'Game is not in ending phase.'};
+  }
+  if (state.pendingChallenge) {
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'Resolve the pending challenge first.',
+    };
   }
   return {
     ok: true,
@@ -497,6 +560,13 @@ export function setLeftoversCommand(
       ok: false,
       code: 'WRONG_PHASE',
       message: 'Leftover tiles can only be set while ending.',
+    };
+  }
+  if (state.pendingChallenge) {
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'Resolve the pending challenge before editing leftovers.',
     };
   }
   if (getDistributionMode(state.settings) === 'auto') {
@@ -633,8 +703,800 @@ export function finalizeCommand(
   if (state.status !== 'ending') {
     return {ok: false, code: 'WRONG_PHASE', message: 'Game must be in ending phase to finalize.'};
   }
+  if (state.pendingChallenge) {
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'Resolve the pending challenge before finalizing.',
+    };
+  }
   return {
     ok: true,
     event: {seq: nextSeq(state), atMs: nowMs, type: 'FINALIZE', byMemberId},
+  };
+}
+
+function buildAutoRetractBagOrder(
+  state: GameState,
+  targetMove: Extract<GameEvent, {type: 'MOVE'}>,
+  rng?: RngFn,
+): {ok: true; nextBagOrder?: string[]} | {ok: false; message: string} {
+  if (getDistributionMode(state.settings) !== 'auto') {
+    return {ok: true};
+  }
+  if (!rng) {
+    return {ok: false, message: 'Server RNG is required to retract tiles in Auto Deal mode.'};
+  }
+  const moverRack = state.racks?.[targetMove.playerId] ?? [];
+  const tempRack = [...moverRack];
+  const returnedToBag: string[] = [];
+  for (const drawnSym of targetMove.drawn ?? []) {
+    const idx = tempRack.indexOf(drawnSym);
+    if (idx !== -1) {
+      tempRack.splice(idx, 1);
+      returnedToBag.push(drawnSym);
+    }
+  }
+  const nextBagOrder = shuffleWithRng([...(state.bag ?? []), ...returnedToBag], rng);
+  return {ok: true, nextBagOrder};
+}
+
+export function raiseChallengeCommand(
+  state: GameState,
+  challengerId: PlayerId | undefined,
+  byMemberId: MemberId,
+  nowMs: number,
+  options?: {
+    targetSeq?: number;
+    dictionaryWords?: ReadonlySet<string>;
+    rng?: RngFn;
+  },
+): CommandOutcome {
+  const cfg = state.settings.challenge ? normalizeChallengeSettings(state.settings.challenge) : null;
+  if (!cfg || !cfg.enabled) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Challenges are disabled for this game.'};
+  }
+  if (state.status !== 'in_progress' && state.status !== 'ending') {
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'Challenges cannot be raised while paused or finished.',
+    };
+  }
+  if (state.pendingChallenge) {
+    return {ok: false, code: 'WRONG_PHASE', message: 'A challenge is already pending Host ruling.'};
+  }
+  const win = state.challengeWindow;
+  if (!win) {
+    return {ok: false, code: 'WRONG_PHASE', message: 'No move is currently open to challenge.'};
+  }
+  if (options?.targetSeq !== undefined && options.targetSeq !== win.targetSeq) {
+    return {ok: false, code: 'WRONG_PHASE', message: 'The challenge window for that move has closed.'};
+  }
+  if (cfg.windowMode === 'countdown' && win.expiresAtMs !== null && nowMs > win.expiresAtMs) {
+    return {ok: false, code: 'WRONG_PHASE', message: 'The challenge countdown has expired.'};
+  }
+
+  const targetMove = state.events.find(
+    (e): e is Extract<GameEvent, {type: 'MOVE'}> => e.type === 'MOVE' && e.seq === win.targetSeq,
+  );
+  if (!targetMove || (state.retractedMoveSeqs ?? []).includes(targetMove.seq)) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Challenged move could not be found.'};
+  }
+
+  const activePlayer = state.players[state.turnIndex];
+  const resolvedChallengerId = challengerId ?? activePlayer?.id;
+  if (!resolvedChallengerId || !state.players.some((p) => p.id === resolvedChallengerId)) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Unknown challenger.'};
+  }
+  if (resolvedChallengerId === targetMove.playerId) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'A player cannot challenge their own move.'};
+  }
+  if (cfg.challengerScope === 'next_player' && resolvedChallengerId !== activePlayer?.id) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Only the next player in turn order may challenge.',
+    };
+  }
+
+  if (cfg.judgeMode === 'manual') {
+    return {
+      ok: true,
+      event: {
+        seq: nextSeq(state),
+        atMs: nowMs,
+        type: 'CHALLENGE_RAISED',
+        targetSeq: targetMove.seq,
+        challengerId: resolvedChallengerId,
+        challengedPlayerId: targetMove.playerId,
+        byMemberId,
+      },
+    };
+  }
+
+  if (!options?.dictionaryWords) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Active dictionary is not loaded for automatic judging.',
+    };
+  }
+
+  const evalRes = evaluateWordsAgainstSet(
+    targetMove.words,
+    options.dictionaryWords,
+    state.settings.tileSet.locale,
+  );
+  const succeeded = evalRes.succeeded;
+  const challengerDelta = succeeded
+    ? cfg.rules.invalidChallengerPts
+    : cfg.rules.validChallengerPts;
+  const challengedDelta = succeeded
+    ? cfg.rules.invalidChallengedPts
+    : cfg.rules.validChallengedPts;
+  const challengerTurnBurned = !succeeded && cfg.rules.validChallengerBurn;
+
+  let nextBagOrder: string[] | undefined;
+  if (succeeded) {
+    const bagRes = buildAutoRetractBagOrder(state, targetMove, options?.rng);
+    if (!bagRes.ok) {
+      return {ok: false, code: 'BAD_REQUEST', message: bagRes.message};
+    }
+    nextBagOrder = bagRes.nextBagOrder;
+  }
+
+  let elapsedSeconds: number | undefined;
+  let penalty: number | undefined;
+  if (
+    !succeeded &&
+    challengerTurnBurned &&
+    state.status === 'in_progress' &&
+    activePlayer?.id === resolvedChallengerId
+  ) {
+    const clockRes = applyTurnEndClock(
+      state.clock,
+      resolvedChallengerId,
+      state.settings.timer,
+      nowMs,
+    );
+    elapsedSeconds = clockRes.elapsedSeconds;
+    penalty = clockRes.penalty;
+  }
+
+  return {
+    ok: true,
+    event: {
+      seq: nextSeq(state),
+      atMs: nowMs,
+      type: 'CHALLENGE_RESOLVED',
+      targetSeq: targetMove.seq,
+      challengerId: resolvedChallengerId,
+      challengedPlayerId: targetMove.playerId,
+      mode: 'dictionary',
+      wordResults: evalRes.wordResults,
+      succeeded,
+      challengerDelta,
+      challengedDelta,
+      challengerTurnBurned,
+      ...(nextBagOrder !== undefined ? {nextBagOrder} : {}),
+      ...(elapsedSeconds !== undefined ? {elapsedSeconds} : {}),
+      ...(penalty !== undefined ? {penalty} : {}),
+      byMemberId,
+    },
+  };
+}
+
+export function resolveManualChallengeCommand(
+  state: GameState,
+  valid: boolean,
+  byMemberId: MemberId,
+  nowMs: number,
+  rng?: RngFn,
+): CommandOutcome {
+  const cfg = state.settings.challenge ? normalizeChallengeSettings(state.settings.challenge) : null;
+  if (!cfg || !cfg.enabled) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Challenges are disabled for this game.'};
+  }
+  const pending = state.pendingChallenge;
+  if (!pending) {
+    return {ok: false, code: 'WRONG_PHASE', message: 'No manual challenge is currently pending.'};
+  }
+
+  const targetMove = state.events.find(
+    (e): e is Extract<GameEvent, {type: 'MOVE'}> => e.type === 'MOVE' && e.seq === pending.targetSeq,
+  );
+  if (!targetMove) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Challenged move could not be found.'};
+  }
+
+  const succeeded = !valid;
+  const challengerDelta = succeeded
+    ? cfg.rules.invalidChallengerPts
+    : cfg.rules.validChallengerPts;
+  const challengedDelta = succeeded
+    ? cfg.rules.invalidChallengedPts
+    : cfg.rules.validChallengedPts;
+  const challengerTurnBurned = !succeeded && cfg.rules.validChallengerBurn;
+
+  let nextBagOrder: string[] | undefined;
+  if (succeeded) {
+    const bagRes = buildAutoRetractBagOrder(state, targetMove, rng);
+    if (!bagRes.ok) {
+      return {ok: false, code: 'BAD_REQUEST', message: bagRes.message};
+    }
+    nextBagOrder = bagRes.nextBagOrder;
+  }
+
+  const activePlayer = state.players[state.turnIndex];
+  let elapsedSeconds: number | undefined;
+  let penalty: number | undefined;
+  if (
+    !succeeded &&
+    challengerTurnBurned &&
+    pending.preChallengeStatus === 'in_progress' &&
+    activePlayer?.id === pending.challengerId
+  ) {
+    const clockRes = applyTurnEndClock(
+      state.clock,
+      pending.challengerId,
+      state.settings.timer,
+      nowMs,
+    );
+    elapsedSeconds = clockRes.elapsedSeconds;
+    penalty = clockRes.penalty;
+  }
+
+  return {
+    ok: true,
+    event: {
+      seq: nextSeq(state),
+      atMs: nowMs,
+      type: 'CHALLENGE_RESOLVED',
+      targetSeq: pending.targetSeq,
+      challengerId: pending.challengerId,
+      challengedPlayerId: pending.challengedPlayerId,
+      mode: 'manual',
+      wordResults: pending.words.map((w) => ({text: w.text, valid})),
+      succeeded,
+      challengerDelta,
+      challengedDelta,
+      challengerTurnBurned,
+      ...(nextBagOrder !== undefined ? {nextBagOrder} : {}),
+      ...(elapsedSeconds !== undefined ? {elapsedSeconds} : {}),
+      ...(penalty !== undefined ? {penalty} : {}),
+      byMemberId,
+    },
+  };
+}
+
+export function adjustTimeCommand(
+  state: GameState,
+  playerId: PlayerId,
+  remainingSeconds: number,
+  byMemberId: MemberId,
+  nowMs: number,
+): CommandOutcome {
+  if (state.status !== 'in_progress' && state.status !== 'paused' && state.status !== 'ending') {
+    return {ok: false, code: 'WRONG_PHASE', message: 'Cannot adjust time in this phase.'};
+  }
+  if (state.settings.timer.mode === 'none') {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Timer is disabled; time adjustments require Chess or Fixed timer mode.',
+    };
+  }
+  if (!state.players.some((p) => p.id === playerId)) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Unknown player.'};
+  }
+  if (!Number.isInteger(remainingSeconds) || remainingSeconds < 0 || remainingSeconds > 7200) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Remaining seconds must be an integer between 0 and 7200.',
+    };
+  }
+  const activePlayer = state.players[state.turnIndex];
+  const isPausedOrEnding = state.status === 'paused' || state.status === 'ending';
+  const previousRemainingSeconds = Math.max(
+    0,
+    Math.round(
+      getPlayerRemainingSeconds(
+        state.clock,
+        activePlayer?.id,
+        playerId,
+        state.settings.timer,
+        nowMs,
+        isPausedOrEnding,
+      ),
+    ),
+  );
+  return {
+    ok: true,
+    event: {
+      seq: nextSeq(state),
+      atMs: nowMs,
+      type: 'ADJUST_TIME',
+      playerId,
+      remainingSeconds,
+      previousRemainingSeconds,
+      byMemberId,
+    },
+  };
+}
+
+export type AdjustMoveOutcome =
+  | {
+      ok: true;
+      updatedEvents: GameEvent[];
+      modifiedMoves: Extract<GameEvent, {type: 'MOVE'}>[];
+      auditEvent: Extract<GameEvent, {type: 'ADJUST_MOVE'}>;
+      nextState: GameState;
+    }
+  | {
+      ok: false;
+      code: CommandErrorCode;
+      message: string;
+      failingSeq?: number;
+      details?: MoveErrorCode;
+    };
+
+export type AdjustMovePreviewOutcome =
+  | {
+      ok: true;
+      previousScore: number;
+      newScore: number;
+      previousWords: string[];
+      newWords: string[];
+      cleared: boolean;
+      nextState: GameState;
+    }
+  | {
+      ok: false;
+      code: CommandErrorCode;
+      message: string;
+      failingSeq?: number;
+      details?: MoveErrorCode;
+    };
+
+function normalizeAndSortTiles(tiles: PlacedTile[], locale: string): PlacedTile[] {
+  return [...tiles]
+    .map((t) => ({
+      r: t.r,
+      c: t.c,
+      symbol: normalizeSymbol(t.symbol, locale),
+      blank: Boolean(t.blank),
+    }))
+    .sort((a, b) => a.r - b.r || a.c - b.c);
+}
+
+function placedTilesEqual(a: PlacedTile[], b: PlacedTile[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i]!.r !== b[i]!.r ||
+      a[i]!.c !== b[i]!.c ||
+      a[i]!.symbol !== b[i]!.symbol ||
+      a[i]!.blank !== b[i]!.blank
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function runAdjustMoveDryRun(
+  events: GameEvent[],
+  targetSeq: number,
+  rawTiles: PlacedTile[],
+  byMemberId: MemberId,
+  nowMs: number,
+  options?: {skipRackValidation?: boolean; allowUnchanged?: boolean},
+): AdjustMoveOutcome {
+  const currentState = foldEvents(events);
+  if (!currentState) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Game has not started.'};
+  }
+  if (
+    currentState.status !== 'in_progress' &&
+    currentState.status !== 'paused' &&
+    currentState.status !== 'ending'
+  ) {
+    return {ok: false, code: 'WRONG_PHASE', message: 'Cannot adjust moves in this phase.'};
+  }
+  const mode = getDistributionMode(currentState.settings);
+  if (mode === 'auto') {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Move adjustment is disabled in Auto Deal mode.',
+    };
+  }
+
+  const undoneSet = new Set(currentState.undoneSeqs);
+  const retractedSet = new Set(currentState.retractedMoveSeqs ?? []);
+  const targetIndex = events.findIndex((e) => e.seq === targetSeq);
+  const targetRaw = targetIndex >= 0 ? events[targetIndex] : undefined;
+  if (!targetRaw || targetRaw.type !== 'MOVE' || undoneSet.has(targetRaw.seq)) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Target move was not found or has already been undone.',
+    };
+  }
+  if (retractedSet.has(targetRaw.seq)) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Cannot adjust a move that was retracted by a challenge.',
+    };
+  }
+
+  const start = events[0];
+  if (!start || start.type !== 'START') {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Missing START event.'};
+  }
+
+  const tileSet = currentState.settings.tileSet;
+  const skipRacks = Boolean(options?.skipRackValidation);
+  const strictManualRacks = mode === 'manual' && !skipRacks;
+  const normalizedTargetTiles = normalizeAndSortTiles(rawTiles, tileSet.locale);
+  const normalizedOriginalTiles = normalizeAndSortTiles(targetRaw.tiles, tileSet.locale);
+
+  if (!options?.allowUnchanged && placedTilesEqual(normalizedTargetTiles, normalizedOriginalTiles)) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'No changes were made to the move.',
+    };
+  }
+
+  const playerNameMap = new Map(currentState.players.map((p) => [p.id, p.name]));
+  const playerLabel = (pid: PlayerId) => playerNameMap.get(pid) ?? 'Player';
+
+  const workingEvents: GameEvent[] = events.map((e) => ({...e}));
+  const modifiedMovesMap = new Map<number, Extract<GameEvent, {type: 'MOVE'}>>();
+  const priorRacksBySeq = new Map<number, string[]>();
+  const activeUndone = new Set<number>();
+  let replayState = initFromStart(start);
+
+  const eventBySeq = new Map<number, GameEvent>();
+  for (const e of workingEvents) {
+    eventBySeq.set(e.seq, e);
+  }
+
+  for (let i = 1; i < workingEvents.length; i++) {
+    const ev = workingEvents[i]!;
+    if (ev.type === 'SET_RACK' || ev.type === 'HOST_SET_RACK') {
+      priorRacksBySeq.set(ev.seq, [...(replayState.racks?.[ev.playerId] ?? [])]);
+    }
+
+    if (ev.type === 'UNDO') {
+      activeUndone.add(ev.targetSeq);
+      const target = eventBySeq.get(ev.targetSeq);
+      const prevStatus = replayState.status;
+      const prevClock = replayState.clock;
+
+      const rebuilt = initFromStart(start);
+      for (let j = 1; j < i; j++) {
+        const prevEv = workingEvents[j]!;
+        if (prevEv.type === 'UNDO' || activeUndone.has(prevEv.seq)) continue;
+        applySingleEffectiveEvent(rebuilt, prevEv, priorRacksBySeq);
+      }
+
+      if (target && (target.type === 'MOVE' || target.type === 'PASS' || target.type === 'EXCHANGE' || target.type === 'SKIP_TURN')) {
+        rebuilt.status = prevStatus === 'paused' ? 'paused' : 'in_progress';
+        rebuilt.clock = {
+          banks: {...rebuilt.clock.banks},
+          carrySeconds: target.elapsedSeconds,
+          turnStartedAtMs:
+            rebuilt.settings.timer.mode === 'none' || rebuilt.status === 'paused' ? null : ev.atMs,
+          cumulativeOvertime: {...rebuilt.clock.cumulativeOvertime},
+          ...(rebuilt.clock.fixedOverrides ? {fixedOverrides: {...rebuilt.clock.fixedOverrides}} : {}),
+        };
+      } else {
+        rebuilt.status = prevStatus;
+        rebuilt.clock = {
+          banks: {...prevClock.banks},
+          carrySeconds: prevClock.carrySeconds,
+          turnStartedAtMs: prevClock.turnStartedAtMs,
+          cumulativeOvertime: {...prevClock.cumulativeOvertime},
+          ...(prevClock.fixedOverrides ? {fixedOverrides: {...prevClock.fixedOverrides}} : {}),
+        };
+      }
+      replayState = rebuilt;
+      continue;
+    }
+
+    // Events before targetSeq or already-undone effective events do not need re-validation
+    if (i < targetIndex || undoneSet.has(ev.seq)) {
+      applySingleEffectiveEvent(replayState, ev, priorRacksBySeq);
+      continue;
+    }
+
+    if (ev.type === 'MOVE') {
+      const candidateTiles = ev.seq === targetSeq ? normalizedTargetTiles : ev.tiles;
+      let nextMoveEvent: Extract<GameEvent, {type: 'MOVE'}>;
+
+      if (candidateTiles.length === 0) {
+        nextMoveEvent = {
+          ...ev,
+          tiles: [],
+          words: [],
+          score: 0,
+          bingo: false,
+        };
+      } else {
+        const scored = scoreMove(replayState.board, STANDARD_LAYOUT, tileSet, candidateTiles);
+        if (!scored.ok) {
+          return {
+            ok: false,
+            code: 'INVALID_MOVE',
+            failingSeq: ev.seq,
+            details: scored.code,
+            message:
+              ev.seq === targetSeq
+                ? scored.message
+                : `Move #${ev.seq} (${playerLabel(ev.playerId)}) becomes invalid: ${scored.message}`,
+          };
+        }
+
+        // Strict counting enforced across ALL modes (including 'off' where warnings become hard rejections)
+        const countWarn = scored.move.warnings.find(
+          (w) => w.code === 'SYMBOL_OVER_COUNT' || w.code === 'BLANK_OVER_COUNT',
+        );
+        if (countWarn) {
+          return {
+            ok: false,
+            code: 'INVALID_MOVE',
+            failingSeq: ev.seq,
+            message:
+              ev.seq === targetSeq
+                ? countWarn.message
+                : `Move #${ev.seq} (${playerLabel(ev.playerId)}) exceeds tile count: ${countWarn.message}`,
+          };
+        }
+
+        if (strictManualRacks && replayState.racks) {
+          const rack = replayState.racks[ev.playerId] ?? [];
+          const rackCheck = consumeRackForMove(rack, scored.normalizedTiles, tileSet.locale);
+          if (!rackCheck.ok) {
+            return {
+              ok: false,
+              code: 'INVALID_MOVE',
+              failingSeq: ev.seq,
+              message:
+                ev.seq === targetSeq
+                  ? `${playerLabel(ev.playerId)}'s rack does not contain "${rackCheck.missing}".`
+                  : `Move #${ev.seq} (${playerLabel(ev.playerId)}) fails rack check: missing "${rackCheck.missing}".`,
+            };
+          }
+        }
+
+        nextMoveEvent = {
+          ...ev,
+          tiles: scored.normalizedTiles,
+          words: scored.move.words,
+          score: scored.move.total,
+          bingo: scored.move.bingo,
+        };
+      }
+
+      const changed =
+        ev.seq === targetSeq ||
+        nextMoveEvent.score !== ev.score ||
+        nextMoveEvent.bingo !== ev.bingo ||
+        nextMoveEvent.words.length !== ev.words.length ||
+        nextMoveEvent.words.some(
+          (w, idx) => w.text !== ev.words[idx]?.text || w.score !== ev.words[idx]?.score,
+        );
+
+      workingEvents[i] = nextMoveEvent;
+      eventBySeq.set(nextMoveEvent.seq, nextMoveEvent);
+      if (changed) {
+        modifiedMovesMap.set(nextMoveEvent.seq, nextMoveEvent);
+      }
+      applySingleEffectiveEvent(replayState, nextMoveEvent, priorRacksBySeq);
+      continue;
+    }
+
+    if (strictManualRacks && replayState.racks) {
+      if (ev.type === 'EXCHANGE' && ev.symbols && ev.symbols.length > 0) {
+        const rack = replayState.racks[ev.playerId] ?? [];
+        const exCheck = consumeRackForExchange(rack, ev.symbols, tileSet.locale);
+        if (!exCheck.ok) {
+          return {
+            ok: false,
+            code: 'INVALID_MOVE',
+            failingSeq: ev.seq,
+            message: `Turn #${ev.seq} (${playerLabel(ev.playerId)}) exchange fails rack check: missing "${exCheck.missing}".`,
+          };
+        }
+        const bagTotal = getBagTotal(
+          computeBagCounts(tileSet, replayState.board, replayState.racks),
+        );
+        if (ev.symbols.length > bagTotal) {
+          return {
+            ok: false,
+            code: 'INVALID_MOVE',
+            failingSeq: ev.seq,
+            message: `Turn #${ev.seq} (${playerLabel(ev.playerId)}) exchange exceeds remaining bag (${bagTotal} left).`,
+          };
+        }
+      } else if (ev.type === 'SET_RACK' || ev.type === 'HOST_SET_RACK' || ev.type === 'SET_LEFTOVERS') {
+        const check = validateRackSymbols(
+          ev.symbols,
+          tileSet,
+          replayState.board,
+          replayState.racks,
+          ev.playerId,
+        );
+        if (!check.ok) {
+          return {
+            ok: false,
+            code: 'INVALID_MOVE',
+            failingSeq: ev.seq,
+            message: `Turn #${ev.seq} (${playerLabel(ev.playerId)}): ${check.message}`,
+          };
+        }
+      }
+    }
+
+    applySingleEffectiveEvent(replayState, ev, priorRacksBySeq);
+  }
+
+  const updatedTarget = eventBySeq.get(targetSeq) as Extract<GameEvent, {type: 'MOVE'}>;
+  const auditEvent: Extract<GameEvent, {type: 'ADJUST_MOVE'}> = {
+    seq: nextSeq(currentState),
+    atMs: nowMs,
+    type: 'ADJUST_MOVE',
+    targetSeq,
+    playerId: targetRaw.playerId,
+    previousWords: targetRaw.words.map((w) => w.text),
+    newWords: updatedTarget.words.map((w) => w.text),
+    previousScore: targetRaw.score,
+    newScore: updatedTarget.score,
+    ...(updatedTarget.tiles.length === 0 ? {cleared: true} : {}),
+    byMemberId,
+  };
+
+  const nextState = foldEvents([...workingEvents, auditEvent]);
+  if (!nextState) {
+    return {ok: false, code: 'BAD_REQUEST', message: 'Failed to rebuild game state.'};
+  }
+
+  return {
+    ok: true,
+    updatedEvents: workingEvents,
+    modifiedMoves: Array.from(modifiedMovesMap.values()),
+    auditEvent,
+    nextState,
+  };
+}
+
+export function adjustMoveCommand(
+  events: GameEvent[],
+  targetSeq: number,
+  tiles: PlacedTile[],
+  byMemberId: MemberId,
+  nowMs: number,
+): AdjustMoveOutcome {
+  return runAdjustMoveDryRun(events, targetSeq, tiles, byMemberId, nowMs, {
+    skipRackValidation: false,
+    allowUnchanged: false,
+  });
+}
+
+export function previewAdjustMove(
+  events: GameEvent[],
+  targetSeq: number,
+  tiles: PlacedTile[],
+  options?: {skipRackValidation?: boolean},
+): AdjustMovePreviewOutcome {
+  const res = runAdjustMoveDryRun(events, targetSeq, tiles, 'preview', 0, {
+    skipRackValidation: options?.skipRackValidation,
+    allowUnchanged: true,
+  });
+  if (!res.ok) {
+    return res;
+  }
+  return {
+    ok: true,
+    previousScore: res.auditEvent.previousScore,
+    newScore: res.auditEvent.newScore,
+    previousWords: res.auditEvent.previousWords,
+    newWords: res.auditEvent.newWords,
+    cleared: Boolean(res.auditEvent.cleared),
+    nextState: res.nextState,
+  };
+}
+
+export function getPreMoveContext(
+  events: GameEvent[],
+  targetSeq: number,
+):
+  | {
+      ok: true;
+      preState: GameState;
+      targetEvent: Extract<GameEvent, {type: 'MOVE'}>;
+      postMoveCells: Set<string>;
+      postMoveBoard: GameState['board'];
+    }
+  | {ok: false; message: string} {
+  const currentState = foldEvents(events);
+  if (!currentState) {
+    return {ok: false, message: 'Game has not started.'};
+  }
+  const undoneSet = new Set(currentState.undoneSeqs);
+  const targetIndex = events.findIndex((e) => e.seq === targetSeq);
+  const target = targetIndex >= 0 ? events[targetIndex] : undefined;
+  if (!target || target.type !== 'MOVE' || undoneSet.has(target.seq)) {
+    return {ok: false, message: 'Target move was not found or has already been undone.'};
+  }
+
+  // Build board immediately before targetSeq by replaying all effective events prior to targetIndex
+  const start = events[0];
+  if (!start || start.type !== 'START') {
+    return {ok: false, message: 'Missing START event.'};
+  }
+  const priorRacksBySeq = new Map<number, string[]>();
+  const activeUndone = new Set<number>();
+  let preCore = initFromStart(start);
+  const eventBySeq = new Map(events.map((e) => [e.seq, e]));
+
+  for (let i = 1; i < targetIndex; i++) {
+    const ev = events[i]!;
+    if (ev.type === 'SET_RACK' || ev.type === 'HOST_SET_RACK') {
+      priorRacksBySeq.set(ev.seq, [...(preCore.racks?.[ev.playerId] ?? [])]);
+    }
+    if (ev.type === 'UNDO') {
+      activeUndone.add(ev.targetSeq);
+      const undoTarget = eventBySeq.get(ev.targetSeq);
+      const prevStatus = preCore.status;
+      const prevClock = preCore.clock;
+      const rebuilt = initFromStart(start);
+      for (let j = 1; j < i; j++) {
+        const prevEv = events[j]!;
+        if (prevEv.type === 'UNDO' || activeUndone.has(prevEv.seq)) continue;
+        applySingleEffectiveEvent(rebuilt, prevEv, priorRacksBySeq);
+      }
+      rebuilt.status =
+        undoTarget && (undoTarget.type === 'MOVE' || undoTarget.type === 'PASS' || undoTarget.type === 'EXCHANGE' || undoTarget.type === 'SKIP_TURN')
+          ? prevStatus === 'paused'
+            ? 'paused'
+            : 'in_progress'
+          : prevStatus;
+      rebuilt.clock = {...prevClock};
+      preCore = rebuilt;
+    } else if (!undoneSet.has(ev.seq)) {
+      applySingleEffectiveEvent(preCore, ev, priorRacksBySeq);
+    }
+  }
+
+  const preState: GameState = {
+    ...preCore,
+    events: events.slice(0, targetIndex),
+    undoneSeqs: currentState.undoneSeqs.filter((s) => s < targetSeq),
+  };
+
+  const postMoveCells = new Set<string>();
+  const postMoveBoard: GameState['board'] = currentState.board.map((row) =>
+    row.map((cell) => (cell && cell.moveSeq > targetSeq ? {...cell} : null)),
+  );
+  for (let r = 0; r < postMoveBoard.length; r++) {
+    for (let c = 0; c < postMoveBoard[r]!.length; c++) {
+      if (postMoveBoard[r]![c] !== null) {
+        postMoveCells.add(`${r},${c}`);
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    preState,
+    targetEvent: target,
+    postMoveCells,
+    postMoveBoard,
   };
 }

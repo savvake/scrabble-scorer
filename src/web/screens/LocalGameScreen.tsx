@@ -38,11 +38,15 @@ export const LocalGameScreen: React.FC = () => {
     localPlayMove,
     localPass,
     localExchange,
+    localRaiseChallenge,
+    localResolveManualChallenge,
     localPause,
     localResume,
     localUndo,
     localSkipTurn,
     localAdjustScore,
+    localAdjustTime,
+    localAdjustMove,
     localBeginEnding,
     localCancelEnding,
     localSetLeftovers,
@@ -77,6 +81,8 @@ export const LocalGameScreen: React.FC = () => {
           scorelessTurnLimit: patch.scorelessTurnLimit,
           distributionMode: patch.distributionMode,
           ...(patch.trackTiles !== undefined ? {trackTiles: patch.trackTiles} : {}),
+          ...(patch.lobbyPreset !== undefined ? {lobbyPreset: patch.lobbyPreset} : {}),
+          ...(patch.challenge !== undefined ? {challenge: patch.challenge} : {}),
         }),
       onAddLocalPlayer: (name) => addLocalLobbyPlayer(name),
       onRemoveLocalPlayer: (playerId) => removeLocalLobbyPlayer(playerId),
@@ -109,11 +115,16 @@ export const LocalGameScreen: React.FC = () => {
         <EndingView
           game={localGame}
           isHost
+          localMode
           actionError={actionError}
           onClearError={clearActionError}
           onSetLeftovers={(pid, syms) => localSetLeftovers(pid, syms)}
           onCancelEnding={localCancelEnding}
           onFinalize={localFinalize}
+          onRaiseChallenge={(targetSeq, challengerId) =>
+            localRaiseChallenge(targetSeq, challengerId)
+          }
+          onResolveManualChallenge={(valid) => localResolveManualChallenge(valid)}
         />
       );
     }
@@ -122,11 +133,16 @@ export const LocalGameScreen: React.FC = () => {
         <ResultsView
           game={localGame}
           isHost
+          actionError={actionError}
+          onClearError={clearActionError}
           onRematch={() => {
             setUnlockedTurnRef(null);
             localRematch();
           }}
-          onExit={clearLocalGame}
+          onBackToLobby={() => {
+            setUnlockedTurnRef(null);
+            clearLocalGame();
+          }}
         />
       );
     }
@@ -150,7 +166,6 @@ export const LocalGameScreen: React.FC = () => {
           clockOffsetMs={0}
           localMode
           rackLocked={rackLocked}
-          onResetLocalGame={clearLocalGame}
           onRevealRack={() =>
             setUnlockedTurnRef({
               startSeq: startEv?.seq,
@@ -160,14 +175,22 @@ export const LocalGameScreen: React.FC = () => {
             })
           }
           onLockRack={() => setUnlockedTurnRef(null)}
-          onSubmitMove={(tiles) => localPlayMove(tiles)}
+          onSubmitMove={(tiles) => {
+            void localPlayMove(tiles);
+          }}
           onPass={localPass}
           onExchange={(tileCount, symbols) => localExchange(tileCount, symbols)}
+          onRaiseChallenge={(targetSeq, challengerId) =>
+            localRaiseChallenge(targetSeq, challengerId)
+          }
+          onResolveManualChallenge={(valid) => localResolveManualChallenge(valid)}
           onPause={localPause}
           onResume={localResume}
           onUndo={localUndo}
           onSkipTurn={localSkipTurn}
           onAdjustScore={(pid, delta, reason) => localAdjustScore(pid, delta, reason)}
+          onAdjustTime={(pid, secs) => localAdjustTime(pid, secs)}
+          onAdjustMove={(seq, tiles) => localAdjustMove(seq, tiles)}
           onEndGame={(declaredBy) => localBeginEnding(declaredBy)}
           onSetRack={(symbols, playerId) => {
             const targetId = playerId ?? localGame?.players[localGame.turnIndex]?.id;

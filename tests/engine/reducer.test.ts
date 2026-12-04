@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {
+  adjustMoveCommand,
   adjustScoreCommand,
+  adjustTimeCommand,
   beginEndingCommand,
   cancelEndingCommand,
   createStartEvent,
@@ -8,12 +10,14 @@ import {
   passCommand,
   pauseCommand,
   playMoveCommand,
+  previewAdjustMove,
   resumeCommand,
   setLeftoversCommand,
+  setRackCommand,
   undoCommand,
 } from '../../src/engine/events.ts';
-import {foldEvents} from '../../src/engine/reducer.ts';
-import {getElapsedSeconds} from '../../src/engine/timer.ts';
+import {foldEvents, isUndoableEvent} from '../../src/engine/reducer.ts';
+import {getAllowedSeconds, getElapsedSeconds} from '../../src/engine/timer.ts';
 import {BUILTIN_ENGLISH_SET} from '../../src/engine/tileset.ts';
 import type {GameEvent, GameSettings, PlayerInfo} from '../../src/engine/types.ts';
 
@@ -154,5 +158,291 @@ describe('SPEC 5.8-5.10 Reducer, Turn Rotation, Pause, and Undo Carry-Over', () 
     expect(state.status).toBe('finished');
     expect(state.scores.p1).toBe(20);
     expect(state.scores.p2).toBe(-20);
+  });
+});
+
+describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
+  it('ADJUST_TIME updates chess bank and active running clock, supports fixed single-turn override, rejects none/invalid, and is not undoable', () => {
+    const t0 = 1_000_000;
+
+    // 1. Rejected in 'none' mode
+    const noneStart = createStartEvent(
+      {tileSet: BUILTIN_ENGLISH_SET, timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0}, scorelessTurnLimit: 6},
+      PLAYERS,
+      0,
+      t0,
+    );
+    const noneState = foldEvents([noneStart])!;
+    expect(adjustTimeCommand(noneState, 'p1', 120, 'm1', t0 + 5000)).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+
+    // 2. Chess mode: active player p1 has elapsed 25s, host sets remaining to 180s -> resets carrySeconds & restarts turnStartedAtMs
+    const chessEvents: GameEvent[] = [createStartEvent(SETTINGS, PLAYERS, 0, t0)];
+    let chessState = foldEvents(chessEvents)!;
+    const adj1 = adjustTimeCommand(chessState, 'p1', 180, 'm1', t0 + 25_000);
+    expect(adj1.ok).toBe(true);
+    if (!adj1.ok) return;
+    expect(isUndoableEvent(adj1.event)).toBe(false);
+    expect(adj1.event.type === 'ADJUST_TIME' && adj1.event.previousRemainingSeconds).toBe(75);
+    chessEvents.push(adj1.event);
+    chessState = foldEvents(chessEvents)!;
+    expect(chessState.clock.banks.p1).toBe(180);
+    expect(chessState.clock.carrySeconds).toBe(0);
+    expect(chessState.clock.turnStartedAtMs).toBe(t0 + 25_000);
+
+    // Host can also adjust waiting player p2 without disturbing p1's running clock
+    const adj2 = adjustTimeCommand(chessState, 'p2', 240, 'm1', t0 + 35_000);
+    expect(adj2.ok).toBe(true);
+    if (!adj2.ok) return;
+    chessEvents.push(adj2.event);
+    chessState = foldEvents(chessEvents)!;
+    expect(chessState.clock.banks.p2).toBe(240);
+    expect(chessState.clock.turnStartedAtMs).toBe(t0 + 25_000);
+
+    // Rejected out of range or finished
+    expect(adjustTimeCommand(chessState, 'p1', 7201, 'm1', t0 + 40_000)).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+    expect(adjustTimeCommand(chessState, 'p1', -1, 'm1', t0 + 40_000)).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+    expect(undoCommand(chessState, 'm1', t0 + 45_000)).toMatchObject({
+      ok: false,
+      code: 'NOTHING_TO_UNDO',
+    });
+
+    // 3. Fixed mode: one-turn override for active player resets carrySeconds & expires after p1's turn
+    const fixedSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+    };
+    const fixedEvents: GameEvent[] = [createStartEvent(fixedSettings, PLAYERS, 0, t0)];
+    let fixedState = foldEvents(fixedEvents)!;
+    const adjF = adjustTimeCommand(fixedState, 'p1', 90, 'm1', t0 + 15_000);
+    expect(adjF.ok).toBe(true);
+    if (!adjF.ok) return;
+    fixedEvents.push(adjF.event);
+    fixedState = foldEvents(fixedEvents)!;
+    expect(getAllowedSeconds(fixedState.clock, 'p1', fixedSettings.timer)).toBe(90);
+    expect(fixedState.clock.carrySeconds).toBe(0);
+    expect(fixedState.clock.turnStartedAtMs).toBe(t0 + 15_000);
+
+    const pPass = passCommand(fixedState, 'p1', 'm1', t0 + 85_000); // 70s elapsed (<= 90s override -> 0 penalty)
+    expect(pPass.ok).toBe(true);
+    if (!pPass.ok) return;
+    fixedEvents.push(pPass.event);
+    fixedState = foldEvents(fixedEvents)!;
+    expect(pPass.event.type === 'PASS' && pPass.event.penalty).toBe(0);
+    expect(getAllowedSeconds(fixedState.clock, 'p1', fixedSettings.timer)).toBe(60);
+  });
+
+  it('ADJUST_MOVE supports off-mode edits (blank toggle, non-blank symbol swap, position shift, clear to 0 tiles), re-scores downstream moves, enforces strict counting, and rejects auto mode', () => {
+    const t0 = 500_000;
+    const offEvents: GameEvent[] = [
+      createStartEvent(
+        {
+          tileSet: BUILTIN_ENGLISH_SET,
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          scorelessTurnLimit: 6,
+          distributionMode: 'off',
+        },
+        PLAYERS,
+        0,
+        t0,
+      ),
+    ];
+
+    // Move #2 (Alice): AT at (7,6)-(7,7) -> A=1, T=1 -> 2 * 2(DW) = 4
+    const m2 = playMoveCommand(
+      foldEvents(offEvents)!,
+      'p1',
+      [
+        {r: 7, c: 6, symbol: 'A', blank: false},
+        {r: 7, c: 7, symbol: 'T', blank: false},
+      ],
+      'm1',
+      t0 + 1000,
+    );
+    if (!m2.ok) throw new Error(m2.message);
+    offEvents.push(m2.event);
+
+    // Move #3 (Bob): E at (7,8) forming ATE -> 3 pts
+    const m3 = playMoveCommand(
+      foldEvents(offEvents)!,
+      'p2',
+      [{r: 7, c: 8, symbol: 'E', blank: false}],
+      'm2',
+      t0 + 2000,
+    );
+    if (!m3.ok) throw new Error(m3.message);
+    offEvents.push(m3.event);
+
+    // 1. Toggle A -> non-blank Z (10) & make T blank (0) => ZT: (10+0)*2 = 20, downstream Bob plays E -> ZTE (10+0+1 = 11)
+    const edit1 = adjustMoveCommand(
+      offEvents,
+      2,
+      [
+        {r: 7, c: 6, symbol: 'Z', blank: false},
+        {r: 7, c: 7, symbol: 'T', blank: true},
+      ],
+      'm1',
+      t0 + 3000,
+    );
+    expect(edit1.ok).toBe(true);
+    if (!edit1.ok) return;
+    expect(edit1.nextState.scores.p1).toBe(20);
+    expect(edit1.nextState.scores.p2).toBe(11);
+    expect(isUndoableEvent(edit1.auditEvent)).toBe(false);
+    expect(edit1.auditEvent.type === 'ADJUST_MOVE' && edit1.auditEvent.previousWords).toEqual(['AT']);
+    expect(edit1.auditEvent.type === 'ADJUST_MOVE' && edit1.auditEvent.newWords).toEqual(['ZT']);
+
+    const committedEvents = [...edit1.updatedEvents, edit1.auditEvent];
+
+    // 2. Strict TileSet counting even in 'off' mode: only 1 Z exists, so using a second non-blank Z fails!
+    const overCount = adjustMoveCommand(
+      committedEvents,
+      3,
+      [{r: 7, c: 8, symbol: 'Z', blank: false}],
+      'm1',
+      t0 + 4000,
+    );
+    expect(overCount).toMatchObject({ok: false, code: 'INVALID_MOVE'});
+
+    // Making that second Z a blank ('?' representing Z) succeeds (blanks count 1 <= 2)
+    const blankAllowed = previewAdjustMove(
+      committedEvents,
+      3,
+      [{r: 7, c: 8, symbol: 'Z', blank: true}],
+    );
+    expect(blankAllowed.ok).toBe(true);
+
+    // 3. Repositioning move #2 to (7,7)-(7,8) collides with #3 (7,8) -> rejects atomically naming Move #3 (Bob)
+    const collideDownstream = adjustMoveCommand(
+      committedEvents,
+      2,
+      [
+        {r: 7, c: 7, symbol: 'Z', blank: false},
+        {r: 7, c: 8, symbol: 'T', blank: true},
+      ],
+      'm1',
+      t0 + 5000,
+    );
+    expect(collideDownstream).toMatchObject({ok: false, code: 'INVALID_MOVE', failingSeq: 3});
+    if (!collideDownstream.ok) {
+      expect(collideDownstream.message).toMatch(/#3.*Bob/);
+    }
+
+    // 4. Clearing move #3 (Bob) to nothing (0 tiles) succeeds and removes E from the board & resets Bob's score to 0
+    const clearedEdit = adjustMoveCommand(committedEvents, 3, [], 'm1', t0 + 6000);
+    expect(clearedEdit.ok).toBe(true);
+    if (!clearedEdit.ok) return;
+    expect(clearedEdit.nextState.scores.p2).toBe(0);
+    expect(clearedEdit.nextState.board[7][8]).toBeNull();
+    expect(clearedEdit.auditEvent.type === 'ADJUST_MOVE' && clearedEdit.auditEvent.cleared).toBe(true);
+
+    // 5. Rejected in 'auto' mode
+    const autoEvents: GameEvent[] = [
+      {
+        seq: 1,
+        atMs: t0,
+        type: 'START',
+        settings: {
+          tileSet: BUILTIN_ENGLISH_SET,
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          scorelessTurnLimit: 6,
+          distributionMode: 'auto',
+        },
+        players: PLAYERS,
+        firstPlayerIndex: 0,
+        bagOrder: ['A', 'T', 'E', 'S', 'R', 'O', 'I', 'N', 'D', 'L', 'B', 'C', 'M', 'P'],
+      },
+    ];
+    expect(adjustMoveCommand(autoEvents, 1, [], 'm1', t0 + 100)).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+  });
+
+  it('ADJUST_MOVE enforces manual rack & pool conservation atomically across downstream turns', () => {
+    const t0 = 700_000;
+    const events: GameEvent[] = [
+      createStartEvent(
+        {
+          tileSet: BUILTIN_ENGLISH_SET,
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          scorelessTurnLimit: 6,
+          distributionMode: 'manual',
+        },
+        PLAYERS,
+        0,
+        t0,
+      ),
+    ];
+
+    const r1 = setRackCommand(foldEvents(events)!, 'p1', ['H', 'E', 'L', 'L', 'O', '?'], 'm1', t0 + 100);
+    if (!r1.ok) throw new Error(r1.message);
+    events.push(r1.event);
+
+    const r2 = setRackCommand(foldEvents(events)!, 'p2', ['A', 'T'], 'm2', t0 + 200);
+    if (!r2.ok) throw new Error(r2.message);
+    events.push(r2.event);
+
+    // seq 4 (Alice): plays HELLO with real L's -> leaves '?' in p1 rack
+    const m4 = playMoveCommand(
+      foldEvents(events)!,
+      'p1',
+      [
+        {r: 7, c: 5, symbol: 'H', blank: false},
+        {r: 7, c: 6, symbol: 'E', blank: false},
+        {r: 7, c: 7, symbol: 'L', blank: false},
+        {r: 7, c: 8, symbol: 'L', blank: false},
+        {r: 7, c: 9, symbol: 'O', blank: false},
+      ],
+      'm1',
+      t0 + 300,
+    );
+    if (!m4.ok) throw new Error(m4.message);
+    events.push(m4.event);
+
+    // seq 5 (Bob): plays AT below E
+    const m5 = playMoveCommand(
+      foldEvents(events)!,
+      'p2',
+      [
+        {r: 8, c: 6, symbol: 'A', blank: false},
+        {r: 9, c: 6, symbol: 'T', blank: false},
+      ],
+      'm2',
+      t0 + 400,
+    );
+    if (!m5.ok) throw new Error(m5.message);
+    events.push(m5.event);
+
+    // Editing #4 to clear Alice's move to nothing removes center tiles -> #5 loses connectivity cleanly!
+    const clearFail = adjustMoveCommand(events, 4, [], 'm1', t0 + 500);
+    expect(clearFail).toMatchObject({ok: false, code: 'INVALID_MOVE', failingSeq: 5});
+
+    // Editing #4 to use blank '?' for the second L succeeds cleanly in manual mode
+    const editOk = adjustMoveCommand(
+      events,
+      4,
+      [
+        {r: 7, c: 5, symbol: 'H', blank: false},
+        {r: 7, c: 6, symbol: 'E', blank: false},
+        {r: 7, c: 7, symbol: 'L', blank: false},
+        {r: 7, c: 8, symbol: 'L', blank: true},
+        {r: 7, c: 9, symbol: 'O', blank: false},
+      ],
+      'm1',
+      t0 + 600,
+    );
+    expect(editOk.ok).toBe(true);
+    if (!editOk.ok) return;
+    expect(editOk.nextState.racks?.p1).toEqual(['L']);
   });
 });

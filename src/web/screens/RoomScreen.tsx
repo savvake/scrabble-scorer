@@ -91,6 +91,16 @@ export const RoomScreen: React.FC = () => {
         }
         onCancelEnding={() => sendIntent({type: 'CANCEL_ENDING'})}
         onFinalize={() => sendIntent({type: 'FINALIZE'})}
+        onRaiseChallenge={(targetSeq, challengerId) =>
+          sendIntent({
+            type: 'RAISE_CHALLENGE',
+            ...(targetSeq !== undefined ? {targetSeq} : {}),
+            ...(challengerId ? {challengerId} : {}),
+          })
+        }
+        onResolveManualChallenge={(valid) =>
+          sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})
+        }
       />
     );
   }
@@ -104,6 +114,7 @@ export const RoomScreen: React.FC = () => {
         actionError={actionError}
         onClearError={clearActionError}
         onRematch={() => sendIntent({type: 'REMATCH'})}
+        onBackToLobby={() => sendIntent({type: 'BACK_TO_LOBBY'})}
       />
     );
   }
@@ -150,12 +161,28 @@ export const RoomScreen: React.FC = () => {
       onSubmitMove={(tiles) => sendIntent({type: 'PLAY_MOVE', tiles})}
       onPass={() => sendIntent({type: 'PASS'})}
       onExchange={(tileCount, symbols) => sendIntent({type: 'EXCHANGE', tileCount, symbols})}
+      onRaiseChallenge={(targetSeq, challengerId) =>
+        sendIntent({
+          type: 'RAISE_CHALLENGE',
+          ...(targetSeq !== undefined ? {targetSeq} : {}),
+          ...(challengerId ? {challengerId} : {}),
+        })
+      }
+      onResolveManualChallenge={(valid) =>
+        sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})
+      }
       onPause={() => sendIntent({type: 'PAUSE'})}
       onResume={() => sendIntent({type: 'RESUME'})}
       onUndo={() => sendIntent({type: 'UNDO'})}
       onSkipTurn={() => sendIntent({type: 'SKIP_TURN'})}
       onAdjustScore={(playerId, delta, reason) =>
         sendIntent({type: 'ADJUST_SCORE', playerId, delta, reason})
+      }
+      onAdjustTime={(playerId, remainingSeconds) =>
+        sendIntent({type: 'ADJUST_TIME', playerId, remainingSeconds})
+      }
+      onAdjustMove={(targetSeq, tiles) =>
+        sendIntent({type: 'ADJUST_MOVE', targetSeq, tiles})
       }
       onEndGame={(declaredBy) => sendIntent({type: 'BEGIN_ENDING', declaredBy})}
       onProposeEarlyEnding={() => sendIntent({type: 'PROPOSE_EARLY_ENDING'})}

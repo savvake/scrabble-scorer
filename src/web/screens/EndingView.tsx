@@ -1,31 +1,76 @@
-import React from 'react';
-import {Delete} from 'lucide-react';
+import React, {useEffect, useState} from 'react';
+import {Delete, ShieldAlert} from 'lucide-react';
 import {computeEndgameRanking, sumLeftoverPoints} from '../../engine/endgame.ts';
 import {isStrictRackMode} from '../../engine/index.ts';
 import type {GameState, PlayerId} from '../../engine/types.ts';
+import {
+  ChallengeModals,
+  getChallengeRemainingSeconds,
+  useControllableEligibleChallengers,
+} from '../components/ChallengeControls.tsx';
 import {STRINGS} from '../strings.ts';
 
 interface EndingViewProps {
   game: GameState;
   isHost: boolean;
+  localMode?: boolean;
   myMemberId?: string;
   actionError?: string | null;
   onClearError?: () => void;
   onSetLeftovers: (playerId: PlayerId, symbols: string[]) => void;
   onCancelEnding: () => void;
   onFinalize: () => void;
+  onRaiseChallenge?: (targetSeq?: number, challengerId?: PlayerId) => Promise<unknown> | unknown;
+  onResolveManualChallenge?: (valid: boolean) => Promise<unknown> | unknown;
 }
 
 export const EndingView: React.FC<EndingViewProps> = ({
   game,
   isHost,
+  localMode = false,
   myMemberId,
   actionError,
   onClearError,
   onSetLeftovers,
   onCancelEnding,
   onFinalize,
+  onRaiseChallenge,
+  onResolveManualChallenge,
 }) => {
+  const [challengePickerOpen, setChallengePickerOpen] = useState(false);
+  const [nowBaseMs, setNowBaseMs] = useState(() => Date.now());
+  const hasChallengeCountdown =
+    game.challengeWindow?.expiresAtMs !== null && game.challengeWindow?.expiresAtMs !== undefined;
+
+  useEffect(() => {
+    if (!hasChallengeCountdown || game.status !== 'ending') return;
+    const id = setInterval(() => setNowBaseMs(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [hasChallengeCountdown, game.status]);
+
+  const challengeRemainingSec = getChallengeRemainingSeconds(game, nowBaseMs);
+  const controllableChallengers = useControllableEligibleChallengers(game, nowBaseMs, {
+    localMode,
+    myMemberId,
+    myRole: 'player',
+  });
+  const canChallengeFinal = Boolean(
+    game.challengeWindow &&
+      !game.pendingChallenge &&
+      onRaiseChallenge &&
+      controllableChallengers.length > 0 &&
+      (challengeRemainingSec === null || challengeRemainingSec > 0),
+  );
+
+  const handleChallengeFinal = () => {
+    if (!canChallengeFinal || !game.challengeWindow || !onRaiseChallenge) return;
+    if (controllableChallengers.length === 1) {
+      void onRaiseChallenge(game.challengeWindow.targetSeq, controllableChallengers[0]!.id);
+    } else {
+      setChallengePickerOpen(true);
+    }
+  };
+
   const isAutoMode = game.settings.distributionMode === 'auto';
   const ending = game.ending;
   if (!ending) return null;
@@ -91,24 +136,41 @@ export const EndingView: React.FC<EndingViewProps> = ({
           )}
         </div>
 
-        {isHost && (
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {canChallengeFinal && (
             <button
               type="button"
-              onClick={onCancelEnding}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              onClick={handleChallengeFinal}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border-2 border-amber-800 bg-white px-4 py-2 text-sm font-bold text-amber-950 hover:bg-amber-100 cursor-pointer"
             >
-              {STRINGS.host.cancelEnding}
+              <ShieldAlert className="h-4 w-4 text-amber-700" aria-hidden="true" />
+              <span>{STRINGS.play.challengeFinalMoveButton}</span>
+              {challengeRemainingSec !== null && (
+                <span className="font-mono tabular-nums text-xs text-slate-600">
+                  ({challengeRemainingSec}s)
+                </span>
+              )}
             </button>
-            <button
-              type="button"
-              onClick={onFinalize}
-              className="min-h-[44px] rounded-lg bg-emerald-900 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 cursor-pointer"
-            >
-              {STRINGS.host.finalize}
-            </button>
-          </div>
-        )}
+          )}
+          {isHost && (
+            <>
+              <button
+                type="button"
+                onClick={onCancelEnding}
+                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              >
+                {STRINGS.host.cancelEnding}
+              </button>
+              <button
+                type="button"
+                onClick={onFinalize}
+                className="min-h-[44px] rounded-lg bg-emerald-900 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+              >
+                {STRINGS.host.finalize}
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -246,6 +308,20 @@ export const EndingView: React.FC<EndingViewProps> = ({
           </ul>
         </section>
       </div>
+
+      <ChallengeModals
+        game={game}
+        isHost={isHost}
+        pickerOpen={challengePickerOpen}
+        eligibleChallengers={controllableChallengers}
+        onClosePicker={() => setChallengePickerOpen(false)}
+        onConfirmChallenger={(challengerId) => {
+          if (onRaiseChallenge && game.challengeWindow) {
+            void onRaiseChallenge(game.challengeWindow.targetSeq, challengerId);
+          }
+        }}
+        onResolveManualChallenge={onResolveManualChallenge}
+      />
     </main>
   );
 };

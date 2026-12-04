@@ -12,6 +12,7 @@ interface LogDrawerProps {
   clockOffsetMs: number;
   open: boolean;
   onClose: () => void;
+  onEditMove?: (targetSeq: number) => void;
 }
 
 export function LogDrawer({
@@ -21,6 +22,7 @@ export function LogDrawer({
   clockOffsetMs,
   open,
   onClose,
+  onEditMove,
 }: LogDrawerProps) {
   const activePlayer = game.players[game.turnIndex];
   const memberById = new Map(members.map((m) => [m.id, m]));
@@ -117,7 +119,19 @@ export function LogDrawer({
       <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
         <div className="text-xs font-semibold text-slate-500">{STRINGS.play.actionLogTitle}</div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <MoveHistory game={game} members={members} maxHeightClass="max-h-none" />
+          <MoveHistory
+            game={game}
+            members={members}
+            maxHeightClass="max-h-none"
+            onEditMove={
+              onEditMove
+                ? (seq) => {
+                    onClose();
+                    onEditMove(seq);
+                  }
+                : undefined
+            }
+          />
         </div>
         </div>
       </div>

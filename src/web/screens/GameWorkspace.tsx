@@ -6,6 +6,8 @@ import {
   Eye,
   Flag,
   Monitor,
+  Pause,
+  ShieldAlert,
   Smartphone,
   Volume2,
   VolumeX,
@@ -18,7 +20,13 @@ import {isStrictRackMode} from '../../engine/index.ts';
 import type {EarlyEndingVoteState} from '../../protocol/state.ts';
 import {GameSidePanel} from '../components/GameSidePanel.tsx';
 import {useBoardCenter} from '../hooks/useBoardCenter.ts';
+import {AdjustMoveModal} from '../components/AdjustMoveModal.tsx';
 import {Board} from '../components/Board.tsx';
+import {
+  ChallengeModals,
+  getChallengeRemainingSeconds,
+  useControllableEligibleChallengers,
+} from '../components/ChallengeControls.tsx';
 import {ConfirmDialog} from '../components/ConfirmDialog.tsx';
 import {HostCtlModal, type HostModalFocus} from '../components/HostCtlModal.tsx';
 import {MoveHistory} from '../components/MoveHistory.tsx';
@@ -50,11 +58,21 @@ interface GameWorkspaceProps {
   onSubmitMove: (tiles: PlacedTile[]) => void;
   onPass: () => void;
   onExchange: (tileCount?: number, symbols?: string[]) => void;
+  onRaiseChallenge?: (targetSeq?: number, challengerId?: PlayerId) => Promise<unknown> | unknown;
+  onResolveManualChallenge?: (valid: boolean) => Promise<unknown> | unknown;
   onPause: () => void;
   onResume: () => void;
   onUndo: () => void;
   onSkipTurn: () => void;
   onAdjustScore: (playerId: PlayerId, delta: number, reason: string) => void;
+  onAdjustTime?: (
+    playerId: PlayerId,
+    remainingSeconds: number,
+  ) => Promise<{ok: boolean; message?: string}> | {ok: boolean; message?: string};
+  onAdjustMove?: (
+    targetSeq: number,
+    tiles: PlacedTile[],
+  ) => Promise<{ok: boolean; message?: string}> | {ok: boolean; message?: string};
   onEndGame: (declaredBy?: PlayerId) => void;
   onProposeEarlyEnding?: () => void;
   onVoteEarlyEnding?: (accept: boolean) => void;
@@ -77,29 +95,29 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   isHost,
   clockOffsetMs,
   connectionStatus = 'connected',
-  roomCode,
   localMode = false,
   earlyEndingVote,
   onSubmitMove,
   onPass,
   onExchange,
+  onRaiseChallenge,
+  onResolveManualChallenge,
   onPause,
   onResume,
   onUndo,
   onSkipTurn,
   onAdjustScore,
+  onAdjustTime,
+  onAdjustMove,
   onEndGame,
   onProposeEarlyEnding,
   onVoteEarlyEnding,
   onSetRack,
   onReorderRack,
   onHostSetRack,
-  onKick,
-  onTransferHost,
   rackLocked = false,
   onRevealRack,
   onLockRack,
-  onResetLocalGame,
 }) => {
   const {
     draftTiles,
@@ -122,11 +140,11 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     toggleBlankPending,
     clearDraft,
     clearCursor,
-    leaveRoom,
   } = useAppStore();
 
   const [hostModalOpen, setHostModalOpen] = useState(false);
   const [hostModalFocus, setHostModalFocus] = useState<HostModalFocus>('all');
+  const [adjustMoveSeq, setAdjustMoveSeq] = useState<number | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [dismissedOutModalSeq, setDismissedOutModalSeq] = useState<number | null>(null);
@@ -134,6 +152,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [manualOutFinisherId, setManualOutFinisherId] = useState<PlayerId>('');
   const [earlyEndingConfirmOpen, setEarlyEndingConfirmOpen] = useState(false);
   const [passOpen, setPassOpen] = useState(false);
+  const [challengePickerOpen, setChallengePickerOpen] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
   const [nowBaseMs, setNowBaseMs] = useState(() => Date.now());
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -173,12 +192,17 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
   useTenSecondAudioCue(game, clockOffsetMs, soundEnabled);
 
-  // Live 250ms tick for overtime banner transitions
+  const hasChallengeCountdown =
+    game.challengeWindow?.expiresAtMs !== null && game.challengeWindow?.expiresAtMs !== undefined;
+
+  // Live 250ms tick for overtime banner transitions and challenge countdown
   useEffect(() => {
-    if (game.settings.timer.mode === 'none' || game.status !== 'in_progress') return;
+    if ((game.settings.timer.mode === 'none' && !hasChallengeCountdown) || game.status !== 'in_progress') {
+      return;
+    }
     const id = setInterval(() => setNowBaseMs(Date.now()), 250);
     return () => clearInterval(id);
-  }, [game.settings.timer.mode, game.status]);
+  }, [game.settings.timer.mode, hasChallengeCountdown, game.status]);
 
   // Screen wake lock on Board View
   useEffect(() => {
@@ -314,32 +338,12 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const myMember = members.find((m) => m.id === myMemberId);
   const myDisplayName =
     myMember?.name ?? myPlayer?.name ?? (localMode ? (activePlayer?.name ?? 'Local') : 'Unknown');
-  const myDisplayId = myMemberId ?? myPlayer?.memberId ?? (localMode ? 'local' : '—');
-  const myRoleLabel = localMode
-    ? STRINGS.play.roleOfflineLocal
-    : myRole === 'player'
-      ? isHost
-        ? `${STRINGS.play.roleHost} · ${STRINGS.play.rolePlayer}`
-        : STRINGS.play.rolePlayer
-      : isHost
-        ? `${STRINGS.play.roleHost} · ${STRINGS.play.roleSpectator}`
-        : STRINGS.play.roleSpectator;
-  const connStatusLabel = localMode
-    ? STRINGS.play.statusOnline
-    : connectionStatus === 'reconnecting'
-      ? STRINGS.play.statusReconnecting
-      : connectionStatus === 'connecting'
-        ? STRINGS.play.statusConnecting
-        : connectionStatus === 'disconnected' || (myMember && !myMember.connected)
-          ? STRINGS.play.statusOffline
-          : STRINGS.play.statusOnline;
   const turnPhaseLabel =
     game.status === 'paused'
       ? STRINGS.play.statusPaused
       : isMyTurn
         ? STRINGS.play.statusYourTurn
         : STRINGS.play.statusWaiting;
-  const myStatusLabel = localMode ? turnPhaseLabel : `${connStatusLabel} · ${turnPhaseLabel}`;
 
   const undoneSet = new Set(game.undoneSeqs);
   const lastEffectiveMove = [...game.events]
@@ -427,10 +431,44 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     `${game.turnIndex}:${activeView}`,
   );
 
+  const effectiveNowMs = nowBaseMs + clockOffsetMs;
+  const challengeWindow = game.challengeWindow ?? null;
+  const challengeRemainingSec = getChallengeRemainingSeconds(game, effectiveNowMs);
+  const isChallengeWindowOpen = Boolean(
+    challengeWindow &&
+      !game.pendingChallenge &&
+      game.status === 'in_progress' &&
+      (challengeRemainingSec === null || challengeRemainingSec > 0),
+  );
+  const controllableChallengers = useControllableEligibleChallengers(game, effectiveNowMs, {
+    localMode,
+    myMemberId,
+    myRole,
+  });
+  const canRaiseChallengeNow = Boolean(
+    isChallengeWindowOpen && onRaiseChallenge && controllableChallengers.length > 0,
+  );
+  const handleTriggerChallenge = () => {
+    if (!canRaiseChallengeNow || !challengeWindow || !onRaiseChallenge) return;
+    if (controllableChallengers.length === 1) {
+      void onRaiseChallenge(challengeWindow.targetSeq, controllableChallengers[0]!.id);
+    } else {
+      setChallengePickerOpen(true);
+    }
+  };
+
+  const canHostEditMove =
+    isHost &&
+    game.settings.distributionMode !== 'auto' &&
+    Boolean(onAdjustMove) &&
+    (game.status === 'in_progress' || game.status === 'paused' || game.status === 'ending');
+
   const liveAnnouncement = useMemo(() => {
     if (!activePlayer) return '';
     const lastWordText = lastEffectiveMove
-      ? ` Last move: ${lastEffectiveMove.words.map((w) => w.text).join(', ')} for ${lastEffectiveMove.score} points.`
+      ? lastEffectiveMove.words.length > 0
+        ? ` Last move: ${lastEffectiveMove.words.map((w) => w.text).join(', ')} for ${lastEffectiveMove.score} points.`
+        : ` Last move: ${STRINGS.history.clearedMove} for 0 points.`
       : '';
     return `Turn ${game.turnNumber}: ${activePlayer.name} to play.${lastWordText}`;
   }, [activePlayer, game.turnNumber, lastEffectiveMove]);
@@ -614,39 +652,17 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="inline-flex items-center gap-1.5">
-              {roomCode && (
-                <span className="font-mono font-bold text-slate-900">Room: {roomCode}</span>
-              )}
-              {localMode && (
-                <span className="font-semibold text-slate-900">
-                  {STRINGS.lobby.singleDeviceBadge}
-                </span>
-              )}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="font-medium text-slate-500">{STRINGS.play.roleLabel}: </span>
-              <span className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-900">
-                {myRoleLabel}
-              </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
               <span className="font-medium text-slate-500">{STRINGS.play.statusLabel}: </span>
               <span
                 className={`rounded border px-1.5 py-0.5 font-semibold ${
-                  connStatusLabel !== STRINGS.play.statusOnline
+                  game.status === 'paused'
                     ? 'border-amber-300 bg-amber-50 text-amber-950'
                     : isMyTurn
                       ? 'border-emerald-300 bg-emerald-100 text-emerald-950'
                       : 'border-slate-300 bg-slate-100 text-slate-800'
                 }`}
               >
-                {myStatusLabel}
-              </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 break-all">
-              <span className="font-medium text-slate-500">{STRINGS.play.memberIdLabel}: </span>
-              <span className="font-mono text-[11px] font-medium text-slate-800">
-                {myDisplayId}
+                {turnPhaseLabel}
               </span>
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -659,24 +675,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                     : STRINGS.lobby.distributionOff}
               </span>
             </span>
-            {!localMode && (
-              <button
-                type="button"
-                onClick={() => leaveRoom()}
-                className={`${showEarlyEndingButton || showOffOutOfTilesButton ? '' : 'ms-auto'} inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer whitespace-nowrap shrink-0`}
-              >
-                {STRINGS.lobby.leaveRoom}
-              </button>
-            )}
-            {localMode && onResetLocalGame && (
-              <button
-                type="button"
-                onClick={onResetLocalGame}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-red-800 bg-red-50 px-3 text-xs font-bold text-red-900 hover:bg-red-100 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                {STRINGS.play.resetLocalGame}
-              </button>
-            )}
             {showOffOutOfTilesButton && (
               <button
                 type="button"
@@ -834,6 +832,51 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         </div>
       )}
 
+      {isChallengeWindowOpen && challengeWindow && (
+        <div
+          data-testid="challenge-banner"
+          className="shrink-0 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-900"
+        >
+          <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-slate-600">{STRINGS.play.challengeWindowLabel}:</span>
+            <strong className="font-semibold text-slate-950">
+              <bdi>
+                {game.players.find((p) => p.id === challengeWindow.playerId)?.name ?? 'Player'}
+              </bdi>
+            </strong>
+            <span dir={game.settings.tileSet.direction} className="font-bold text-slate-900">
+              {challengeWindow.words.map((w, idx) => (
+                <React.Fragment key={idx}>
+                  {idx > 0 && ', '}
+                  <bdi>{w.text}</bdi>
+                </React.Fragment>
+              ))}
+            </span>
+            <span className="font-mono tabular-nums font-bold text-emerald-800">
+              +{challengeWindow.score}
+            </span>
+            {challengeRemainingSec !== null && (
+              <span
+                data-testid="challenge-countdown"
+                className="font-mono tabular-nums text-[11px] font-semibold text-slate-500"
+              >
+                ({challengeRemainingSec}s)
+              </span>
+            )}
+          </div>
+          {canRaiseChallengeNow && (
+            <button
+              type="button"
+              onClick={handleTriggerChallenge}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border-2 border-amber-800 bg-white px-3 text-xs font-bold text-amber-950 hover:bg-amber-100 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <ShieldAlert className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
+              {STRINGS.play.challengeButton}
+            </button>
+          )}
+        </div>
+      )}
+
       {(!isDesktop || showRemoteWaitingScreen) && hud}
       <aside className="contents lg:fixed lg:bottom-4 lg:left-4 lg:top-4 lg:flex lg:w-80 lg:flex-col lg:gap-3 lg:overflow-y-auto">
 
@@ -848,7 +891,12 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         />
         </div>
         <div className="hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col overflow-hidden">
-        <MoveHistory game={game} members={members} maxHeightClass="max-h-full" />
+        <MoveHistory
+          game={game}
+          members={members}
+          maxHeightClass="max-h-full"
+          onEditMove={canHostEditMove ? (seq) => setAdjustMoveSeq(seq) : undefined}
+        />
         </div>
         </>
       )}
@@ -891,15 +939,24 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 <>
                   <div className="mt-1 flex items-baseline justify-between gap-2">
                     <span className="text-sm font-semibold text-slate-900">
-                      <bdi>{lastMovePlayer?.name}</bdi> {STRINGS.history.played}{' '}
-                      <span dir={game.settings.tileSet.direction}>
-                        {lastEffectiveMove.words.map((w, i) => (
-                          <React.Fragment key={i}>
-                            {i > 0 && ', '}
-                            <bdi className="font-bold">{w.text}</bdi>
-                          </React.Fragment>
-                        ))}
-                      </span>
+                      <bdi>{lastMovePlayer?.name}</bdi>{' '}
+                      {lastEffectiveMove.words.length === 0 ? (
+                        <span className="font-normal italic text-slate-600">
+                          {STRINGS.history.clearedMove}
+                        </span>
+                      ) : (
+                        <>
+                          {STRINGS.history.played}{' '}
+                          <span dir={game.settings.tileSet.direction}>
+                            {lastEffectiveMove.words.map((w, i) => (
+                              <React.Fragment key={i}>
+                                {i > 0 && ', '}
+                                <bdi className="font-bold">{w.text}</bdi>
+                              </React.Fragment>
+                            ))}
+                          </span>
+                        </>
+                      )}
                     </span>
                     <span className="font-mono tabular-nums text-base font-bold text-emerald-800">
                       +{lastEffectiveMove.score}
@@ -922,8 +979,17 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               )}
             </div>
 
-            <SpectatorRackPanel game={game} members={members} hideOpenRacks={localMode} />
-            <MoveHistory game={game} members={members} maxHeightClass="max-h-72" />
+            <SpectatorRackPanel
+              game={game}
+              members={members}
+              hideOpenRacks={localMode || myPlayers.length >= 2}
+            />
+            <MoveHistory
+              game={game}
+              members={members}
+              maxHeightClass="max-h-72"
+              onEditMove={canHostEditMove ? (seq) => setAdjustMoveSeq(seq) : undefined}
+            />
           </div>
         </div>
       ) : showRemoteWaitingScreen && activePlayer ? (
@@ -1143,6 +1209,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             clockOffsetMs={clockOffsetMs}
             open={logOpen}
             onClose={() => setLogOpen(false)}
+            onEditMove={canHostEditMove ? (seq) => setAdjustMoveSeq(seq) : undefined}
           />
         </>
       )}
@@ -1316,17 +1383,27 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
       <HostCtlModal
         game={game}
-        members={members}
         myMemberId={myMemberId}
+        clockOffsetMs={clockOffsetMs}
         isOpen={hostModalOpen}
         focusSection={hostModalFocus}
-        requireRackConfirm={localMode}
+        requireRackConfirm={localMode || myPlayers.length >= 2}
         onClose={() => setHostModalOpen(false)}
         onAdjustScore={onAdjustScore}
+        onAdjustTime={onAdjustTime}
+        onOpenAdjustMove={canHostEditMove ? (seq) => setAdjustMoveSeq(seq) : undefined}
         onEndGame={() => onEndGame(undefined)}
         onHostSetRack={onHostSetRack}
-        onKick={onKick}
-        onTransferHost={onTransferHost}
+      />
+
+      <AdjustMoveModal
+        game={game}
+        targetSeq={adjustMoveSeq}
+        isOpen={adjustMoveSeq !== null}
+        onClose={() => setAdjustMoveSeq(null)}
+        onApply={(seq, tiles) =>
+          onAdjustMove ? onAdjustMove(seq, tiles) : {ok: false, message: 'Move adjustment unavailable.'}
+        }
       />
 
       {blankPending && activeView === 'play' && canAct && !rackLocked && (
@@ -1366,6 +1443,70 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           </div>
         </Popup>
       )}
+
+      {game.status === 'paused' && (
+        <div
+          data-testid="paused-dim-overlay"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
+        >
+          {!(game.pendingChallenge && isHost) && !hostModalOpen && adjustMoveSeq === null && (
+            <div className="w-full max-w-sm rounded-2xl border-2 border-slate-700 bg-white p-5 sm:p-6 text-center shadow-2xl flex flex-col gap-3">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-amber-900">
+                {game.pendingChallenge ? (
+                  <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Pause className="h-5 w-5" aria-hidden="true" />
+                )}
+              </div>
+              <h2 className="font-display text-lg font-bold text-slate-950">
+                {game.pendingChallenge
+                  ? STRINGS.play.pausedChallengeTitle
+                  : STRINGS.play.pausedOverlayTitle}
+              </h2>
+              <p className="text-sm text-slate-600">
+                {game.pendingChallenge
+                  ? STRINGS.play.pausedChallengeWaitingHost
+                  : STRINGS.play.pausedWaitingHost}
+              </p>
+              {isHost && !game.pendingChallenge && (
+                <div className="mt-1 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={onResume}
+                    className="min-h-[44px] w-full rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                  >
+                    {STRINGS.host.resume}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHostModalFocus('all');
+                      setHostModalOpen(true);
+                    }}
+                    className="min-h-[44px] w-full rounded-xl border border-slate-400 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {STRINGS.host.openControls}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <ChallengeModals
+        game={game}
+        isHost={isHost}
+        pickerOpen={challengePickerOpen}
+        eligibleChallengers={controllableChallengers}
+        onClosePicker={() => setChallengePickerOpen(false)}
+        onConfirmChallenger={(challengerId) => {
+          if (onRaiseChallenge && challengeWindow) {
+            void onRaiseChallenge(challengeWindow.targetSeq, challengerId);
+          }
+        }}
+        onResolveManualChallenge={onResolveManualChallenge}
+      />
     </main>
   );
 };

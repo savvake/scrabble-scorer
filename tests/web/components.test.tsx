@@ -5,7 +5,9 @@ import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
+  adjustMoveCommand,
   adjustScoreCommand,
+  adjustTimeCommand,
   beginEndingCommand,
   cancelEndingCommand,
   createStartEvent,
@@ -218,7 +220,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(waitBanner.parentElement).toHaveTextContent('Not your turn: Alice is playing');
   });
 
-  it('GameWorkspace & Scoreboard: shows prominent logged-in info (name, id, role, status) integrated with timer banner and in Big Screen detail', () => {
+  it('GameWorkspace & Scoreboard: keeps room code, role, member ID, and connection details out of active gameplay and Big Screen Scoreboard', () => {
     const game = makeGame('fixed');
     const members: Member[] = [
       {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
@@ -255,12 +257,14 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(sessionBanner).toHaveTextContent('Bob');
     expect(screen.getByTestId('hud-active-timer')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
-    expect(sessionBanner).toHaveTextContent('Signed in as: Bob');
-    expect(sessionBanner).toHaveTextContent('Role: Player');
-    expect(sessionBanner).toHaveTextContent('Status: Offline · Waiting');
-    expect(sessionBanner).toHaveTextContent('ID: m2');
+    expect(sessionBanner).toHaveTextContent('Status: Waiting');
+    expect(sessionBanner).toHaveTextContent('Mode: Manual');
+    expect(sessionBanner).not.toHaveTextContent('ABCDE');
+    expect(sessionBanner).not.toHaveTextContent('Role:');
+    expect(sessionBanner).not.toHaveTextContent('ID:');
+    expect(sessionBanner).not.toHaveTextContent('Offline');
 
-    // Switch to Big Screen (board) mode and verify integrated banner + full Scoreboard member details
+    // Switch to Big Screen (board) mode and verify identical Scoreboard without roles, IDs, or spectators
     rerender(
       <GameWorkspace
         game={game}
@@ -286,19 +290,17 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const boardBanner = screen.getByRole('region', {
       name: /Turn, timer, and signed-in player details/i,
     });
-    expect(boardBanner).toHaveTextContent('Signed in as: Cara');
-    expect(boardBanner).toHaveTextContent('Role: Spectator');
-    expect(boardBanner).toHaveTextContent('Status: Online · Waiting');
-    expect(boardBanner).toHaveTextContent('ID: m3');
-
-    // Big Screen Scoreboard details show players (name, id, role, status) and spectators
-    expect(screen.getByText('Host · Player')).toBeInTheDocument();
-    expect(screen.getByText('Online · Playing')).toBeInTheDocument();
-    expect(screen.getByText('Offline · Waiting')).toBeInTheDocument();
-    expect(screen.getByText('Spectators (1)')).toBeInTheDocument();
-    expect(screen.getAllByText('m1').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('m2').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('m3').length).toBeGreaterThanOrEqual(2);
+    expect(boardBanner).toHaveTextContent('Status: Waiting');
+    expect(boardBanner).not.toHaveTextContent('ABCDE');
+    expect(boardBanner).not.toHaveTextContent('Role:');
+    expect(boardBanner).not.toHaveTextContent('ID:');
+    expect(screen.getByText('Playing')).toBeInTheDocument();
+    expect(screen.getAllByText('Waiting').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Host · Player')).not.toBeInTheDocument();
+    expect(screen.queryByText('Spectators (1)')).not.toBeInTheDocument();
+    expect(screen.queryByText('m1')).not.toBeInTheDocument();
+    expect(screen.queryByText('m2')).not.toBeInTheDocument();
+    expect(screen.queryByText('m3')).not.toBeInTheDocument();
   });
 
   it('LobbyScreen: buffers numeric inputs until blur, exposes Make Host & token-loss note, and shows scoreless limit to non-hosts', () => {
@@ -2639,14 +2641,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(onReorderRack).toHaveBeenCalledWith(['Z', 'A', 'Q', 'E']);
   });
 
-  it('Collapsible banner includes Leave Room button in online rooms (hidden when collapsed or localMode)', () => {
+  it('Collapsible banner renders identical gameplay details in online rooms and localMode without Leave Room or Reset Single-Device Game', () => {
     const game = makeGame('none');
     const members: Member[] = [
       {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
       {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
     ];
-    const leaveRoomSpy = vi.fn();
-    useAppStore.setState({leaveRoom: leaveRoomSpy});
 
     const {rerender} = render(
       <GameWorkspace
@@ -2669,17 +2669,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    // Collapsed by default -> Leave Room is not visible yet
-    expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
-
-    // Expand details -> Leave Room appears and invokes leaveRoom()
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
-    const leaveBtn = screen.getByRole('button', {name: 'Leave Room'});
-    expect(leaveBtn).toBeInTheDocument();
-    fireEvent.click(leaveBtn);
-    expect(leaveRoomSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Reset Single-Device Game'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Early Ending'})).toBeInTheDocument();
 
-    // In localMode -> Leave Room is not rendered inside expanded details
     rerender(
       <GameWorkspace
         game={game}
@@ -2701,6 +2695,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
     expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Reset Single-Device Game'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Early Ending'})).toBeInTheDocument();
   });
 
   it('TimerDisplay renders total cumulative overtime penalty across turns', () => {
@@ -3180,7 +3176,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // Scoreboard and active Timer remain visible on the Blank Waiting Screen
     expect(screen.getByText('Scoreboard')).toBeInTheDocument();
     expect(screen.queryByText('(Local)')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Local').length).toBe(2);
+    expect(screen.queryByText('Local')).not.toBeInTheDocument();
     expect(waitingBanner.textContent).toMatch(/\d+:\d{2}/);
 
     // Advance to Guest 2's turn -> Blank Waiting Screen clears automatically and shows Guest 2's privacy curtain + rack
@@ -3872,5 +3868,315 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.click(within(offOutDialog).getByRole('button', {name: 'Out of tiles'}));
     expect(onEndGameSpy).toHaveBeenCalledWith('p1');
   });
+
+  it('PARITY-1: ResultsView exposes host-only Rematch & Back to Lobby in both RoomScreen and LocalGameScreen, and keeps non-lobby UI identical', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const settings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+    };
+    const evStart = createStartEvent(settings, players, 0, 1000);
+    const evEnd = beginEndingCommand(foldEvents([evStart])!, undefined, 'm1', 2000);
+    if (!evEnd.ok) throw new Error(evEnd.message);
+    const evFin = finalizeCommand(foldEvents([evStart, evEnd.event])!, 'm1', 3000);
+    if (!evFin.ok) throw new Error(evFin.message);
+    const finishedGame = foldEvents([evStart, evEnd.event, evFin.event])!;
+
+    // 1. ResultsView renders Rematch + Back to Lobby only for host
+    const onRematch = vi.fn();
+    const onBackToLobby = vi.fn();
+    const {rerender, unmount} = render(
+      <ResultsView
+        game={finishedGame}
+        members={members}
+        isHost={false}
+        onRematch={onRematch}
+        onBackToLobby={onBackToLobby}
+      />,
+    );
+    expect(screen.queryByRole('button', {name: /Rematch/i})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Back to Lobby/i})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /New Setup/i})).not.toBeInTheDocument();
+
+    rerender(
+      <ResultsView
+        game={finishedGame}
+        members={members}
+        isHost={true}
+        onRematch={onRematch}
+        onBackToLobby={onBackToLobby}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', {name: /Rematch/i}));
+    expect(onRematch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', {name: /Back to Lobby/i}));
+    expect(onBackToLobby).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // 2. RoomScreen wires both REMATCH and BACK_TO_LOBBY for host and hides both for non-host
+    const sendIntentSpy = vi.fn().mockResolvedValue({ok: true});
+    const makeRoomSnap = (isHost: boolean): RoomStateSnapshot => ({
+      roomCode: 'FIN01',
+      version: 5,
+      serverNowMs: 3000,
+      me: {memberId: isHost ? 'm1' : 'm2', role: 'player', isHost},
+      members,
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: settings.timer,
+        scorelessTurnLimit: 6,
+        turnOrder: ['m1', 'm2'],
+      },
+      game: finishedGame,
+    });
+    useAppStore.setState({room: makeRoomSnap(true), sendIntent: sendIntentSpy} as Partial<
+      ReturnType<typeof useAppStore.getState>
+    >);
+
+    const roomRender = render(
+      <MemoryRouter initialEntries={['/r/FIN01']}>
+        <Routes>
+          <Route path="/r/:code" element={<RoomScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', {name: /Back to Lobby/i}));
+    expect(sendIntentSpy).toHaveBeenCalledWith({type: 'BACK_TO_LOBBY'});
+    fireEvent.click(screen.getByRole('button', {name: /Rematch/i}));
+    expect(sendIntentSpy).toHaveBeenCalledWith({type: 'REMATCH'});
+
+    useAppStore.setState({room: makeRoomSnap(false)} as Partial<
+      ReturnType<typeof useAppStore.getState>
+    >);
+    roomRender.rerender(
+      <MemoryRouter initialEntries={['/r/FIN01']}>
+        <Routes>
+          <Route path="/r/:code" element={<RoomScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('button', {name: /Rematch/i})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Back to Lobby/i})).not.toBeInTheDocument();
+    roomRender.unmount();
+
+    // 3. LocalGameScreen renders Back to Lobby alongside Rematch (no "New Setup") and returns to Single-Device Lobby
+    useAppStore.setState({
+      localEvents: finishedGame.events,
+      localGame: finishedGame,
+    });
+    const localRender = render(<LocalGameScreen />);
+    expect(screen.queryByRole('button', {name: /New Setup/i})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Rematch/i})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Back to Lobby/i}));
+    expect(useAppStore.getState().localGame).toBeNull();
+    expect(screen.getByText('Game Lobby')).toBeInTheDocument();
+    localRender.unmount();
+
+    // 4. HostCtlModal does not show Room Members / Make Host / Kick outside LobbyScreen
+    const activeGame = makeGame('none');
+    render(
+      <GameWorkspace
+        game={activeGame}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        roomCode="FIN01"
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+        onKick={vi.fn()}
+        onTransferHost={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', {name: /Show Host Controls/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Open Host Controls/i}));
+    const hostDialog = screen.getByRole('dialog', {name: 'Host Controls'});
+    expect(within(hostDialog).queryByText('Room Members')).not.toBeInTheDocument();
+    expect(within(hostDialog).queryByRole('button', {name: /Make .* Host/i})).not.toBeInTheDocument();
+  });
+
+  it('ADJ-1 UI: collapses HostCtlModal sections by default, supports Adjust Time (+/-1m, +/-10s) and Adjust Move replica Board+TilePalette modal, and renders history/CSV', async () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const fixedSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+    };
+    const startMs = 1_700_000_000_000;
+    const evStart = createStartEvent(fixedSettings, players, 0, startMs);
+    const m2Res = playMoveCommand(
+      foldEvents([evStart])!,
+      'p1',
+      [
+        {r: 7, c: 6, symbol: 'A', blank: false},
+        {r: 7, c: 7, symbol: 'T', blank: false},
+      ],
+      'm1',
+      startMs + 1000,
+    );
+    if (!m2Res.ok) throw new Error(m2Res.message);
+    const game = foldEvents([evStart, m2Res.event])!;
+
+    const onAdjustTime = vi.fn().mockResolvedValue({ok: true});
+    const onAdjustMove = vi.fn().mockResolvedValue({ok: true});
+
+    render(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onAdjustTime={onAdjustTime}
+        onAdjustMove={onAdjustMove}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    // 1. Open Host Controls -> ALL sections are collapsed by default!
+    fireEvent.click(screen.getByRole('button', {name: /Show Host Controls/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Open Host Controls/i}));
+    const hostDialog = screen.getByRole('dialog', {name: 'Host Controls'});
+    expect(within(hostDialog).queryByPlaceholderText(/Delta/i)).not.toBeInTheDocument();
+    expect(within(hostDialog).queryByRole('button', {name: '+1m'})).not.toBeInTheDocument();
+    expect(within(hostDialog).queryByRole('button', {name: /Apply Score Adjustment/i})).not.toBeInTheDocument();
+
+    // 2. Expand Adjust Time -> use +1m and -10s buttons, then Apply (60 -> 120 -> 110s)
+    fireEvent.click(within(hostDialog).getByRole('button', {name: /Adjust Time/i}));
+    fireEvent.click(within(hostDialog).getByRole('button', {name: '+1m'}));
+    fireEvent.click(within(hostDialog).getByRole('button', {name: '-10s'}));
+    expect(within(hostDialog).getByText('01:50')).toBeInTheDocument();
+    fireEvent.click(within(hostDialog).getByRole('button', {name: /Apply Time Adjustment/i}));
+    expect(onAdjustTime).toHaveBeenCalledWith('p1', 110);
+
+    // 3. Expand Adjust Move -> open AdjustMoveModal on Move #2 (Alice)
+    fireEvent.click(within(hostDialog).getByRole('button', {name: /Adjust Move/i}));
+    fireEvent.click(within(hostDialog).getByRole('button', {name: /Edit #2/i}));
+
+    const moveModal = screen.getByRole('dialog', {name: /Adjust Move #2/i});
+    // Replica Board + unified TilePalette (includes letters and '?' blank button)
+    expect(within(moveModal).getByRole('grid', {name: '15 by 15 Scrabble board'})).toBeInTheDocument();
+    expect(within(moveModal).getByRole('group', {name: 'Tile palette'})).toBeInTheDocument();
+
+    // Select cell (7,6) ("A") -> click '?' blank toggle -> click 'B' to turn A into blank B
+    fireEvent.click(within(moveModal).getByRole('gridcell', {name: /Row 8 Column 7/i}));
+    fireEvent.click(within(moveModal).getByRole('button', {name: '?'}) );
+    fireEvent.click(within(moveModal).getByRole('button', {name: /Place B/i}));
+    fireEvent.click(within(moveModal).getByRole('button', {name: /Apply Move Edit/i}));
+    await waitFor(() => {
+      expect(onAdjustMove).toHaveBeenCalledWith(2, [
+        {r: 7, c: 6, symbol: 'B', blank: true},
+        {r: 7, c: 7, symbol: 'T', blank: false},
+      ]);
+    });
+
+    // Open Move #2 Edit directly from MoveHistory row, tap Clear Move (0 tiles), and Apply -> []
+    onAdjustMove.mockClear();
+    fireEvent.click(screen.getByRole('button', {name: /Edit move #2/i}));
+    const moveModal2 = screen.getByRole('dialog', {name: /Adjust Move #2/i});
+    fireEvent.click(within(moveModal2).getByRole('button', {name: /Clear Move/i}));
+    fireEvent.click(within(moveModal2).getByRole('button', {name: /Apply Move Edit/i}));
+    await waitFor(() => {
+      expect(onAdjustMove).toHaveBeenCalledWith(2, []);
+    });
+
+    // 4. MoveHistory renders ADJUST_TIME and ADJUST_MOVE entries cleanly
+    const timeEv = adjustTimeCommand(game, 'p1', 110, 'm1', startMs + 2000);
+    if (!timeEv.ok) throw new Error(timeEv.message);
+    const moveAdjRes = adjustMoveCommand(
+      [evStart, m2Res.event, timeEv.event],
+      2,
+      [
+        {r: 7, c: 6, symbol: 'B', blank: true},
+        {r: 7, c: 7, symbol: 'T', blank: false},
+      ],
+      'm1',
+      startMs + 3000,
+    );
+    if (!moveAdjRes.ok) throw new Error(moveAdjRes.message);
+    const adjustedGame = foldEvents([...moveAdjRes.updatedEvents, moveAdjRes.auditEvent])!;
+
+    const {unmount: unmountHist} = render(
+      <MoveHistory game={adjustedGame} members={members} />,
+    );
+    expect(screen.getByText(/01:00 → 01:50/i)).toBeInTheDocument();
+    expect(screen.getByText(/adjusted move #2/i)).toBeInTheDocument();
+    unmountHist();
+
+    // 5. ResultsView CSV export includes ADJUST_TIME and ADJUST_MOVE rows
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    const origBlob = globalThis.Blob;
+    const capturedContents: string[] = [];
+    globalThis.Blob = class MockBlob extends origBlob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        super(parts, options);
+        if (parts) capturedContents.push(parts.map((p) => String(p)).join(''));
+      }
+    } as typeof Blob;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-adj');
+    URL.revokeObjectURL = vi.fn();
+    try {
+      const endRes = beginEndingCommand(adjustedGame, undefined, 'm1', startMs + 4000);
+      if (!endRes.ok) throw new Error(endRes.message);
+      const afterEnd = foldEvents([
+        ...moveAdjRes.updatedEvents,
+        moveAdjRes.auditEvent,
+        endRes.event,
+      ])!;
+      const finRes = finalizeCommand(afterEnd, 'm1', startMs + 5000);
+      if (!finRes.ok) throw new Error(finRes.message);
+      const finishedAdj = foldEvents([
+        ...moveAdjRes.updatedEvents,
+        moveAdjRes.auditEvent,
+        endRes.event,
+        finRes.event,
+      ])!;
+      render(<ResultsView game={finishedAdj} members={members} isHost={true} />);
+      fireEvent.click(screen.getByRole('button', {name: /Export CSV/i}));
+      expect(capturedContents[0]).toContain('ADJUST_TIME');
+      expect(capturedContents[0]).toContain('ADJUST_MOVE');
+      expect(capturedContents[0]).toContain('01:00 -> 01:50');
+    } finally {
+      globalThis.Blob = origBlob;
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
+    }
+  });
 });
+
 

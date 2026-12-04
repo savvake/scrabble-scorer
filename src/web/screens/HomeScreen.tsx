@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
-import {ArrowRight, Grid3X3, Smartphone, Users} from 'lucide-react';
+import {ArrowRight, BookOpen, Grid3X3, Smartphone, Users} from 'lucide-react';
 import {loadRoomSession} from '../ownerKey.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {STRINGS} from '../strings.ts';
@@ -129,6 +129,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
                   className="mt-2.5 inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-slate-500 bg-white px-3.5 text-sm font-semibold text-emerald-950 hover:bg-slate-100"
                 >
                   {STRINGS.home.libraryAction}{' '}
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3.5 pt-2">
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 text-emerald-900 shrink-0">
+                <BookOpen className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  {STRINGS.home.dictionaryTitle}
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">{STRINGS.home.dictionarySubtitle}</p>
+                <Link
+                  to="/dictionaries"
+                  className="mt-2.5 inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-slate-500 bg-white px-3.5 text-sm font-semibold text-emerald-950 hover:bg-slate-100"
+                >
+                  {STRINGS.home.dictionaryAction}{' '}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </Link>
               </div>

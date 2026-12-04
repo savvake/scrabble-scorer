@@ -1,0 +1,323 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import {afterEach, describe, expect, it} from 'vitest';
+import {io as ioClient, type Socket} from 'socket.io-client';
+import type {AckResponse} from '../../src/protocol/errors.ts';
+import type {RoomStateSnapshot} from '../../src/protocol/state.ts';
+import {DEFAULT_CHALLENGE_SETTINGS} from '../../src/engine/dictionary.ts';
+import type {DictionarySummary} from '../../src/engine/types.ts';
+import {createServerApp, type ServerAppInstance} from '../../src/server/app.ts';
+
+function emitIntent<T = Record<string, unknown>>(
+  socket: Socket,
+  payload: unknown,
+): Promise<AckResponse<T>> {
+  return new Promise((resolve) => {
+    socket.emit('intent', payload, (res: AckResponse<T>) => resolve(res));
+  });
+}
+
+function waitForState(
+  socket: Socket,
+  predicate: (s: RoomStateSnapshot) => boolean,
+): Promise<RoomStateSnapshot> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off('state', onState);
+      reject(new Error('Timed out waiting for state'));
+    }, 3000);
+    const onState = (snap: RoomStateSnapshot) => {
+      if (predicate(snap)) {
+        clearTimeout(timer);
+        socket.off('state', onState);
+        resolve(snap);
+      }
+    };
+    socket.on('state', onState);
+  });
+}
+
+describe('SPEC 15 Dictionaries REST API & Server Challenge Flow', () => {
+  const cleanups: (() => Promise<void>)[] = [];
+
+  afterEach(async () => {
+    while (cleanups.length > 0) {
+      await cleanups.pop()!();
+    }
+  });
+
+  async function bootServer(dbFile: string): Promise<{server: ServerAppInstance; url: string}> {
+    const server = createServerApp({dbPath: dbFile, skipRateLimit: true});
+    await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.httpServer.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    return {server, url: `http://127.0.0.1:${port}`};
+  }
+
+  function connectClient(url: string): Promise<Socket> {
+    return new Promise((resolve, reject) => {
+      const s = ioClient(url, {transports: ['websocket'], reconnection: false});
+      cleanups.push(async () => {
+        s.disconnect();
+      });
+      s.on('connect', () => resolve(s));
+      s.on('connect_error', reject);
+    });
+  }
+
+  it('seeds built-in WESPA, checks words, enforces owner upload/delete, and persists across restart', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'scrabble-dict-'));
+    const dbFile = path.join(tmpDir, 'db.sqlite');
+    let inst = await bootServer(dbFile);
+    cleanups.push(async () => {
+      await inst.server.close();
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+    });
+
+    const ownerA = 'dict-owner-alpha-1234';
+    const ownerB = 'dict-owner-beta-5678';
+
+    const listRes = await fetch(`${inst.url}/api/dictionaries`, {
+      headers: {'X-Owner-Key': ownerA},
+    });
+    expect(listRes.status).toBe(200);
+    const list = (await listRes.json()) as DictionarySummary[];
+    const wespa = list.find((d) => d.id === 'builtin-en-wespa');
+    expect(wespa).toBeDefined();
+    expect(wespa?.locale).toBe('en');
+    expect(wespa?.builtIn).toBe(true);
+    expect(wespa?.canDelete).toBe(false);
+    expect(wespa?.wordCount).toBe(279076);
+
+    const checkValid = await fetch(`${inst.url}/api/dictionaries/builtin-en-wespa/check`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({word: 'qi'}),
+    });
+    expect(checkValid.status).toBe(200);
+    expect(await checkValid.json()).toMatchObject({normalized: 'QI', valid: true});
+
+    const checkInvalid = await fetch(`${inst.url}/api/dictionaries/builtin-en-wespa/check`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({word: 'zzzzzz'}),
+    });
+    expect(checkInvalid.status).toBe(200);
+    expect(await checkInvalid.json()).toMatchObject({normalized: 'ZZZZZZ', valid: false});
+
+    // Cannot delete built-in
+    const delBuiltIn = await fetch(`${inst.url}/api/dictionaries/builtin-en-wespa`, {
+      method: 'DELETE',
+      headers: {'X-Owner-Key': ownerA},
+    });
+    expect(delBuiltIn.status).toBe(403);
+
+    // Upload custom word list
+    const uploadRes = await fetch(`${inst.url}/api/dictionaries`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Owner-Key': ownerA},
+      body: JSON.stringify({
+        name: 'Custom House List',
+        locale: 'en',
+        rawText: '# header\nqi\nQI\nxq\na\nza extra comment\n',
+      }),
+    });
+    expect(uploadRes.status).toBe(201);
+    const uploaded = (await uploadRes.json()) as DictionarySummary & {
+      diagnostics: {duplicatesRemoved: number; ignoredLines: number};
+    };
+    expect(uploaded.wordCount).toBe(3); // QI, XQ, ZA
+    expect(uploaded.canDelete).toBe(true);
+    expect(uploaded.diagnostics.duplicatesRemoved).toBe(1);
+
+    // Different owner cannot delete
+    const delForbidden = await fetch(`${inst.url}/api/dictionaries/${uploaded.id}`, {
+      method: 'DELETE',
+      headers: {'X-Owner-Key': ownerB},
+    });
+    expect(delForbidden.status).toBe(403);
+
+    // Restart server & verify persistence + filter
+    await inst.server.close();
+    inst = await bootServer(dbFile);
+
+    const filteredRes = await fetch(`${inst.url}/api/dictionaries?locale=en&q=house`, {
+      headers: {'X-Owner-Key': ownerA},
+    });
+    const filtered = (await filteredRes.json()) as DictionarySummary[];
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]?.id).toBe(uploaded.id);
+    expect(filtered[0]?.canDelete).toBe(true);
+
+    const delOwner = await fetch(`${inst.url}/api/dictionaries/${uploaded.id}`, {
+      method: 'DELETE',
+      headers: {'X-Owner-Key': ownerA},
+    });
+    expect(delOwner.status).toBe(200);
+  });
+
+  it('handles auto-judged dictionary challenges, auto-deal bag privacy, and manual host pause adjudication', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'scrabble-chal-srv-'));
+    const dbFile = path.join(tmpDir, 'db.sqlite');
+    const inst = await bootServer(dbFile);
+    cleanups.push(async () => {
+      await inst.server.close();
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+    });
+
+    const hostSock = await connectClient(inst.url);
+    const p2Sock = await connectClient(inst.url);
+    const specSock = await connectClient(inst.url);
+
+    const createRes = await emitIntent<{roomCode: string; memberId: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    expect(createRes.ok).toBe(true);
+    const roomCode = createRes.ok ? createRes.data!.roomCode : '';
+
+    const joinRes = await emitIntent<{memberId: string}>(p2Sock, {
+      type: 'JOIN_ROOM',
+      code: roomCode,
+      name: 'Bob',
+      role: 'player',
+    });
+    expect(joinRes.ok).toBe(true);
+
+    const specJoin = await emitIntent(specSock, {
+      type: 'JOIN_ROOM',
+      code: roomCode,
+      name: 'Watcher',
+      role: 'spectator',
+    });
+    expect(specJoin.ok).toBe(true);
+
+    // Configure Dictionary Judge + Auto Deal + Double Challenge
+    const cfgRes = await emitIntent(hostSock, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+      distributionMode: 'auto',
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: true,
+        challengerScope: 'next_player',
+        windowMode: 'action',
+        judgeMode: 'dictionary',
+        dictionaryId: 'builtin-en-wespa',
+      },
+    });
+    expect(cfgRes.ok).toBe(true);
+
+    const waitStart = waitForState(p2Sock, (s) => s.game?.status === 'in_progress');
+    const startRes = await emitIntent(hostSock, {type: 'START_GAME', firstPlayerIndex: 0});
+    expect(startRes.ok).toBe(true);
+    const started = await waitStart;
+    const aliceRack = started.game!.allRacks
+      ? started.game!.allRacks[started.game!.players[0]!.id]!
+      : [];
+    // Wait: p2Sock snapshot shouldn't have Alice's rack; get Alice's rack from hostSock or wait
+    expect(aliceRack).toEqual([]);
+
+    // Request latest snapshot for host by doing a harmless reorder or inspecting host state via socket listener
+    const hostSnapPromise = waitForState(hostSock, (s) => Boolean(s.game));
+    // Re-trigger state via NOOP? Just update settings? No, socket already received state on START_GAME; let's attach listener before START_GAME in second part, or use getSnapshotForMember!
+    const hostSnap = inst.server.roomManager.getSnapshotForMember(
+      roomCode,
+      createRes.ok ? createRes.data!.memberId : '',
+    )!;
+    void hostSnapPromise;
+    const hRack = hostSnap.game!.myRack!;
+    expect(hRack).toHaveLength(7);
+
+    // Alice plays 2 tiles from her rack at (7,7) and (7,8) (probably bogus word unless lucky, either way challenge works!)
+    const waitAfterMove = waitForState(p2Sock, (s) => (s.game?.challengeWindow?.targetSeq ?? 0) === 2);
+    const moveRes = await emitIntent(hostSock, {
+      type: 'PLAY_MOVE',
+      tiles: [
+        {r: 7, c: 7, symbol: hRack[0] === '?' ? 'X' : hRack[0]!, blank: hRack[0] === '?'},
+        {r: 7, c: 8, symbol: hRack[1] === '?' ? 'Z' : hRack[1]!, blank: hRack[1] === '?'},
+      ],
+    });
+    expect(moveRes.ok).toBe(true);
+    const afterMove = await waitAfterMove;
+    expect(afterMove.game!.challengeWindow?.targetSeq).toBe(2);
+
+    // Spectator cannot challenge
+    const specChal = await emitIntent(specSock, {type: 'RAISE_CHALLENGE'});
+    expect(specChal.ok).toBe(false);
+    if (!specChal.ok) expect(specChal.code).toBe('FORBIDDEN');
+
+    // Bob challenges Alice's move
+    const waitAfterChal = waitForState(p2Sock, (s) => Boolean(s.game?.lastChallengeOutcome));
+    const bobChal = await emitIntent(p2Sock, {type: 'RAISE_CHALLENGE'});
+    expect(bobChal.ok).toBe(true);
+    const afterChal = await waitAfterChal;
+    expect(afterChal.game!.lastChallengeOutcome).toBeTruthy();
+
+    // Verify nextBagOrder is NEVER leaked to players in events
+    const chalEvent = afterChal.game!.events.find((e) => e.type === 'CHALLENGE_RESOLVED');
+    expect(chalEvent).toBeDefined();
+    expect(chalEvent && 'nextBagOrder' in chalEvent ? chalEvent.nextBagOrder : undefined).toBeUndefined();
+
+    // Now test Manual Judge Off flow in a second room
+    const host2 = await connectClient(inst.url);
+    const p2b = await connectClient(inst.url);
+    const c2 = await emitIntent<{roomCode: string}>(host2, {
+      type: 'CREATE_ROOM',
+      name: 'Host2',
+      playing: true,
+    });
+    const code2 = c2.ok ? c2.data!.roomCode : '';
+    await emitIntent(p2b, {type: 'JOIN_ROOM', code: code2, name: 'Challenger', role: 'player'});
+    await emitIntent(host2, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: true,
+        judgeMode: 'manual',
+      },
+    });
+    await emitIntent(host2, {type: 'START_GAME', firstPlayerIndex: 0});
+    await emitIntent(host2, {
+      type: 'PLAY_MOVE',
+      tiles: [
+        {r: 7, c: 7, symbol: 'Q', blank: false},
+        {r: 7, c: 8, symbol: 'X', blank: false},
+      ],
+    });
+
+    const waitPaused = waitForState(p2b, (s) => s.game?.status === 'paused');
+    const raiseManual = await emitIntent(p2b, {type: 'RAISE_CHALLENGE'});
+    expect(raiseManual.ok).toBe(true);
+    const pausedSnap = await waitPaused;
+    expect(pausedSnap.game!.pendingChallenge?.targetSeq).toBe(2);
+
+    // Moves and resume are blocked while paused for pending manual ruling
+    const blockedPass = await emitIntent(p2b, {type: 'PASS'});
+    expect(blockedPass.ok).toBe(false);
+    const blockedResume = await emitIntent(host2, {type: 'RESUME'});
+    expect(blockedResume.ok).toBe(false);
+
+    // Non-host cannot resolve manual challenge
+    const nonHostResolve = await emitIntent(p2b, {type: 'RESOLVE_MANUAL_CHALLENGE', valid: false});
+    expect(nonHostResolve.ok).toBe(false);
+    if (!nonHostResolve.ok) expect(nonHostResolve.code).toBe('FORBIDDEN');
+
+    // Host rules word invalid -> retracts move and automatically resumes game
+    const waitResumed = waitForState(p2b, (s) => s.game?.status === 'in_progress');
+    const hostResolve = await emitIntent(host2, {type: 'RESOLVE_MANUAL_CHALLENGE', valid: false});
+    expect(hostResolve.ok).toBe(true);
+    const resumedSnap = await waitResumed;
+    expect(resumedSnap.game!.pendingChallenge).toBeNull();
+    expect(resumedSnap.game!.retractedMoveSeqs).toContain(2);
+    expect(resumedSnap.game!.board[7]![7]).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   applyTurnEndClock,
   createInitialClock,
+  getAllowedSeconds,
   getElapsedSeconds,
   getProjectedPenalty,
 } from '../../src/engine/timer.ts';
@@ -66,5 +67,29 @@ describe('SPEC 6.1 Timer Math', () => {
     const clock = createInitialClock(PLAYERS, timer, 1000);
     expect(getElapsedSeconds(clock, 999999)).toBe(0);
     expect(getProjectedPenalty(clock, 'p1', timer, 999999)).toBe(0);
+  });
+
+  it('ADJ-1: fixedOverrides applies to a single turn and clears when that player completes their turn', () => {
+    const timer: TimerSettings = {mode: 'fixed', seconds: 60, penaltyPerMinute: 10};
+    const t0 = 1_000_000;
+    const clock = {
+      ...createInitialClock(PLAYERS, timer, t0),
+      fixedOverrides: {p1: 90, p2: 30},
+    };
+
+    expect(getAllowedSeconds(clock, 'p1', timer)).toBe(90);
+    expect(getAllowedSeconds(clock, 'p2', timer)).toBe(30);
+
+    // p1 takes 80s (within 90s override) -> 0 penalty, p1's override cleared, p2's override retained
+    const res1 = applyTurnEndClock(clock, 'p1', timer, t0 + 80_000);
+    expect(res1.penalty).toBe(0);
+    expect(getAllowedSeconds(res1.nextClock, 'p1', timer)).toBe(60);
+    expect(getAllowedSeconds(res1.nextClock, 'p2', timer)).toBe(30);
+
+    // p2 takes 45s (15s overtime over 30s override -> -10 penalty), then p2's override clears
+    const res2 = applyTurnEndClock(res1.nextClock, 'p2', timer, t0 + 125_000);
+    expect(res2.penalty).toBe(10);
+    expect(getAllowedSeconds(res2.nextClock, 'p2', timer)).toBe(60);
+    expect(res2.nextClock.fixedOverrides).toBeUndefined();
   });
 });

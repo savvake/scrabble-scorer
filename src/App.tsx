@@ -1,3 +1,4 @@
+import React, {useEffect} from 'react';
 import {BrowserRouter, Navigate, Route, Routes, useLocation} from 'react-router-dom';
 import PreviewPlayer from './web/screens/preview.tsx';
 import PreviewBigScreen from './web/screens/preview2.tsx';
@@ -5,7 +6,9 @@ import {TopBar} from './web/components/TopBar.tsx';
 import {HomeScreen} from './web/screens/HomeScreen.tsx';
 import {LocalGameScreen} from './web/screens/LocalGameScreen.tsx';
 import {RoomScreen} from './web/screens/RoomScreen.tsx';
+import {DictionariesScreen} from './web/screens/DictionariesScreen.tsx';
 import {TileSetEditorScreen, TileSetsLibraryScreen} from './web/screens/TileSetsScreen.tsx';
+import {loadBuiltInWespaWords} from './web/dictionaryStore.ts';
 import {useAppStore} from './web/store/appStore.ts';
 
 function AppShell() {
@@ -48,6 +51,7 @@ function AppShell() {
           <Route path="/tilesets" element={<TileSetsLibraryScreen />} />
           <Route path="/tilesets/new" element={<TileSetEditorScreen />} />
           <Route path="/tilesets/:id" element={<TileSetEditorScreen />} />
+          <Route path="/dictionaries" element={<DictionariesScreen />} />
           <Route path="/preview" element={<PreviewPlayer />} />
           <Route path="/preview2" element={<PreviewBigScreen />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -58,6 +62,10 @@ function AppShell() {
 }
 
 export default function App() {
+  useEffect(() => {
+    void loadBuiltInWespaWords().catch(() => {});
+  }, []);
+
   return (
     <BrowserRouter>
       <AppShell />

@@ -31,6 +31,8 @@ interface BoardProps {
   onClearCursor?: () => void;
   logOpen?: boolean;
   onToggleLog?: () => void;
+  dimmedCells?: Set<string>;
+  hideBottomBar?: boolean;
 }
 
 const PREMIUM_STYLES: Record<Premium, string> = {
@@ -67,6 +69,8 @@ export const Board: React.FC<BoardProps> = ({
   onClearCursor,
   logOpen = false,
   onToggleLog,
+  dimmedCells,
+  hideBottomBar = false,
 }) => {
   const {tileSet} = game.settings;
   const isRtl = tileSet.direction === 'rtl';
@@ -347,7 +351,9 @@ export const Board: React.FC<BoardProps> = ({
                 const isCursor = interactive && cursor?.r === r && cursor?.c === c;
                 const isCenter = r === 7 && c === 7;
                 const prem = getPremium(STANDARD_LAYOUT, r, c);
+                const isDimmed = Boolean(dimmedCells?.has(`${r},${c}`));
                 const isLastMove =
+                  !isDimmed &&
                   boardTile !== null &&
                   game.lastMoveSeq !== null &&
                   boardTile.moveSeq === game.lastMoveSeq;
@@ -396,9 +402,11 @@ export const Board: React.FC<BoardProps> = ({
                       cellTile
                         ? cellTile.isDraft
                           ? 'bg-amber-50 text-slate-950 ring-2 ring-inset'
-                          : isLastMove
-                            ? 'bg-[#FEF9E7] text-slate-950 ring-2 ring-emerald-500 ring-inset shadow-xs'
-                            : 'bg-[#FEF9E7] text-slate-950 border border-amber-300 shadow-xs'
+                          : isDimmed
+                            ? 'bg-slate-200 text-slate-700 border border-slate-400 opacity-60'
+                            : isLastMove
+                              ? 'bg-[#FEF9E7] text-slate-950 ring-2 ring-emerald-500 ring-inset shadow-xs'
+                              : 'bg-[#FEF9E7] text-slate-950 border border-amber-300 shadow-xs'
                         : `${baseBg} border`
                     } ${isCursor ? 'ring-[3px] ring-amber-300 ring-offset-2 ring-offset-emerald-950 z-10 animate-cursor-pulse' : ''}`}
                     style={
@@ -457,84 +465,86 @@ export const Board: React.FC<BoardProps> = ({
       </div>
 
       {/* Board Bottom Action Bar */}
-      <div
-        data-testid="board-bottom-bar"
-        className="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-700 min-h-[40px] w-full"
-      >
-        <div className="flex items-center gap-2 shrink-0">
-          {showZoomToggle && zoomButton}
-          {logButton}
-          {deselectButton}
-        </div>
+      {!hideBottomBar && (
+        <div
+          data-testid="board-bottom-bar"
+          className="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-700 min-h-[40px] w-full"
+        >
+          <div className="flex items-center gap-2 shrink-0">
+            {showZoomToggle && zoomButton}
+            {logButton}
+            {deselectButton}
+          </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {onRecallDraft && (
-            <button
-              type="button"
-              onClick={onRecallDraft}
-              disabled={draftTiles.length === 0}
-              aria-label={STRINGS.play.rackRecallDraft}
-              title={STRINGS.play.rackRecallDraft}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-600 text-white shadow-sm hover:bg-slate-300 cursor-pointer"
-            >
-              <Undo2 className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-          {showSubmit ? (
-            showCrown ? (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onRecallDraft && (
               <button
                 type="button"
-                onClick={onSubmitIfValid}
-                aria-label={STRINGS.play.submitAndOutOfTiles}
-                title={
-                  scored && scored.ok
-                    ? `${STRINGS.play.submitAndOutOfTiles} +${scored.move.total}`
-                    : STRINGS.play.submitAndOutOfTiles
-                }
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 cursor-pointer"
+                onClick={onRecallDraft}
+                disabled={draftTiles.length === 0}
+                aria-label={STRINGS.play.rackRecallDraft}
+                title={STRINGS.play.rackRecallDraft}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-600 text-white shadow-sm hover:bg-slate-300 cursor-pointer"
               >
-                <Crown className="h-4 w-4" aria-hidden="true" />
+                <Undo2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            {showSubmit ? (
+              showCrown ? (
+                <button
+                  type="button"
+                  onClick={onSubmitIfValid}
+                  aria-label={STRINGS.play.submitAndOutOfTiles}
+                  title={
+                    scored && scored.ok
+                      ? `${STRINGS.play.submitAndOutOfTiles} +${scored.move.total}`
+                      : STRINGS.play.submitAndOutOfTiles
+                  }
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 cursor-pointer"
+                >
+                  <Crown className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSubmitIfValid}
+                  aria-label={STRINGS.play.submit}
+                  title={
+                    scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit
+                  }
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
+                >
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )
+            ) : showFlag ? (
+              <button
+                type="button"
+                onClick={onOutOfTiles}
+                disabled={!interactive}
+                aria-label={STRINGS.play.outOfTiles}
+                title={STRINGS.play.outOfTiles}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 disabled:opacity-45 cursor-pointer"
+              >
+                <Flag className="h-4 w-4" aria-hidden="true" />
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={onSubmitIfValid}
-                aria-label={STRINGS.play.submit}
-                title={
-                  scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit
-                }
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
-              >
-                <Check className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )
-          ) : showFlag ? (
-            <button
-              type="button"
-              onClick={onOutOfTiles}
-              disabled={!interactive}
-              aria-label={STRINGS.play.outOfTiles}
-              title={STRINGS.play.outOfTiles}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 disabled:opacity-45 cursor-pointer"
-            >
-              <Flag className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : (
-            onPass && (
-              <button
-                type="button"
-                onClick={onPass}
-                disabled={!interactive}
-                aria-label={STRINGS.play.pass}
-                title={STRINGS.play.pass}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
-              >
-                <SkipForward className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )
-          )}
+              onPass && (
+                <button
+                  type="button"
+                  onClick={onPass}
+                  disabled={!interactive}
+                  aria-label={STRINGS.play.pass}
+                  title={STRINGS.play.pass}
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
+                >
+                  <SkipForward className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

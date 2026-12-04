@@ -1848,5 +1848,246 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     expect(disconnectEndingSnap.game?.ending?.finisherId).toBeUndefined();
     expect(disconnectEndingSnap.earlyEndingVote).toBeUndefined();
   });
+
+  it('PARITY-1: BACK_TO_LOBBY is host-only on finished games, clears room events, preserves settings/players, and allows starting again', async () => {
+    const {url} = await startTestServer(true);
+    const hostSock = await connectClient(url);
+    const bobSock = await connectClient(url);
+    const specSock = await connectClient(url);
+
+    const createRes = await emitIntent<{roomCode: string; memberId: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    if (!createRes.ok) throw new Error(createRes.message);
+    const code = createRes.data!.roomCode;
+
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest'})).toMatchObject({
+      ok: true,
+    });
+    const bobJoin = await emitIntent<{memberId: string}>(bobSock, {
+      type: 'JOIN_ROOM',
+      code,
+      name: 'Bob',
+      role: 'player',
+    });
+    expect(bobJoin.ok).toBe(true);
+    expect(
+      await emitIntent(specSock, {
+        type: 'JOIN_ROOM',
+        code,
+        name: 'TV',
+        role: 'spectator',
+      }),
+    ).toMatchObject({ok: true});
+
+    const startWait = waitForState(bobSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    await startWait;
+
+    // Rejected during active play
+    expect(await emitIntent(hostSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({
+      ok: false,
+      code: 'WRONG_PHASE',
+    });
+
+    // Finish the game
+    expect(await emitIntent(hostSock, {type: 'BEGIN_ENDING'})).toMatchObject({ok: true});
+    const finWait = waitForState(hostSock, (s) => s.game?.status === 'finished');
+    expect(await emitIntent(hostSock, {type: 'FINALIZE'})).toMatchObject({ok: true});
+    await finWait;
+
+    // Non-host player & spectator are forbidden
+    expect(await emitIntent(bobSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({
+      ok: false,
+      code: 'FORBIDDEN',
+    });
+    expect(await emitIntent(specSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({
+      ok: false,
+      code: 'FORBIDDEN',
+    });
+
+    // Host returns everyone to lobby
+    const hostLobbyWait = waitForState(hostSock, (s) => s.game === null);
+    const bobLobbyWait = waitForState(bobSock, (s) => s.game === null);
+    const specLobbyWait = waitForState(specSock, (s) => s.game === null);
+    expect(await emitIntent(hostSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({ok: true});
+
+    const [hostLobby, bobLobby, specLobby] = await Promise.all([
+      hostLobbyWait,
+      bobLobbyWait,
+      specLobbyWait,
+    ]);
+    expect(hostLobby.game).toBeNull();
+    expect(bobLobby.game).toBeNull();
+    expect(specLobby.game).toBeNull();
+    expect(hostLobby.members).toHaveLength(3);
+    expect(hostLobby.lobbySettings.localPlayers?.map((p) => p.name)).toEqual(['Guest']);
+
+    // Host can adjust settings and start a new game from the lobby
+    expect(
+      await emitIntent(hostSock, {
+        type: 'UPDATE_SETTINGS',
+        tileSetId: 'builtin-en-100',
+        timer: {mode: 'fixed', seconds: 90, penaltyPerMinute: 10},
+        scorelessTurnLimit: 4,
+      }),
+    ).toMatchObject({ok: true});
+    const restartWait = waitForState(bobSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    const restarted = await restartWait;
+    expect(restarted.game?.settings.scorelessTurnLimit).toBe(4);
+    expect(restarted.game?.players.map((p) => p.name)).toEqual(['Alice', 'Guest', 'Bob']);
+  });
+
+  it('ADJ-1: enforces host-only ADJUST_TIME (chess & fixed) and ADJUST_MOVE (off & manual, rejected in auto) with SQLite in-place mutation + audit event persistence across room reload', async () => {
+    const {server, url} = await startTestServer(true);
+    const hostSock = await connectClient(url);
+    const bobSock = await connectClient(url);
+
+    const createRes = await emitIntent<{roomCode: string; memberId: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    if (!createRes.ok) throw new Error(createRes.message);
+    const code = createRes.data!.roomCode;
+    const aliceId = createRes.data!.memberId;
+
+    const bobJoin = await emitIntent<{memberId: string; sessionToken: string}>(bobSock, {
+      type: 'JOIN_ROOM',
+      code,
+      name: 'Bob',
+      role: 'player',
+    });
+    if (!bobJoin.ok) throw new Error(bobJoin.message);
+    const bobId = bobJoin.data!.memberId;
+
+    // 1. Configure Fixed timer (60s) and off distributionMode
+    expect(
+      await emitIntent(hostSock, {
+        type: 'UPDATE_SETTINGS',
+        tileSetId: 'builtin-en-100',
+        timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+      }),
+    ).toMatchObject({ok: true});
+
+    const startWait = waitForState(bobSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    await startWait;
+
+    // Non-host cannot ADJUST_TIME or ADJUST_MOVE
+    expect(
+      await emitIntent(bobSock, {type: 'ADJUST_TIME', playerId: aliceId, remainingSeconds: 120}),
+    ).toMatchObject({ok: false, code: 'FORBIDDEN'});
+
+    // Alice plays AT (4 pts) and Bob plays E (3 pts)
+    const afterM2Wait = waitForState(bobSock, (s) => s.game?.turnIndex === 1);
+    expect(
+      await emitIntent(hostSock, {
+        type: 'PLAY_MOVE',
+        tiles: [
+          {r: 7, c: 6, symbol: 'A', blank: false},
+          {r: 7, c: 7, symbol: 'T', blank: false},
+        ],
+      }),
+    ).toMatchObject({ok: true});
+    await afterM2Wait;
+
+    const afterM3Wait = waitForState(hostSock, (s) => s.game?.turnIndex === 0);
+    expect(
+      await emitIntent(bobSock, {
+        type: 'PLAY_MOVE',
+        tiles: [{r: 7, c: 8, symbol: 'E', blank: false}],
+      }),
+    ).toMatchObject({ok: true});
+    await afterM3Wait;
+
+    // Non-host cannot call ADJUST_MOVE
+    expect(
+      await emitIntent(bobSock, {type: 'ADJUST_MOVE', targetSeq: 2, tiles: []}),
+    ).toMatchObject({ok: false, code: 'FORBIDDEN'});
+
+    // Host adjusts active player (Alice) time in Fixed mode to 150s
+    const afterTimeWait = waitForState(
+      bobSock,
+      (s) => s.game?.clock.fixedOverrides?.[aliceId] === 150,
+    );
+    expect(
+      await emitIntent(hostSock, {type: 'ADJUST_TIME', playerId: aliceId, remainingSeconds: 150}),
+    ).toMatchObject({ok: true});
+    const timeSnap = await afterTimeWait;
+    expect(timeSnap.game?.events.some((e) => e.type === 'ADJUST_TIME')).toBe(true);
+
+    // Host attempts breaking move adjustment (shifting #2 onto #3's occupied cell) -> rejected atomically, DB unchanged
+    expect(
+      await emitIntent(hostSock, {
+        type: 'ADJUST_MOVE',
+        targetSeq: 2,
+        tiles: [
+          {r: 7, c: 7, symbol: 'A', blank: false},
+          {r: 7, c: 8, symbol: 'T', blank: false},
+        ],
+      }),
+    ).toMatchObject({ok: false, code: 'INVALID_MOVE'});
+
+    // Host changes #2's A -> Z (10) and T -> blank T (0): Alice 20, Bob 11, and logs ADJUST_MOVE
+    const afterAdjMoveWait = waitForState(
+      bobSock,
+      (s) => s.game?.scores[aliceId] === 20 && s.game?.scores[bobId] === 11,
+    );
+    expect(
+      await emitIntent(hostSock, {
+        type: 'ADJUST_MOVE',
+        targetSeq: 2,
+        tiles: [
+          {r: 7, c: 6, symbol: 'Z', blank: false},
+          {r: 7, c: 7, symbol: 'T', blank: true},
+        ],
+      }),
+    ).toMatchObject({ok: true});
+    const adjMoveSnap = await afterAdjMoveWait;
+    expect(adjMoveSnap.game?.events.some((e) => e.type === 'ADJUST_MOVE')).toBe(true);
+
+    // Evict in-memory room to force SQLite reload and confirm in-place MOVE mutation + audit log persisted
+    (server.roomManager as unknown as {rooms: Map<string, unknown>}).rooms.delete(code);
+    const reloadedSnap = server.roomManager.getSnapshotForMember(code, aliceId);
+    expect(reloadedSnap?.game?.scores[aliceId]).toBe(20);
+    expect(reloadedSnap?.game?.scores[bobId]).toBe(11);
+    expect(reloadedSnap?.game?.events.some((e) => e.type === 'ADJUST_MOVE')).toBe(true);
+    expect(reloadedSnap?.game?.events.some((e) => e.type === 'ADJUST_TIME')).toBe(true);
+
+    // Host clears Bob's move #3 to 0 tiles -> succeeds cleanly
+    const afterClearWait = waitForState(bobSock, (s) => s.game?.scores[bobId] === 0);
+    expect(
+      await emitIntent(hostSock, {type: 'ADJUST_MOVE', targetSeq: 3, tiles: []}),
+    ).toMatchObject({ok: true});
+    const clearedSnap = await afterClearWait;
+    expect(clearedSnap.game?.board[7][8]).toBeNull();
+
+    // Finish & Rematch into Auto mode -> ADJUST_MOVE is disabled (BAD_REQUEST)
+    expect(await emitIntent(hostSock, {type: 'BEGIN_ENDING'})).toMatchObject({ok: true});
+    expect(await emitIntent(hostSock, {type: 'FINALIZE'})).toMatchObject({ok: true});
+    expect(await emitIntent(hostSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({ok: true});
+    expect(
+      await emitIntent(hostSock, {
+        type: 'UPDATE_SETTINGS',
+        tileSetId: 'builtin-en-100',
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        distributionMode: 'auto',
+      }),
+    ).toMatchObject({ok: true});
+    const autoStartWait = waitForState(hostSock, (s) => s.game?.settings.distributionMode === 'auto');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    await autoStartWait;
+    expect(
+      await emitIntent(hostSock, {type: 'ADJUST_MOVE', targetSeq: 2, tiles: []}),
+    ).toMatchObject({ok: false, code: 'BAD_REQUEST'});
+  });
 });
+
 

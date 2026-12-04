@@ -82,6 +82,7 @@ export interface ClockState {
   turnStartedAtMs: number | null;
   carrySeconds: number;
   cumulativeOvertime: Record<PlayerId, number>;
+  fixedOverrides?: Record<PlayerId, number>;
 }
 
 export interface PlayerInfo {
@@ -94,12 +95,95 @@ export interface PlayerInfo {
 
 export type DistributionMode = 'off' | 'manual' | 'auto';
 
+export type ChallengerScope = 'next_player' | 'any_opponent';
+export type ChallengeWindowMode = 'action' | 'countdown';
+export type ChallengeJudgeMode = 'dictionary' | 'manual';
+export type ChallengePreset = 'double' | 'single' | 'penalty_5' | 'custom';
+
+export interface ChallengeRules {
+  validChallengerPts: number;
+  validChallengerBurn: boolean;
+  validChallengedPts: number;
+  invalidChallengerPts: number;
+  invalidChallengedPts: number;
+}
+
+export interface DictionaryMeta {
+  id: string;
+  name: string;
+  locale: string;
+  wordCount: number;
+  builtIn: boolean;
+}
+
+export interface DictionarySummary extends DictionaryMeta {
+  createdAt: number;
+  updatedAt: number;
+  canDelete: boolean;
+  cachedLocally?: boolean;
+}
+
+export interface ChallengeSettings {
+  enabled: boolean;
+  challengerScope: ChallengerScope;
+  windowMode: ChallengeWindowMode;
+  windowSeconds: number;
+  judgeMode: ChallengeJudgeMode;
+  strictReject?: boolean;
+  dictionaryId?: string;
+  dictionaryMeta?: DictionaryMeta;
+  preset: ChallengePreset;
+  rules: ChallengeRules;
+}
+
+export interface ChallengeWordResult {
+  text: string;
+  valid: boolean;
+}
+
+export interface ChallengeWindowState {
+  targetSeq: number;
+  playerId: PlayerId;
+  words: ScoredWord[];
+  score: number;
+  openedAtMs: number;
+  expiresAtMs: number | null;
+  pausedRemainingMs: number | null;
+}
+
+export interface PendingChallengeState {
+  targetSeq: number;
+  challengerId: PlayerId;
+  challengedPlayerId: PlayerId;
+  words: ScoredWord[];
+  raisedAtMs: number;
+  preChallengeStatus: 'in_progress' | 'ending';
+}
+
+export interface ChallengeResolutionSummary {
+  seq: number;
+  targetSeq: number;
+  challengerId: PlayerId;
+  challengedPlayerId: PlayerId;
+  mode: ChallengeJudgeMode;
+  wordResults?: ChallengeWordResult[];
+  succeeded: boolean;
+  challengerDelta: number;
+  challengedDelta: number;
+  challengerTurnBurned: boolean;
+  activeTurnEnded: boolean;
+  queuedBurn: boolean;
+  autoBurnedPlayerIds: PlayerId[];
+  atMs: number;
+}
+
 export interface GameSettings {
   tileSet: TileSet;
   timer: TimerSettings;
   scorelessTurnLimit: number;
   trackTiles?: boolean;
   distributionMode?: DistributionMode;
+  challenge?: ChallengeSettings;
 }
 
 export type GameStatus = 'lobby' | 'in_progress' | 'paused' | 'ending' | 'finished';
@@ -129,7 +213,8 @@ export type MoveErrorCode =
   | 'SINGLE_TILE_FIRST_MOVE'
   | 'CENTER_REQUIRED'
   | 'NOT_CONNECTED'
-  | 'NO_WORD_FORMED';
+  | 'NO_WORD_FORMED'
+  | 'INVALID_WORD';
 
 export type MoveWarningCode = 'SYMBOL_OVER_COUNT' | 'BLANK_OVER_COUNT';
 
@@ -265,6 +350,55 @@ export type GameEvent =
   | {
       seq: number;
       atMs: number;
+      type: 'ADJUST_TIME';
+      playerId: PlayerId;
+      remainingSeconds: number;
+      previousRemainingSeconds: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'ADJUST_MOVE';
+      targetSeq: number;
+      playerId: PlayerId;
+      previousWords: string[];
+      newWords: string[];
+      previousScore: number;
+      newScore: number;
+      cleared?: boolean;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'CHALLENGE_RAISED';
+      targetSeq: number;
+      challengerId: PlayerId;
+      challengedPlayerId: PlayerId;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
+      type: 'CHALLENGE_RESOLVED';
+      targetSeq: number;
+      challengerId: PlayerId;
+      challengedPlayerId: PlayerId;
+      mode: ChallengeJudgeMode;
+      wordResults?: ChallengeWordResult[];
+      succeeded: boolean;
+      challengerDelta: number;
+      challengedDelta: number;
+      challengerTurnBurned: boolean;
+      nextBagOrder?: string[];
+      elapsedSeconds?: number;
+      penalty?: number;
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
       type: 'FINALIZE';
       byMemberId: MemberId;
     };
@@ -299,6 +433,11 @@ export interface GameState {
   allRacks?: Record<PlayerId, string[]>;
   bagCounts?: Record<string, number>;
   bagTotal?: number;
+  challengeWindow?: ChallengeWindowState | null;
+  pendingChallenge?: PendingChallengeState | null;
+  queuedTurnBurns?: Record<PlayerId, number>;
+  retractedMoveSeqs?: number[];
+  lastChallengeOutcome?: ChallengeResolutionSummary | null;
   ending?: {
     finisherId?: PlayerId;
     leftovers: Record<PlayerId, string[]>;
@@ -329,4 +468,6 @@ export interface LobbySettings {
   turnOrder: string[];
   distributionMode?: DistributionMode;
   localPlayers?: LobbyLocalPlayer[];
+  lobbyPreset?: 'tournament' | 'custom';
+  challenge?: ChallengeSettings;
 }

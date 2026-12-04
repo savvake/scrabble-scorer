@@ -1,10 +1,13 @@
 import type {
   Board,
+  ChallengeResolutionSummary,
+  ChallengeWindowState,
   ClockState,
   GameEvent,
   GameSettings,
   GameState,
   GameStatus,
+  PendingChallengeState,
   PlayerId,
   PlayerInfo,
 } from './types.ts';
@@ -28,6 +31,8 @@ const UNDOABLE_TYPES = new Set([
   'ADJUST',
   'SET_RACK',
   'HOST_SET_RACK',
+  'CHALLENGE_RAISED',
+  'CHALLENGE_RESOLVED',
 ]);
 
 export function isUndoableEvent(event: GameEvent): boolean {
@@ -40,7 +45,7 @@ export function isTurnEndingEvent(
   return TURN_ENDING_TYPES.has(event.type);
 }
 
-interface CoreMutableState {
+export interface CoreMutableState {
   status: GameStatus;
   settings: GameSettings;
   players: PlayerInfo[];
@@ -53,11 +58,30 @@ interface CoreMutableState {
   lastMoveSeq: number | null;
   bag?: string[];
   racks?: Record<PlayerId, string[]>;
+  challengeWindow: ChallengeWindowState | null;
+  pendingChallenge: PendingChallengeState | null;
+  queuedTurnBurns: Record<PlayerId, number>;
+  retractedMoveSeqs: number[];
+  lastChallengeOutcome: ChallengeResolutionSummary | null;
   ending?: {
     finisherId?: PlayerId;
     leftovers: Record<PlayerId, string[]>;
   };
   result?: GameState['result'];
+}
+
+const replayMovesByState = new WeakMap<
+  CoreMutableState,
+  Extract<GameEvent, {type: 'MOVE'}>[]
+>();
+
+function getMovesList(state: CoreMutableState): Extract<GameEvent, {type: 'MOVE'}>[] {
+  let list = replayMovesByState.get(state);
+  if (!list) {
+    list = [];
+    replayMovesByState.set(state, list);
+  }
+  return list;
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
@@ -76,7 +100,6 @@ function applyRackEditWithPrior(
   if (!priorRack || arraysEqual(currentRack, priorRack)) {
     return [...targetSymbols];
   }
-  // Compute multiset diff (priorRack -> targetSymbols) and apply to currentRack (SPEC 14.6)
   const keptFromTarget = [...targetSymbols];
   const removed: string[] = [];
   for (const sym of priorRack) {
@@ -97,12 +120,81 @@ function applyRackEditWithPrior(
   return [...next, ...keptFromTarget];
 }
 
-function applySingleEffectiveEvent(
+function cloneClockWith(clock: ClockState, patch: Partial<ClockState>): ClockState {
+  const fixedOverrides = patch.fixedOverrides ?? clock.fixedOverrides;
+  return {
+    banks: patch.banks ? {...patch.banks} : {...clock.banks},
+    turnStartedAtMs:
+      patch.turnStartedAtMs !== undefined ? patch.turnStartedAtMs : clock.turnStartedAtMs,
+    carrySeconds: patch.carrySeconds !== undefined ? patch.carrySeconds : clock.carrySeconds,
+    cumulativeOvertime: patch.cumulativeOvertime
+      ? {...patch.cumulativeOvertime}
+      : {...clock.cumulativeOvertime},
+    ...(fixedOverrides && Object.keys(fixedOverrides).length > 0
+      ? {fixedOverrides: {...fixedOverrides}}
+      : {}),
+  };
+}
+
+function advanceTurnWithBurns(state: CoreMutableState): PlayerId[] {
+  if (state.players.length === 0) return [];
+  state.turnIndex = (state.turnIndex + 1) % state.players.length;
+  state.turnNumber += 1;
+
+  const autoBurned: PlayerId[] = [];
+  const maxSkips = state.players.length * 4;
+  let steps = 0;
+  while (steps < maxSkips) {
+    const candidateId = state.players[state.turnIndex]?.id;
+    if (!candidateId) break;
+    const burnCount = state.queuedTurnBurns[candidateId] ?? 0;
+    if (burnCount <= 0) break;
+
+    if (burnCount === 1) {
+      delete state.queuedTurnBurns[candidateId];
+    } else {
+      state.queuedTurnBurns[candidateId] = burnCount - 1;
+    }
+    autoBurned.push(candidateId);
+    state.consecutiveScoreless += 1;
+    state.turnIndex = (state.turnIndex + 1) % state.players.length;
+    state.turnNumber += 1;
+    steps += 1;
+  }
+  return autoBurned;
+}
+
+function freezeChallengeWindowOnPause(state: CoreMutableState, atMs: number): void {
+  const win = state.challengeWindow;
+  if (!win || win.expiresAtMs === null || win.pausedRemainingMs !== null) return;
+  const remaining = Math.max(0, win.expiresAtMs - atMs);
+  if (remaining <= 0) {
+    state.challengeWindow = null;
+  } else {
+    state.challengeWindow = {
+      ...win,
+      pausedRemainingMs: remaining,
+    };
+  }
+}
+
+function resumeChallengeWindow(state: CoreMutableState, atMs: number): void {
+  const win = state.challengeWindow;
+  if (!win || win.pausedRemainingMs === null) return;
+  state.challengeWindow = {
+    ...win,
+    expiresAtMs: atMs + win.pausedRemainingMs,
+    pausedRemainingMs: null,
+  };
+}
+
+export function applySingleEffectiveEvent(
   state: CoreMutableState,
   event: GameEvent,
   priorRacksBySeq?: Map<number, string[]>,
 ): void {
   const symbolMap = buildSymbolMap(state.settings.tileSet);
+  const challengeCfg = state.settings.challenge;
 
   switch (event.type) {
     case 'MOVE': {
@@ -135,7 +227,28 @@ function applySingleEffectiveEvent(
       state.scores[event.playerId] =
         (state.scores[event.playerId] ?? 0) + event.score - event.penalty;
       state.consecutiveScoreless = 0;
-      state.lastMoveSeq = event.seq;
+      if (event.tiles.length > 0) {
+        state.lastMoveSeq = event.seq;
+      }
+      getMovesList(state).push(event);
+
+      if (challengeCfg?.enabled && !challengeCfg.strictReject && event.tiles.length > 0) {
+        state.challengeWindow = {
+          targetSeq: event.seq,
+          playerId: event.playerId,
+          words: event.words,
+          score: event.score,
+          openedAtMs: event.atMs,
+          expiresAtMs:
+            challengeCfg.windowMode === 'countdown'
+              ? event.atMs + challengeCfg.windowSeconds * 1000
+              : null,
+          pausedRemainingMs: null,
+        };
+      } else {
+        state.challengeWindow = null;
+      }
+
       const {nextClock} = applyTurnEndClock(
         state.clock,
         event.playerId,
@@ -143,8 +256,7 @@ function applySingleEffectiveEvent(
         event.atMs,
       );
       state.clock = nextClock;
-      state.turnIndex = (state.turnIndex + 1) % state.players.length;
-      state.turnNumber += 1;
+      advanceTurnWithBurns(state);
       break;
     }
     case 'EXCHANGE': {
@@ -172,6 +284,9 @@ function applySingleEffectiveEvent(
       }
       state.scores[event.playerId] = (state.scores[event.playerId] ?? 0) - event.penalty;
       state.consecutiveScoreless += 1;
+      if (!challengeCfg?.enabled || challengeCfg.windowMode === 'action') {
+        state.challengeWindow = null;
+      }
       const {nextClock} = applyTurnEndClock(
         state.clock,
         event.playerId,
@@ -179,14 +294,16 @@ function applySingleEffectiveEvent(
         event.atMs,
       );
       state.clock = nextClock;
-      state.turnIndex = (state.turnIndex + 1) % state.players.length;
-      state.turnNumber += 1;
+      advanceTurnWithBurns(state);
       break;
     }
     case 'PASS':
     case 'SKIP_TURN': {
       state.scores[event.playerId] = (state.scores[event.playerId] ?? 0) - event.penalty;
       state.consecutiveScoreless += 1;
+      if (!challengeCfg?.enabled || challengeCfg.windowMode === 'action') {
+        state.challengeWindow = null;
+      }
       const {nextClock} = applyTurnEndClock(
         state.clock,
         event.playerId,
@@ -194,8 +311,7 @@ function applySingleEffectiveEvent(
         event.atMs,
       );
       state.clock = nextClock;
-      state.turnIndex = (state.turnIndex + 1) % state.players.length;
-      state.turnNumber += 1;
+      advanceTurnWithBurns(state);
       break;
     }
     case 'SET_RACK':
@@ -220,41 +336,231 @@ function applySingleEffectiveEvent(
       state.scores[event.playerId] = (state.scores[event.playerId] ?? 0) + event.delta;
       break;
     }
+    case 'ADJUST_TIME': {
+      const activePlayer = state.players[state.turnIndex];
+      const isActivePlayer = activePlayer?.id === event.playerId;
+      if (state.settings.timer.mode === 'chess') {
+        const nextBanks = {...state.clock.banks, [event.playerId]: event.remainingSeconds};
+        state.clock = cloneClockWith(state.clock, {
+          banks: nextBanks,
+          ...(isActivePlayer
+            ? {
+                carrySeconds: 0,
+                turnStartedAtMs: state.status === 'in_progress' ? event.atMs : null,
+              }
+            : {}),
+        });
+      } else if (state.settings.timer.mode === 'fixed') {
+        const nextOverrides = {
+          ...(state.clock.fixedOverrides ?? {}),
+          [event.playerId]: event.remainingSeconds,
+        };
+        state.clock = cloneClockWith(state.clock, {
+          fixedOverrides: nextOverrides,
+          ...(isActivePlayer
+            ? {
+                carrySeconds: 0,
+                turnStartedAtMs: state.status === 'in_progress' ? event.atMs : null,
+              }
+            : {}),
+        });
+      }
+      break;
+    }
+    case 'ADJUST_MOVE': {
+      // Audit log marker; effective MOVE updates are applied during replay.
+      break;
+    }
     case 'PAUSE': {
       if (state.status === 'in_progress') {
         const elapsed = getElapsedSeconds(state.clock, event.atMs);
-        state.clock = {
-          banks: {...state.clock.banks},
+        state.clock = cloneClockWith(state.clock, {
           carrySeconds: elapsed,
           turnStartedAtMs: null,
-          cumulativeOvertime: {...state.clock.cumulativeOvertime},
-        };
+        });
+        freezeChallengeWindowOnPause(state, event.atMs);
         state.status = 'paused';
       }
       break;
     }
     case 'RESUME': {
-      if (state.status === 'paused') {
-        state.clock = {
-          banks: {...state.clock.banks},
-          carrySeconds: state.clock.carrySeconds,
+      if (state.status === 'paused' && !state.pendingChallenge) {
+        state.clock = cloneClockWith(state.clock, {
           turnStartedAtMs: state.settings.timer.mode === 'none' ? null : event.atMs,
-          cumulativeOvertime: {...state.clock.cumulativeOvertime},
-        };
+        });
+        resumeChallengeWindow(state, event.atMs);
         state.status = 'in_progress';
       }
+      break;
+    }
+    case 'CHALLENGE_RAISED': {
+      const preChallengeStatus: 'in_progress' | 'ending' =
+        state.status === 'ending' ? 'ending' : 'in_progress';
+      const targetMove = getMovesList(state).find((m) => m.seq === event.targetSeq);
+      if (state.status === 'in_progress') {
+        const elapsed = getElapsedSeconds(state.clock, event.atMs);
+        state.clock = cloneClockWith(state.clock, {
+          carrySeconds: elapsed,
+          turnStartedAtMs: null,
+        });
+        freezeChallengeWindowOnPause(state, event.atMs);
+      }
+      state.pendingChallenge = {
+        targetSeq: event.targetSeq,
+        challengerId: event.challengerId,
+        challengedPlayerId: event.challengedPlayerId,
+        words: targetMove?.words ?? [],
+        raisedAtMs: event.atMs,
+        preChallengeStatus,
+      };
+      state.status = 'paused';
+      break;
+    }
+    case 'CHALLENGE_RESOLVED': {
+      const prevPending = state.pendingChallenge;
+      const preStatus: 'in_progress' | 'ending' =
+        prevPending?.preChallengeStatus ?? (state.status === 'ending' ? 'ending' : 'in_progress');
+      state.pendingChallenge = null;
+      state.challengeWindow = null;
+
+      state.scores[event.challengerId] =
+        (state.scores[event.challengerId] ?? 0) + event.challengerDelta;
+      state.scores[event.challengedPlayerId] =
+        (state.scores[event.challengedPlayerId] ?? 0) + event.challengedDelta;
+
+      let activeTurnEnded = false;
+      let queuedBurn = false;
+      let autoBurnedPlayerIds: PlayerId[] = [];
+
+      if (event.succeeded) {
+        if (!state.retractedMoveSeqs.includes(event.targetSeq)) {
+          state.retractedMoveSeqs.push(event.targetSeq);
+        }
+        const moves = getMovesList(state);
+        const targetMove = moves.find((m) => m.seq === event.targetSeq);
+
+        for (let r = 0; r < state.board.length; r++) {
+          for (let c = 0; c < state.board[r]!.length; c++) {
+            if (state.board[r]![c]?.moveSeq === event.targetSeq) {
+              state.board[r]![c] = null;
+            }
+          }
+        }
+
+        if (targetMove) {
+          state.scores[targetMove.playerId] =
+            (state.scores[targetMove.playerId] ?? 0) - targetMove.score;
+
+          if (state.racks) {
+            const nextRack = [...(state.racks[targetMove.playerId] ?? [])];
+            if (targetMove.drawn && targetMove.drawn.length > 0) {
+              for (const drawnSym of targetMove.drawn) {
+                const idx = nextRack.indexOf(drawnSym);
+                if (idx !== -1) {
+                  nextRack.splice(idx, 1);
+                }
+              }
+            }
+            for (const t of targetMove.tiles) {
+              nextRack.push(t.blank ? '?' : t.symbol);
+            }
+            state.racks[targetMove.playerId] = nextRack;
+          }
+          if (state.bag && event.nextBagOrder) {
+            state.bag = [...event.nextBagOrder];
+          }
+        }
+
+        state.consecutiveScoreless += 1;
+
+        const retractedSet = new Set(state.retractedMoveSeqs);
+        let prevSeq: number | null = null;
+        for (let idx = moves.length - 1; idx >= 0; idx--) {
+          const m = moves[idx]!;
+          if (!retractedSet.has(m.seq) && m.tiles.length > 0) {
+            prevSeq = m.seq;
+            break;
+          }
+        }
+        state.lastMoveSeq = prevSeq;
+
+        state.ending = undefined;
+        state.status = 'in_progress';
+        if (state.settings.timer.mode !== 'none' && state.clock.turnStartedAtMs === null) {
+          state.clock = cloneClockWith(state.clock, {
+            turnStartedAtMs: event.atMs,
+          });
+        }
+      } else {
+        if (preStatus === 'ending' && state.ending) {
+          state.status = 'ending';
+          if (event.challengerTurnBurned) {
+            state.queuedTurnBurns[event.challengerId] =
+              (state.queuedTurnBurns[event.challengerId] ?? 0) + 1;
+            queuedBurn = true;
+          }
+        } else {
+          state.status = 'in_progress';
+          const activePlayer = state.players[state.turnIndex];
+          if (event.challengerTurnBurned) {
+            if (activePlayer?.id === event.challengerId) {
+              const {nextClock} = applyTurnEndClock(
+                state.clock,
+                event.challengerId,
+                state.settings.timer,
+                event.atMs,
+              );
+              state.clock = nextClock;
+              if (event.penalty && event.penalty > 0) {
+                state.scores[event.challengerId] =
+                  (state.scores[event.challengerId] ?? 0) - event.penalty;
+              }
+              autoBurnedPlayerIds = advanceTurnWithBurns(state);
+              activeTurnEnded = true;
+            } else {
+              if (state.settings.timer.mode !== 'none' && state.clock.turnStartedAtMs === null) {
+                state.clock = cloneClockWith(state.clock, {
+                  turnStartedAtMs: event.atMs,
+                });
+              }
+              state.queuedTurnBurns[event.challengerId] =
+                (state.queuedTurnBurns[event.challengerId] ?? 0) + 1;
+              queuedBurn = true;
+            }
+          } else if (state.settings.timer.mode !== 'none' && state.clock.turnStartedAtMs === null) {
+            state.clock = cloneClockWith(state.clock, {
+              turnStartedAtMs: event.atMs,
+            });
+          }
+        }
+      }
+
+      state.lastChallengeOutcome = {
+        seq: event.seq,
+        targetSeq: event.targetSeq,
+        challengerId: event.challengerId,
+        challengedPlayerId: event.challengedPlayerId,
+        mode: event.mode,
+        ...(event.wordResults ? {wordResults: event.wordResults} : {}),
+        succeeded: event.succeeded,
+        challengerDelta: event.challengerDelta,
+        challengedDelta: event.challengedDelta,
+        challengerTurnBurned: event.challengerTurnBurned,
+        activeTurnEnded,
+        queuedBurn,
+        autoBurnedPlayerIds,
+        atMs: event.atMs,
+      };
       break;
     }
     case 'BEGIN_ENDING': {
       if (state.status === 'in_progress' || state.status === 'paused') {
         if (state.status === 'in_progress') {
           const elapsed = getElapsedSeconds(state.clock, event.atMs);
-          state.clock = {
-            banks: {...state.clock.banks},
+          state.clock = cloneClockWith(state.clock, {
             carrySeconds: elapsed,
             turnStartedAtMs: null,
-            cumulativeOvertime: {...state.clock.cumulativeOvertime},
-          };
+          });
         }
         const leftovers: Record<PlayerId, string[]> = {};
         for (const p of state.players) {
@@ -271,12 +577,9 @@ function applySingleEffectiveEvent(
     case 'CANCEL_ENDING': {
       if (state.status === 'ending') {
         state.ending = undefined;
-        state.clock = {
-          banks: {...state.clock.banks},
-          carrySeconds: state.clock.carrySeconds,
+        state.clock = cloneClockWith(state.clock, {
           turnStartedAtMs: state.settings.timer.mode === 'none' ? null : event.atMs,
-          cumulativeOvertime: {...state.clock.cumulativeOvertime},
-        };
+        });
         state.status = 'in_progress';
       }
       break;
@@ -284,7 +587,6 @@ function applySingleEffectiveEvent(
     case 'SET_LEFTOVERS': {
       if (state.status === 'ending' && state.ending) {
         if (state.racks) {
-          // SPEC.md §14.4: SET_LEFTOVERS updates racks[playerId] in addition to ending.leftovers[playerId].
           state.racks[event.playerId] = [...event.symbols];
         }
         state.ending = {
@@ -308,6 +610,8 @@ function applySingleEffectiveEvent(
         );
         state.scores = finalScores;
         state.result = {ranking};
+        state.challengeWindow = null;
+        state.pendingChallenge = null;
         state.status = 'finished';
       }
       break;
@@ -315,7 +619,7 @@ function applySingleEffectiveEvent(
   }
 }
 
-function initFromStart(start: Extract<GameEvent, {type: 'START'}>): CoreMutableState {
+export function initFromStart(start: Extract<GameEvent, {type: 'START'}>): CoreMutableState {
   const scores: Record<PlayerId, number> = {};
   const mode = getDistributionMode(start.settings);
   const strictRacks = isStrictRackMode(mode);
@@ -352,6 +656,11 @@ function initFromStart(start: Extract<GameEvent, {type: 'START'}>): CoreMutableS
     consecutiveScoreless: 0,
     clock: createInitialClock(start.players, start.settings.timer, start.atMs),
     lastMoveSeq: null,
+    challengeWindow: null,
+    pendingChallenge: null,
+    queuedTurnBurns: {},
+    retractedMoveSeqs: [],
+    lastChallengeOutcome: null,
     ...(bag !== undefined ? {bag} : {}),
     ...(racks ? {racks} : {}),
   };
@@ -382,7 +691,6 @@ export function foldEvents(events: GameEvent[]): GameState | null {
       const prevStatus = state.status;
       const prevClock = state.clock;
 
-      // Recompute deterministic core state from START up to i using non-undone events
       const rebuilt = initFromStart(start);
       for (let j = 1; j < i; j++) {
         const prevEv = events[j];
@@ -392,22 +700,28 @@ export function foldEvents(events: GameEvent[]): GameState | null {
 
       if (target && isTurnEndingEvent(target)) {
         rebuilt.status = prevStatus === 'paused' ? 'paused' : 'in_progress';
-        rebuilt.clock = {
-          banks: {...rebuilt.clock.banks},
+        rebuilt.clock = cloneClockWith(rebuilt.clock, {
           carrySeconds: target.elapsedSeconds,
           turnStartedAtMs:
             rebuilt.settings.timer.mode === 'none' || rebuilt.status === 'paused' ? null : ev.atMs,
-          cumulativeOvertime: {...rebuilt.clock.cumulativeOvertime},
-        };
+        });
+      } else if (target && (target.type === 'CHALLENGE_RAISED' || target.type === 'CHALLENGE_RESOLVED')) {
+        if (rebuilt.challengeWindow && rebuilt.challengeWindow.expiresAtMs !== null) {
+          const remaining = Math.max(0, rebuilt.challengeWindow.expiresAtMs - target.atMs);
+          rebuilt.challengeWindow = {
+            ...rebuilt.challengeWindow,
+            expiresAtMs: ev.atMs + remaining,
+            pausedRemainingMs: null,
+          };
+        }
+        if (rebuilt.status === 'in_progress') {
+          rebuilt.clock = cloneClockWith(rebuilt.clock, {
+            turnStartedAtMs: rebuilt.settings.timer.mode === 'none' ? null : ev.atMs,
+          });
+        }
       } else {
-        // ADJUST / SET_RACK undo: keep current clock running undisturbed
         rebuilt.status = prevStatus;
-        rebuilt.clock = {
-          banks: {...prevClock.banks},
-          carrySeconds: prevClock.carrySeconds,
-          turnStartedAtMs: prevClock.turnStartedAtMs,
-          cumulativeOvertime: {...prevClock.cumulativeOvertime},
-        };
+        rebuilt.clock = cloneClockWith(prevClock, {});
       }
       state = rebuilt;
     } else {

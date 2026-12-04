@@ -44,6 +44,12 @@ export const TopBar: React.FC<TopBarProps> = ({hidden = false}) => {
           <Link to="/tilesets" className={navLinkClass(location.pathname.startsWith('/tilesets'))}>
             {STRINGS.nav.tileSets}
           </Link>
+          <Link
+            to="/dictionaries"
+            className={navLinkClass(location.pathname.startsWith('/dictionaries'))}
+          >
+            {STRINGS.nav.dictionaries}
+          </Link>
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">

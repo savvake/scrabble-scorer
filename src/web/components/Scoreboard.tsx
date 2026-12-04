@@ -1,4 +1,5 @@
 import React from 'react';
+import {Flame} from 'lucide-react';
 import type {GameState, Member} from '../../engine/types.ts';
 import {STRINGS} from '../strings.ts';
 import {TimerDisplay} from './TimerDisplay.tsx';
@@ -13,24 +14,17 @@ interface ScoreboardProps {
 
 export const Scoreboard: React.FC<ScoreboardProps> = ({
   game,
-  members = [],
-  myMemberId,
   clockOffsetMs,
   compact = false,
 }) => {
   const activePlayer = game.players[game.turnIndex];
-  const memberById = new Map(members.map((m) => [m.id, m]));
-  const spectators = members.filter((m) => m.role === 'spectator');
 
   if (compact) {
     return (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {game.players.map((p) => {
           const isActive = game.status === 'in_progress' && activePlayer?.id === p.id;
-          const member = memberById.get(p.memberId);
-          const isLocalSeat = Boolean(p.isLocal);
-          const isMe = Boolean(myMemberId && p.memberId === myMemberId && !isLocalSeat);
-          const isOffline = Boolean(!isLocalSeat && member && !member.connected);
+          const queuedBurns = game.queuedTurnBurns?.[p.id] ?? 0;
           return (
             <div
               key={p.id}
@@ -46,32 +40,24 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                     aria-hidden="true"
                   />
                   <bdi className="truncate">{p.name}</bdi>
-                  {isMe && (
-                    <span className="text-[11px] font-medium text-emerald-800 shrink-0">
-                      {STRINGS.play.youTag}
-                    </span>
-                  )}
-                  {isLocalSeat && (
-                    <span className="text-[11px] font-medium text-slate-500 shrink-0">
-                      ({STRINGS.play.roleLocal})
-                    </span>
-                  )}
                 </span>
                 {isActive && (
                   <span className="text-[11px] font-bold text-emerald-800 shrink-0">Turn</span>
                 )}
               </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-mono tabular-nums text-lg font-bold text-slate-950">
-                    {game.scores[p.id] ?? 0}
+              {queuedBurns > 0 && (
+                <span className="inline-flex w-fit items-center gap-1 rounded border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-950">
+                  <Flame className="w-2.5 h-2.5 text-amber-700" aria-hidden="true" />
+                  <span>
+                    {STRINGS.play.burnNextTurnBadge}
+                    {queuedBurns > 1 ? ` ×${queuedBurns}` : ''}
                   </span>
-                  {isOffline && (
-                    <span className="text-[10px] font-semibold text-amber-800">
-                      {STRINGS.play.statusOffline}
-                    </span>
-                  )}
-                </div>
+                </span>
+              )}
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-mono tabular-nums text-lg font-bold text-slate-950">
+                  {game.scores[p.id] ?? 0}
+                </span>
                 <TimerDisplay game={game} playerId={p.id} clockOffsetMs={clockOffsetMs} compact />
               </div>
             </div>
@@ -92,14 +78,7 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
           const isActive =
             (game.status === 'in_progress' || game.status === 'paused') &&
             activePlayer?.id === p.id;
-          const member = memberById.get(p.memberId);
-          const isLocalSeat = Boolean(p.isLocal);
-          const isMe = Boolean(myMemberId && p.memberId === myMemberId && !isLocalSeat);
-          const roleLabel = isLocalSeat
-            ? STRINGS.play.roleLocal
-            : member?.isHost
-              ? `${STRINGS.play.roleHost} · ${STRINGS.play.rolePlayer}`
-              : STRINGS.play.rolePlayer;
+          const queuedBurns = game.queuedTurnBurns?.[p.id] ?? 0;
           const turnStatusLabel = isActive
             ? game.status === 'paused'
               ? STRINGS.play.statusPaused
@@ -107,13 +86,6 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
             : game.status === 'finished' || game.status === 'ending'
               ? STRINGS.play.statusEnded
               : STRINGS.play.statusWaiting;
-          const connLabel =
-            !isLocalSeat && member
-              ? member.connected
-                ? STRINGS.play.statusOnline
-                : STRINGS.play.statusOffline
-              : null;
-          const statusLabel = connLabel ? `${connLabel} · ${turnStatusLabel}` : turnStatusLabel;
 
           return (
             <li
@@ -136,29 +108,24 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                     <span className="font-semibold text-slate-900 truncate">
                       <bdi>{p.name}</bdi>
                     </span>
-                    {isMe && (
-                      <span className="text-xs font-semibold text-emerald-900">
-                        {STRINGS.play.youTag}
-                      </span>
-                    )}
-                    <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
-                      {roleLabel}
-                    </span>
                     <span
                       className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${
-                        member && !member.connected
-                          ? 'border-amber-300 bg-amber-50 text-amber-900'
-                          : isActive
-                            ? 'border-emerald-300 bg-emerald-100 text-emerald-900'
-                            : 'border-slate-200 bg-white text-slate-700'
+                        isActive
+                          ? 'border-emerald-300 bg-emerald-100 text-emerald-900'
+                          : 'border-slate-200 bg-white text-slate-700'
                       }`}
                     >
-                      {statusLabel}
+                      {turnStatusLabel}
                     </span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-500 break-all">
-                    {STRINGS.play.memberIdLabel}:{' '}
-                    <span className="font-mono text-slate-700">{p.memberId}</span>
+                    {queuedBurns > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-950">
+                        <Flame className="w-3 h-3 text-amber-700" aria-hidden="true" />
+                        <span>
+                          {STRINGS.play.burnNextTurnBadge}
+                          {queuedBurns > 1 ? ` ×${queuedBurns}` : ''}
+                        </span>
+                      </span>
+                    )}
                   </div>
                   {game.settings.timer.mode !== 'none' && (
                     <div className="mt-1">
@@ -174,60 +141,6 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
           );
         })}
       </ul>
-
-      {spectators.length > 0 && (
-        <div className="border-t border-slate-200 bg-slate-50/70 px-4 py-3">
-          <div className="text-xs font-semibold text-slate-600 mb-2">
-            {STRINGS.play.spectatorsTitle} ({spectators.length})
-          </div>
-          <ul className="flex flex-col gap-2">
-            {spectators.map((m) => {
-              const isMe = Boolean(myMemberId && m.id === myMemberId);
-              const roleLabel = m.isHost
-                ? `${STRINGS.play.roleHost} · ${STRINGS.play.roleSpectator}`
-                : STRINGS.play.roleSpectator;
-              const statusLabel = m.connected
-                ? STRINGS.play.statusOnline
-                : STRINGS.play.statusOffline;
-              return (
-                <li
-                  key={m.id}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs flex flex-col gap-1"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900">
-                      <bdi>{m.name}</bdi>
-                      {isMe && (
-                        <span className="ms-1.5 font-semibold text-emerald-900">
-                          {STRINGS.play.youTag}
-                        </span>
-                      )}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
-                        {roleLabel}
-                      </span>
-                      <span
-                        className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${
-                          m.connected
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                            : 'border-amber-300 bg-amber-50 text-amber-900'
-                        }`}
-                      >
-                        {statusLabel}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-[11px] text-slate-500 break-all">
-                    {STRINGS.play.memberIdLabel}:{' '}
-                    <span className="font-mono text-slate-700">{m.id}</span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
     </div>
   );
 };

@@ -1,18 +1,26 @@
 import crypto from 'crypto';
 import type Database from 'better-sqlite3';
 import {
+  adjustMoveCommand,
   adjustScoreCommand,
+  adjustTimeCommand,
   beginEndingCommand,
+  BUILTIN_WESPA_DICTIONARY_ID,
+  BUILTIN_WESPA_DICTIONARY_META,
   cancelEndingCommand,
+  DEFAULT_CHALLENGE_SETTINGS,
   exchangeCommand,
   finalizeCommand,
   foldEvents,
   hostSetRackCommand,
   isStrictRackMode,
+  normalizeChallengeSettings,
   passCommand,
   pauseCommand,
   playMoveCommand,
   projectGameStateForViewer,
+  raiseChallengeCommand,
+  resolveManualChallengeCommand,
   resumeCommand,
   setLeftoversCommand,
   setRackCommand,
@@ -36,6 +44,7 @@ import type {
 import type {AckResponse, ProtocolErrorCode} from '../protocol/errors.ts';
 import type {ClientIntent} from '../protocol/intents.ts';
 import type {CreateRoomAckData, JoinRoomAckData, RoomStateSnapshot} from '../protocol/state.ts';
+import {DictionaryService} from './dictionaries.ts';
 import {SlidingWindowLimiter} from './rateLimit.ts';
 import {hashSecret, TileSetService} from './tilesets.ts';
 
@@ -91,6 +100,7 @@ export interface RoomManagerOptions {
   maxRooms?: number;
   roomTtlHours?: number;
   skipRateLimit?: boolean;
+  dictionaryService?: DictionaryService;
 }
 
 function generateRoomCode(): string {
@@ -117,6 +127,7 @@ function ok<T = Record<string, unknown>>(data?: T): AckResponse<T> {
 export class RoomManager {
   private db: Database.Database;
   private tileSetService: TileSetService;
+  private dictionaryService: DictionaryService;
   private rooms = new Map<string, RoomRecord>();
   private maxRooms: number;
   private roomTtlMs: number;
@@ -132,6 +143,7 @@ export class RoomManager {
   ) {
     this.db = db;
     this.tileSetService = tileSetService;
+    this.dictionaryService = options.dictionaryService ?? new DictionaryService(db);
     this.maxRooms = options.maxRooms ?? 200;
     this.roomTtlMs = (options.roomTtlHours ?? 24) * 3600_000;
     this.skipRateLimit = Boolean(options.skipRateLimit);
@@ -224,6 +236,8 @@ export class RoomManager {
   private defaultLobbySettings(): LobbySettings {
     const builtIn =
       this.tileSetService.getRawTileSet(BUILTIN_ENGLISH_SET.id) ?? BUILTIN_ENGLISH_SET;
+    const builtInDict =
+      this.dictionaryService.getMeta(BUILTIN_WESPA_DICTIONARY_ID) ?? BUILTIN_WESPA_DICTIONARY_META;
     return {
       tileSet: builtIn,
       timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
@@ -231,6 +245,12 @@ export class RoomManager {
       turnOrder: [],
       distributionMode: 'off',
       localPlayers: [],
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        dictionaryId: builtInDict.id,
+        dictionaryMeta: builtInDict,
+        rules: {...DEFAULT_CHALLENGE_SETTINGS.rules},
+      },
     };
   }
 
@@ -735,12 +755,35 @@ export class RoomManager {
           nextDistributionModeRaw === 'off' && intent.trackTiles === true
             ? 'manual'
             : nextDistributionModeRaw;
+        let nextChallenge = room.lobbySettings.challenge;
+        if (intent.challenge !== undefined) {
+          const normalizedChallenge = normalizeChallengeSettings(intent.challenge);
+          if (normalizedChallenge.dictionaryId) {
+            const dictMeta = this.dictionaryService.getMeta(normalizedChallenge.dictionaryId);
+            if (!dictMeta) {
+              if (normalizedChallenge.enabled && normalizedChallenge.judgeMode === 'dictionary') {
+                return {ack: err('BAD_REQUEST', 'Selected dictionary not found in library.')};
+              }
+            } else {
+              normalizedChallenge.dictionaryMeta = dictMeta;
+            }
+          } else if (normalizedChallenge.enabled && normalizedChallenge.judgeMode === 'dictionary') {
+            return {
+              ack: err(
+                'BAD_REQUEST',
+                'Select a dictionary before enabling Dictionary Judge.',
+              ),
+            };
+          }
+          nextChallenge = normalizedChallenge;
+        }
         const nextSettings: LobbySettings = {
           ...room.lobbySettings,
           tileSet: ts,
           timer: intent.timer,
           scorelessTurnLimit: intent.scorelessTurnLimit,
           distributionMode: nextDistributionMode,
+          ...(nextChallenge ? {challenge: nextChallenge} : {}),
         };
         this.touchRoom(room, nowMs, nextSettings);
         return {ack: ok(), broadcastRoomCode: room.code};
@@ -934,11 +977,32 @@ export class RoomManager {
         });
 
         const distributionMode = room.lobbySettings.distributionMode ?? 'off';
+        const challenge = room.lobbySettings.challenge
+          ? normalizeChallengeSettings(room.lobbySettings.challenge)
+          : undefined;
+        if (challenge?.enabled && challenge.judgeMode === 'dictionary') {
+          const dictWords = challenge.dictionaryId
+            ? this.dictionaryService.getWordsSet(challenge.dictionaryId)
+            : null;
+          if (!dictWords) {
+            return {
+              ack: err(
+                'BAD_REQUEST',
+                'Selected dictionary is unavailable on the server. Choose another dictionary or switch Judge Off.',
+              ),
+            };
+          }
+          const dictMeta = this.dictionaryService.getMeta(challenge.dictionaryId!);
+          if (dictMeta) {
+            challenge.dictionaryMeta = dictMeta;
+          }
+        }
         const settings: GameSettings = {
           tileSet: room.lobbySettings.tileSet,
           timer: room.lobbySettings.timer,
           scorelessTurnLimit: room.lobbySettings.scorelessTurnLimit,
           distributionMode,
+          ...(challenge ? {challenge} : {}),
         };
 
         const startOutcome = startGameCommand(
@@ -1200,6 +1264,136 @@ export class RoomManager {
         return {ack: ok(), broadcastRoomCode: room.code};
       }
 
+      case 'ADJUST_TIME': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can adjust player time.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = adjustTimeCommand(
+          room.game,
+          intent.playerId,
+          intent.remainingSeconds,
+          actor.id,
+          nowMs,
+        );
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'ADJUST_MOVE': {
+        if (!actor.isHost) return {ack: err('FORBIDDEN', 'Only the host can adjust moves.')};
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = adjustMoveCommand(
+          room.events,
+          intent.targetSeq,
+          intent.tiles,
+          actor.id,
+          nowMs,
+        );
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message, outcome.details)};
+        const nextEvents = [...outcome.updatedEvents, outcome.auditEvent];
+        const nextVersion = room.version + 1;
+        const tx = this.db.transaction(() => {
+          const updateStmt = this.db.prepare(
+            'UPDATE events SET json = ? WHERE room_code = ? AND seq = ?',
+          );
+          for (const mv of outcome.modifiedMoves) {
+            updateStmt.run(JSON.stringify(mv), room.code, mv.seq);
+          }
+          this.db
+            .prepare('INSERT INTO events (room_code, seq, json) VALUES (?, ?, ?)')
+            .run(room.code, outcome.auditEvent.seq, JSON.stringify(outcome.auditEvent));
+          this.persistRoomMeta(room, nextVersion, nowMs, room.lobbySettings);
+        });
+        tx();
+        room.events = nextEvents;
+        room.game = outcome.nextState;
+        room.earlyEndingVote = undefined;
+        room.rackOrders.clear();
+        room.version = nextVersion;
+        room.updatedAt = nowMs;
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'RAISE_CHALLENGE': {
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const isControlled = (p: PlayerInfo) =>
+          actor.id === p.memberId && (actor.role === 'player' || Boolean(p.isLocal));
+
+        let challengerId: PlayerId | undefined;
+        if (intent.challengerId) {
+          const targetPlayer = room.game.players.find((p) => p.id === intent.challengerId);
+          if (!targetPlayer) {
+            return {ack: err('BAD_REQUEST', 'Unknown challenger.')};
+          }
+          if (!isControlled(targetPlayer)) {
+            return {
+              ack: err('FORBIDDEN', 'You can only raise a challenge from your own seat.'),
+            };
+          }
+          challengerId = targetPlayer.id;
+        } else {
+          const active = room.game.players[room.game.turnIndex];
+          const moverId = room.game.challengeWindow?.playerId;
+          if (active && isControlled(active) && active.id !== moverId) {
+            challengerId = active.id;
+          } else {
+            const firstOwned = room.game.players.find(
+              (p) => isControlled(p) && p.id !== moverId,
+            );
+            if (firstOwned) {
+              challengerId = firstOwned.id;
+            } else {
+              const controlsAny = room.game.players.some((p) => isControlled(p));
+              if (!controlsAny) {
+                return {ack: err('FORBIDDEN', 'Spectators cannot challenge moves.')};
+              }
+            }
+          }
+        }
+
+        const challengeCfg = room.game.settings.challenge
+          ? normalizeChallengeSettings(room.game.settings.challenge)
+          : null;
+        let dictionaryWords: Set<string> | undefined;
+        if (challengeCfg?.enabled && challengeCfg.judgeMode === 'dictionary') {
+          const loaded = challengeCfg.dictionaryId
+            ? this.dictionaryService.getWordsSet(challengeCfg.dictionaryId)
+            : null;
+          if (!loaded) {
+            return {
+              ack: err('BAD_REQUEST', 'Active dictionary is not loaded on the server.'),
+            };
+          }
+          dictionaryWords = loaded;
+        }
+
+        const outcome = raiseChallengeCommand(room.game, challengerId, actor.id, nowMs, {
+          targetSeq: intent.targetSeq,
+          dictionaryWords,
+          rng: (max) => crypto.randomInt(0, max),
+        });
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message, outcome.details)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'RESOLVE_MANUAL_CHALLENGE': {
+        if (!actor.isHost) {
+          return {ack: err('FORBIDDEN', 'Only the host can rule on manual challenges.')};
+        }
+        if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const outcome = resolveManualChallengeCommand(
+          room.game,
+          intent.valid,
+          actor.id,
+          nowMs,
+          (max) => crypto.randomInt(0, max),
+        );
+        if (!outcome.ok) return {ack: err(outcome.code, outcome.message, outcome.details)};
+        this.appendEvent(room, outcome.event, nowMs);
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
       case 'BEGIN_ENDING': {
         if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
         if (intent.declaredBy) {
@@ -1421,6 +1615,31 @@ export class RoomManager {
         tx();
         room.events = nextEvents;
         room.game = nextGame;
+        room.earlyEndingVote = undefined;
+        room.rackOrders.clear();
+        room.recentIntents.clear();
+        room.version = nextVersion;
+        room.updatedAt = nowMs;
+        return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'BACK_TO_LOBBY': {
+        if (!actor.isHost) {
+          return {ack: err('FORBIDDEN', 'Only the host can return to the lobby.')};
+        }
+        if (!room.game || room.game.status !== 'finished') {
+          return {
+            ack: err('WRONG_PHASE', 'Returning to the lobby is only available after a game finishes.'),
+          };
+        }
+        const nextVersion = room.version + 1;
+        const tx = this.db.transaction(() => {
+          this.db.prepare('DELETE FROM events WHERE room_code = ?').run(room.code);
+          this.persistRoomMeta(room, nextVersion, nowMs, room.lobbySettings);
+        });
+        tx();
+        room.events = [];
+        room.game = null;
         room.earlyEndingVote = undefined;
         room.rackOrders.clear();
         room.recentIntents.clear();

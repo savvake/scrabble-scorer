@@ -23,6 +23,34 @@ const TimerSettingsSchema = z
     }
   });
 
+const ChallengeRulesSchema = z.object({
+  validChallengerPts: z.number().int().min(-99).max(99),
+  validChallengerBurn: z.boolean(),
+  validChallengedPts: z.number().int().min(-99).max(99),
+  invalidChallengerPts: z.number().int().min(-99).max(99),
+  invalidChallengedPts: z.number().int().min(-99).max(99),
+});
+
+const DictionaryMetaSchema = z.object({
+  id: z.string().min(1).max(128),
+  name: z.string().min(1).max(120),
+  locale: z.string().min(1).max(32),
+  wordCount: z.number().int().min(0).max(1_000_000),
+  builtIn: z.boolean(),
+});
+
+const ChallengeSettingsSchema = z.object({
+  enabled: z.boolean(),
+  challengerScope: z.enum(['next_player', 'any_opponent']),
+  windowMode: z.enum(['action', 'countdown']),
+  windowSeconds: z.number().int().min(15).max(120),
+  judgeMode: z.enum(['dictionary', 'manual']),
+  dictionaryId: z.string().min(1).max(128).optional(),
+  dictionaryMeta: DictionaryMetaSchema.optional(),
+  preset: z.enum(['double', 'single', 'penalty_5', 'custom']),
+  rules: ChallengeRulesSchema,
+});
+
 export const IntentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('CREATE_ROOM'),
@@ -51,6 +79,7 @@ export const IntentSchema = z.discriminatedUnion('type', [
     scorelessTurnLimit: z.number().int().min(0).max(50),
     distributionMode: z.enum(['off', 'manual', 'auto']).optional(),
     trackTiles: z.boolean().optional(),
+    challenge: ChallengeSettingsSchema.optional(),
   }),
   z.object({
     type: z.literal('SET_MEMBER_ROLE'),
@@ -140,6 +169,29 @@ export const IntentSchema = z.discriminatedUnion('type', [
     reason: z.string().min(1).max(200),
   }),
   z.object({
+    type: z.literal('ADJUST_TIME'),
+    clientIntentId: z.string().max(64).optional(),
+    playerId: z.string().min(1).max(64),
+    remainingSeconds: z.number().int().min(0).max(7200),
+  }),
+  z.object({
+    type: z.literal('ADJUST_MOVE'),
+    clientIntentId: z.string().max(64).optional(),
+    targetSeq: z.number().int().min(1),
+    tiles: z.array(PlacedTileSchema).min(0).max(10),
+  }),
+  z.object({
+    type: z.literal('RAISE_CHALLENGE'),
+    clientIntentId: z.string().max(64).optional(),
+    targetSeq: z.number().int().min(1).optional(),
+    challengerId: z.string().min(1).max(64).optional(),
+  }),
+  z.object({
+    type: z.literal('RESOLVE_MANUAL_CHALLENGE'),
+    clientIntentId: z.string().max(64).optional(),
+    valid: z.boolean(),
+  }),
+  z.object({
     type: z.literal('BEGIN_ENDING'),
     clientIntentId: z.string().max(64).optional(),
     declaredBy: z.string().min(1).max(64).optional(),
@@ -179,6 +231,10 @@ export const IntentSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('REMATCH'),
+    clientIntentId: z.string().max(64).optional(),
+  }),
+  z.object({
+    type: z.literal('BACK_TO_LOBBY'),
     clientIntentId: z.string().max(64).optional(),
   }),
 ]);

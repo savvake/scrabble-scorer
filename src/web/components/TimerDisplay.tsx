@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {computePenaltyFromOvertime, getElapsedSeconds} from '../../engine/timer.ts';
+import {computePenaltyFromOvertime, getPlayerRemainingSeconds} from '../../engine/timer.ts';
 import type {GameState, PlayerId} from '../../engine/types.ts';
 
 export function formatClockSeconds(seconds: number): string {
@@ -40,23 +40,15 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
   if (timer.mode === 'none') return null;
 
   const nowMs = nowBaseMs + clockOffsetMs;
-
-  let remaining: number;
-  if (isActive) {
-    const allowed = timer.mode === 'chess' ? (game.clock.banks[playerId] ?? 0) : timer.seconds;
-    const elapsed = getElapsedSeconds(game.clock, nowMs);
-    remaining = allowed - elapsed;
-  } else if (
-    activePlayer?.id === playerId &&
-    (game.status === 'paused' || game.status === 'ending')
-  ) {
-    const allowed = timer.mode === 'chess' ? (game.clock.banks[playerId] ?? 0) : timer.seconds;
-    remaining = allowed - game.clock.carrySeconds;
-  } else if (timer.mode === 'chess') {
-    remaining = game.clock.banks[playerId] ?? 0;
-  } else {
-    remaining = timer.seconds;
-  }
+  const isPausedOrEnding = game.status === 'paused' || game.status === 'ending';
+  const remaining = getPlayerRemainingSeconds(
+    game.clock,
+    activePlayer?.id,
+    playerId,
+    timer,
+    nowMs,
+    isPausedOrEnding,
+  );
 
   const isActiveOrPausedTurn =
     activePlayer?.id === playerId && (game.status === 'in_progress' || game.status === 'paused');

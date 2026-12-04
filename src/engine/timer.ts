@@ -34,9 +34,29 @@ export function getAllowedSeconds(
     return clock.banks[activePlayerId] ?? 0;
   }
   if (timer.mode === 'fixed') {
-    return timer.seconds;
+    return clock.fixedOverrides?.[activePlayerId] ?? timer.seconds;
   }
   return Infinity;
+}
+
+export function getPlayerRemainingSeconds(
+  clock: ClockState,
+  activePlayerId: PlayerId | undefined,
+  playerId: PlayerId,
+  timer: TimerSettings,
+  nowMs: number,
+  isPausedOrEnding = false,
+): number {
+  if (timer.mode === 'none') return 0;
+  const base =
+    timer.mode === 'chess'
+      ? (clock.banks[playerId] ?? 0)
+      : (clock.fixedOverrides?.[playerId] ?? timer.seconds);
+  if (activePlayerId === playerId) {
+    const elapsed = isPausedOrEnding ? clock.carrySeconds : getElapsedSeconds(clock, nowMs);
+    return base - elapsed;
+  }
+  return base;
 }
 
 export function getOvertimeSeconds(
@@ -107,6 +127,21 @@ export function applyTurnEndClock(
     nextBanks[activePlayerId] = Math.max(0, (nextBanks[activePlayerId] ?? 0) - elapsedSeconds);
   }
 
+  let nextFixedOverrides: Record<PlayerId, number> | undefined;
+  if (timer.mode === 'fixed' && clock.fixedOverrides) {
+    const rest: Record<PlayerId, number> = {};
+    let hasRest = false;
+    for (const [pid, secs] of Object.entries(clock.fixedOverrides)) {
+      if (pid !== activePlayerId) {
+        rest[pid] = secs;
+        hasRest = true;
+      }
+    }
+    if (hasRest) {
+      nextFixedOverrides = rest;
+    }
+  }
+
   const nextCumulativeOvertime = {
     ...(clock.cumulativeOvertime ?? {}),
     [activePlayerId]: newCumulative,
@@ -120,6 +155,7 @@ export function applyTurnEndClock(
       turnStartedAtMs: nowMs,
       carrySeconds: 0,
       cumulativeOvertime: nextCumulativeOvertime,
+      ...(nextFixedOverrides ? {fixedOverrides: nextFixedOverrides} : {}),
     },
   };
 }

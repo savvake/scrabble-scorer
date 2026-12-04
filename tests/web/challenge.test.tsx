@@ -1,0 +1,754 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import React from 'react';
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  beginEndingCommand,
+  CHALLENGE_PRESET_RULES,
+  createStartEvent,
+  DEFAULT_CHALLENGE_SETTINGS,
+  foldEvents,
+  normalizeChallengeSettings,
+  pauseCommand,
+  playMoveCommand,
+  raiseChallengeCommand,
+  type CommandOutcome,
+} from '../../src/engine/index.ts';
+import {BUILTIN_ARABIC_SET, BUILTIN_ENGLISH_SET} from '../../src/engine/tileset.ts';
+import type {GameState, LobbySettings, PlayerInfo} from '../../src/engine/types.ts';
+import {MoveHistory} from '../../src/web/components/MoveHistory.tsx';
+import {Scoreboard} from '../../src/web/components/Scoreboard.tsx';
+import * as dictionaryStore from '../../src/web/dictionaryStore.ts';
+import {DictionariesScreen} from '../../src/web/screens/DictionariesScreen.tsx';
+import {EndingView} from '../../src/web/screens/EndingView.tsx';
+import {GameWorkspace} from '../../src/web/screens/GameWorkspace.tsx';
+import {LobbyScreen, type LobbyAdapter} from '../../src/web/screens/LobbyScreen.tsx';
+import {createDefaultLocalLobby, useAppStore} from '../../src/web/store/appStore.ts';
+import {STRINGS} from '../../src/web/strings.ts';
+
+function applyOutcome(state: GameState, outcome: CommandOutcome): GameState {
+  if (!outcome.ok) {
+    throw new Error(outcome.message);
+  }
+  const next = foldEvents([...state.events, outcome.event]);
+  if (!next) throw new Error('Failed to fold events');
+  return next;
+}
+
+function makeChallengeGame(options?: {
+  challenge?: LobbySettings['challenge'];
+  distributionMode?: LobbySettings['distributionMode'];
+  threePlayers?: boolean;
+  startMs?: number;
+}): {game: GameState; players: PlayerInfo[]} {
+  const startMs = options?.startMs ?? 1_700_000_000_000;
+  const players: PlayerInfo[] = options?.threePlayers
+    ? [
+        {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132', isLocal: true},
+        {id: 'p2', memberId: 'm1', name: 'Bob', color: '#1D4ED8', isLocal: true},
+        {id: 'p3', memberId: 'm1', name: 'Cara', color: '#7C3AED', isLocal: true},
+      ]
+    : [
+        {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+        {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+      ];
+  const challenge = normalizeChallengeSettings(
+    options?.challenge ?? {
+      ...DEFAULT_CHALLENGE_SETTINGS,
+      enabled: true,
+    },
+  );
+  const startEv = createStartEvent(
+    {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: options?.distributionMode ?? 'off',
+      challenge,
+    },
+    players,
+    0,
+    startMs,
+  );
+  let state = foldEvents([startEv])!;
+  state = applyOutcome(
+    state,
+    playMoveCommand(
+      state,
+      'p1',
+      [
+        {r: 7, c: 7, symbol: 'Q', blank: false},
+        {r: 7, c: 8, symbol: 'I', blank: false},
+      ],
+      'm1',
+      startMs + 2000,
+    ),
+  );
+  return {game: state, players};
+}
+
+describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    useAppStore.setState({
+      room: null,
+      actionError: null,
+      entryError: null,
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: null,
+      blankPending: false,
+      localEvents: [],
+      localGame: null,
+      localLobby: createDefaultLocalLobby(),
+      viewModeOverride: null,
+      soundEnabled: false,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('LobbyScreen: toggles Challenge On/Off, exposes live 2x2 Outcome Matrix -> Custom, and handles locale mismatch & non-host summary', async () => {
+    vi.spyOn(dictionaryStore, 'listOfflineDictionaries').mockResolvedValue([
+      {
+        id: 'builtin-en-wespa',
+        name: 'English WESPA (CSW21)',
+        locale: 'en',
+        wordCount: 279076,
+        builtIn: true,
+        createdAt: 0,
+        updatedAt: 0,
+        canDelete: false,
+        cachedLocally: false,
+      },
+    ]);
+    vi.spyOn(dictionaryStore, 'listServerDictionaries').mockResolvedValue([]);
+
+    let lobbySettings: LobbySettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+      turnOrder: ['m1', 'm2'],
+      challenge: normalizeChallengeSettings({
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: false,
+      }),
+    };
+
+    const onUpdateSettings = vi.fn((patch: Partial<LobbySettings>) => {
+      lobbySettings = {
+        ...lobbySettings,
+        ...patch,
+        challenge: patch.challenge
+          ? normalizeChallengeSettings(patch.challenge)
+          : lobbySettings.challenge,
+      };
+    });
+
+    const makeAdapter = (isHost: boolean): LobbyAdapter => ({
+      mode: 'single',
+      me: {
+        memberId: isHost ? 'm1' : 'm2',
+        role: 'player',
+        isHost,
+      },
+      members: [
+        {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      localPlayers: [],
+      lobbySettings,
+      actionError: null,
+      onClearError: vi.fn(),
+      onUpdateSettings,
+      onSetMemberRole: vi.fn(),
+      onKickMember: vi.fn(),
+      onTransferHost: vi.fn(),
+      onAddLocalPlayer: vi.fn(),
+      onRemoveLocalPlayer: vi.fn(),
+      onSetTurnOrder: vi.fn(),
+      onStartGame: vi.fn(),
+      onExitLobby: vi.fn(),
+    });
+
+    const {rerender} = render(<LobbyScreen adapter={makeAdapter(true)} />);
+    await waitFor(() => expect(dictionaryStore.listOfflineDictionaries).toHaveBeenCalled());
+
+    const challengeGroup = screen.getByRole('group', {name: STRINGS.lobby.challengeSectionTitle});
+    fireEvent.click(within(challengeGroup).getByRole('button', {name: STRINGS.lobby.challengeOn}));
+
+    expect(onUpdateSettings).toHaveBeenCalled();
+    expect(lobbySettings.challenge?.enabled).toBe(true);
+
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+
+    // Top-level preset selector is in the settings header, and challenge section has NO challenge presets dropdown
+    expect(screen.getByLabelText(STRINGS.lobby.lobbyPresetLabel)).toBeInTheDocument();
+    expect(screen.queryByLabelText(STRINGS.lobby.presetLabel)).not.toBeInTheDocument();
+
+    // 2x2 Outcome Matrix is always visible immediately when Challenge is On
+    expect(screen.getByText(STRINGS.lobby.rulesMatrixTitle)).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.lobby.matrixVoidFixedLabel)).toBeInTheDocument();
+
+    // Selecting Tournament preset applies official defaults (15m chess clock, any opponent, action window)
+    fireEvent.change(screen.getByLabelText(STRINGS.lobby.lobbyPresetLabel), {
+      target: {value: 'tournament'},
+    });
+    expect(onUpdateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lobbyPreset: 'tournament',
+        timer: expect.objectContaining({mode: 'chess', seconds: 900}),
+      }),
+    );
+    lobbySettings.lobbyPreset = 'tournament';
+    lobbySettings.timer = {mode: 'chess', seconds: 900, penaltyPerMinute: 0};
+    lobbySettings.challenge = normalizeChallengeSettings({
+      ...lobbySettings.challenge!,
+      rules: {
+        validChallengerPts: 0,
+        validChallengerBurn: true,
+        validChallengedPts: 0,
+        invalidChallengerPts: 0,
+        invalidChallengedPts: 0,
+      },
+    });
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+
+    // Editing a numeric cell to +7 diverges from tournament preset and flips header preset to custom
+    const burnCheckbox = screen.getByLabelText(STRINGS.lobby.matrixTurnBurnLabel) as HTMLInputElement;
+    expect(burnCheckbox.checked).toBe(true);
+    const validChallengedInput = screen.getByLabelText(
+      'Valid move challenged points',
+    ) as HTMLInputElement;
+    fireEvent.focus(validChallengedInput);
+    fireEvent.change(validChallengedInput, {target: {value: '7'}});
+    fireEvent.blur(validChallengedInput);
+
+    expect(lobbySettings.challenge?.rules.validChallengedPts).toBe(7);
+    expect(lobbySettings.lobbyPreset).toBe('custom');
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+
+    // Strict Reject: checking "Reject invalid words on submit" disables challenges entirely and shows active note
+    const strictRejectCheckbox = screen.getByLabelText(
+      STRINGS.lobby.strictRejectLabel,
+    ) as HTMLInputElement;
+    expect(strictRejectCheckbox.checked).toBe(false);
+    fireEvent.click(strictRejectCheckbox);
+
+    expect(lobbySettings.challenge?.strictReject).toBe(true);
+    expect(lobbySettings.challenge?.enabled).toBe(false);
+
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+    expect(screen.getByText(STRINGS.lobby.strictRejectActiveNote)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('group', {name: STRINGS.lobby.challengeSectionTitle}),
+    ).not.toBeInTheDocument();
+
+    // Switching tile set to Arabic triggers noMatchingDictWarning and switches judgeMode to manual
+    fireEvent.change(screen.getByLabelText(STRINGS.lobby.tileSetLabel), {
+      target: {value: BUILTIN_ARABIC_SET.id},
+    });
+    expect(lobbySettings.tileSet.id).toBe(BUILTIN_ARABIC_SET.id);
+    expect(lobbySettings.challenge?.judgeMode).toBe('manual');
+
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+    expect(screen.getByText(STRINGS.lobby.noMatchingDictWarning)).toBeInTheDocument();
+
+    // Non-host view shows concise challenge summary text and lobby preset
+    rerender(<LobbyScreen adapter={makeAdapter(false)} />);
+    expect(screen.getByText(STRINGS.lobby.challengeSectionTitle)).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.lobby.lobbyPresetLabel)).toBeInTheDocument();
+    expect(screen.queryByLabelText(STRINGS.lobby.presetLabel)).not.toBeInTheDocument();
+  });
+
+  it('DictionariesScreen: displays built-in WESPA, uploads custom .txt with unknown letter warning, and runs standalone Test Word', async () => {
+    const builtInSummary = {
+      id: 'builtin-en-wespa',
+      name: 'English WESPA (CSW21)',
+      locale: 'en',
+      wordCount: 279076,
+      builtIn: true,
+      createdAt: 0,
+      updatedAt: 0,
+      canDelete: false,
+      cachedLocally: true,
+    };
+    const uploadedSummary = {
+      id: 'dict-house',
+      name: 'House Words',
+      locale: 'en',
+      wordCount: 2,
+      builtIn: false,
+      createdAt: 100,
+      updatedAt: 100,
+      canDelete: true,
+      cachedLocally: true,
+    };
+
+    const listOfflineSpy = vi
+      .spyOn(dictionaryStore, 'listOfflineDictionaries')
+      .mockResolvedValueOnce([builtInSummary])
+      .mockResolvedValue([builtInSummary, uploadedSummary]);
+    vi.spyOn(dictionaryStore, 'listServerDictionaries').mockResolvedValue([]);
+    vi.spyOn(dictionaryStore, 'uploadServerDictionary').mockResolvedValue(uploadedSummary);
+    const saveOfflineSpy = vi.spyOn(dictionaryStore, 'saveOfflineDictionary').mockResolvedValue({
+      summary: uploadedSummary,
+      diagnostics: {
+        totalLines: 3,
+        duplicatesRemoved: 0,
+        ignoredLines: 1,
+        unknownCharExamples: ['É'],
+      },
+    });
+    vi.spyOn(dictionaryStore, 'loadDictionaryWordsForLocalJudge').mockResolvedValue(
+      new Set(['QI', 'ZA']),
+    );
+
+    render(<DictionariesScreen />);
+    await waitFor(() => expect(listOfflineSpy).toHaveBeenCalled());
+    expect(screen.getByText('English WESPA (CSW21)')).toBeInTheDocument();
+
+    // Open upload modal and paste words including non-English character É to verify unknown-char warning
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.dictionaries.uploadAction}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(STRINGS.dictionaries.nameLabel), {
+      target: {value: 'House Words'},
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Or paste words/i), {
+      target: {value: 'QI\nZA\nCAFÉ'},
+    });
+
+    expect(within(dialog).getByText(STRINGS.dictionaries.unknownCharWarning)).toBeInTheDocument();
+    expect(within(dialog).getByText('É')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Dictionary'}));
+    await waitFor(() => expect(saveOfflineSpy).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText('House Words')).toBeInTheDocument());
+
+    // Standalone Test Word modal checks valid vs invalid word
+    const wespaCard = screen.getByText('English WESPA (CSW21)').closest('article')!;
+    fireEvent.click(within(wespaCard).getByRole('button', {name: STRINGS.dictionaries.testWordAction}));
+    const testDialog = screen.getByRole('dialog');
+    const wordInput = within(testDialog).getByPlaceholderText(STRINGS.dictionaries.testWordPlaceholder);
+    fireEvent.change(wordInput, {target: {value: 'qi'}});
+    fireEvent.click(within(testDialog).getByRole('button', {name: STRINGS.dictionaries.testWordSubmit}));
+
+    await waitFor(() =>
+      expect(
+        within(testDialog).getByText(STRINGS.dictionaries.testWordValid, {exact: false}),
+      ).toBeInTheDocument(),
+    );
+
+    fireEvent.change(wordInput, {target: {value: 'XYZZY'}});
+    fireEvent.click(within(testDialog).getByRole('button', {name: STRINGS.dictionaries.testWordSubmit}));
+    await waitFor(() =>
+      expect(
+        within(testDialog).getByText(STRINGS.dictionaries.testWordInvalid, {exact: false}),
+      ).toBeInTheDocument(),
+    );
+  });
+
+  it('GameWorkspace: renders countdown challenge banner & hides when expired, and opens 1-tap Challenger Picker in local any_opponent mode', () => {
+    const baseMs = Date.now();
+    const {game} = makeChallengeGame({
+      threePlayers: true,
+      startMs: baseMs - 2000,
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: true,
+        challengerScope: 'any_opponent',
+        windowMode: 'countdown',
+        windowSeconds: 30,
+        judgeMode: 'dictionary',
+      },
+    });
+    const withWindow: GameState = {
+      ...game,
+      challengeWindow: {
+        ...game.challengeWindow!,
+        expiresAtMs: baseMs + 15_000,
+      },
+    };
+
+    const onRaiseChallenge = vi.fn();
+
+    const {rerender} = render(
+      <GameWorkspace
+        game={withWindow}
+        myMemberId="m1"
+        myRole="player"
+        isHost
+        clockOffsetMs={0}
+        localMode
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onRaiseChallenge={onRaiseChallenge}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    const banner = screen.getByTestId('challenge-banner');
+    expect(within(banner).getByText('QI')).toBeInTheDocument();
+    expect(within(banner).getByTestId('challenge-countdown').textContent).toMatch(/\(\d+s\)/);
+
+    // Clicking Challenge with 2 eligible opponents in localMode opens 1-tap picker
+    fireEvent.click(within(banner).getByRole('button', {name: STRINGS.play.challengeButton}));
+    const picker = screen.getByRole('dialog', {name: STRINGS.play.challengePickerTitle});
+    expect(within(picker).getByRole('button', {name: /Bob/})).toBeInTheDocument();
+    expect(within(picker).getByRole('button', {name: /Cara/})).toBeInTheDocument();
+
+    fireEvent.click(within(picker).getByRole('button', {name: /Cara/}));
+    expect(onRaiseChallenge).toHaveBeenCalledWith(withWindow.challengeWindow!.targetSeq, 'p3');
+
+    // When countdown reaches 0, banner & challenge button disappear
+    const expiredGame: GameState = {
+      ...withWindow,
+      challengeWindow: {
+        ...withWindow.challengeWindow!,
+        expiresAtMs: baseMs - 1000,
+      },
+    };
+    rerender(
+      <GameWorkspace
+        game={expiredGame}
+        myMemberId="m1"
+        myRole="player"
+        isHost
+        clockOffsetMs={0}
+        localMode
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onRaiseChallenge={onRaiseChallenge}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('challenge-banner')).not.toBeInTheDocument();
+  });
+
+  it('Challenge Verdict, Burn Next Turn badge on Scoreboard, and Retracted status without Edit in MoveHistory', () => {
+    const startMs = 1_700_000_000_000;
+    const {game} = makeChallengeGame({
+      startMs,
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: true,
+        judgeMode: 'dictionary',
+        preset: 'double',
+        rules: {...CHALLENGE_PRESET_RULES.double},
+      },
+    });
+
+    const afterFailed = applyOutcome(
+      game,
+      raiseChallengeCommand(game, 'p2', 'm2', startMs + 3000, {
+        dictionaryWords: new Set(['QI']),
+      }),
+    );
+
+    const stateWithQueuedBurn: GameState = {
+      ...afterFailed,
+      queuedTurnBurns: {p2: 1},
+    };
+
+    const {rerender} = render(
+      <>
+        <Scoreboard game={stateWithQueuedBurn} myMemberId="m1" clockOffsetMs={0} />
+        <GameWorkspace
+          game={stateWithQueuedBurn}
+          myMemberId="m1"
+          myRole="player"
+          isHost
+          clockOffsetMs={0}
+          localMode
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+        />
+      </>,
+    );
+
+    // Scoreboard displays Burn Next Turn badge
+    expect(screen.getAllByText(STRINGS.play.burnNextTurnBadge).length).toBeGreaterThanOrEqual(1);
+
+    // Verdict modal displays "Challenge Failed — Move Stands" and word chip
+    const verdict = screen.getByRole('dialog', {name: STRINGS.play.challengeVerdictValidTitle});
+    expect(within(verdict).getByText('QI')).toBeInTheDocument();
+    fireEvent.click(within(verdict).getByRole('button', {name: STRINGS.play.dismiss}));
+    expect(
+      screen.queryByRole('dialog', {name: STRINGS.play.challengeVerdictValidTitle}),
+    ).not.toBeInTheDocument();
+
+    // Now test Invalid challenge (succeeded) -> Retracted badge & no Edit button in MoveHistory
+    const afterInvalid = applyOutcome(
+      game,
+      raiseChallengeCommand(game, 'p2', 'm2', startMs + 3000, {
+        dictionaryWords: new Set(['ZA']),
+      }),
+    );
+
+    const onEditMove = vi.fn();
+    rerender(<MoveHistory game={afterInvalid} members={[]} onEditMove={onEditMove} />);
+    expect(screen.getByText(STRINGS.history.retractedBadge)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Edit move/i})).not.toBeInTheDocument();
+    expect(
+      screen.getByText(STRINGS.history.challengeResolvedInvalid, {exact: false}),
+    ).toBeInTheDocument();
+  });
+
+  it('Global Pause Overlay & Judge Off: dims and locks all distribution modes when paused, and restricts Manual Challenge Ruling modal to Host', () => {
+    const startMs = 1_700_000_000_000;
+    for (const mode of ['off', 'manual', 'auto'] as const) {
+      const pausedStart = createStartEvent(
+        {
+          tileSet: BUILTIN_ENGLISH_SET,
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          scorelessTurnLimit: 6,
+          distributionMode: mode,
+        },
+        [
+          {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+          {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+        ],
+        0,
+        startMs,
+      );
+      let state = foldEvents([pausedStart])!;
+      state = applyOutcome(state, pauseCommand(state, 'm1', startMs + 1000));
+
+      render(
+        <GameWorkspace
+          game={state}
+          myMemberId="m2"
+          myRole="player"
+          isHost={false}
+          clockOffsetMs={0}
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+        />,
+      );
+      expect(screen.getByTestId('paused-dim-overlay')).toBeInTheDocument();
+      expect(screen.getByText(STRINGS.play.pausedOverlayTitle)).toBeInTheDocument();
+      cleanup();
+    }
+
+    // Judge Off flow: raising challenge pauses game, Host sees adjudication modal, non-Host only sees waiting state
+    const {game} = makeChallengeGame({
+      startMs,
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: true,
+        judgeMode: 'manual',
+      },
+    });
+    const raised = applyOutcome(game, raiseChallengeCommand(game, 'p2', 'm2', startMs + 3000));
+    const onResolve = vi.fn();
+
+    // Non-host sees Challenge Under Review, no adjudication buttons
+    const {rerender} = render(
+      <GameWorkspace
+        game={raised}
+        myMemberId="m2"
+        myRole="player"
+        isHost={false}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onResolveManualChallenge={onResolve}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('paused-dim-overlay')).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.play.pausedChallengeTitle)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', {name: STRINGS.play.manualChallengeModalTitle}),
+    ).not.toBeInTheDocument();
+
+    // Host sees Manual Challenge Ruling (Host Only) modal & can trigger Word Invalid — Retract Move
+    rerender(
+      <GameWorkspace
+        game={raised}
+        myMemberId="m1"
+        myRole="player"
+        isHost
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onResolveManualChallenge={onResolve}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+    const modal = screen.getByRole('dialog', {name: STRINGS.play.manualChallengeModalTitle});
+    expect(within(modal).getByText('QI')).toBeInTheDocument();
+    fireEvent.click(within(modal).getByRole('button', {name: STRINGS.play.manualChallengeReject}));
+    expect(onResolve).toHaveBeenCalledWith(false);
+  });
+
+  it('EndingView: exposes Challenge Final Move button and renders Verdict Modal for final-move challenge', () => {
+    const startMs = 1_700_000_000_000;
+    const {game} = makeChallengeGame({startMs});
+    const inEnding = applyOutcome(game, beginEndingCommand(game, 'p1', 'm1', startMs + 4000));
+
+    const onRaiseChallenge = vi.fn();
+    const onResolveManual = vi.fn();
+
+    const {rerender} = render(
+      <EndingView
+        game={inEnding}
+        isHost
+        localMode
+        onSetLeftovers={vi.fn()}
+        onCancelEnding={vi.fn()}
+        onFinalize={vi.fn()}
+        onRaiseChallenge={onRaiseChallenge}
+        onResolveManualChallenge={onResolveManual}
+      />,
+    );
+
+    const btn = screen.getByRole('button', {
+      name: new RegExp(STRINGS.play.challengeFinalMoveButton),
+    });
+    fireEvent.click(btn);
+    expect(onRaiseChallenge).toHaveBeenCalledWith(inEnding.challengeWindow!.targetSeq, 'p2');
+
+    // Simulate resolved challenge outcome during ending
+    const resolvedInEnding = applyOutcome(
+      inEnding,
+      raiseChallengeCommand(inEnding, 'p2', 'm2', startMs + 5000, {
+        dictionaryWords: new Set(['QI']),
+      }),
+    );
+
+    rerender(
+      <EndingView
+        game={resolvedInEnding}
+        isHost
+        localMode
+        onSetLeftovers={vi.fn()}
+        onCancelEnding={vi.fn()}
+        onFinalize={vi.fn()}
+        onRaiseChallenge={onRaiseChallenge}
+        onResolveManualChallenge={onResolveManual}
+      />,
+    );
+    expect(
+      screen.getByRole('dialog', {name: STRINGS.play.challengeVerdictValidTitle}),
+    ).toBeInTheDocument();
+  });
+
+  it('Strict Reject: strictly rejects invalid words on submit and disables post-play challenges', () => {
+    const startMs = 1_700_000_000_000;
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const challenge = normalizeChallengeSettings({
+      ...DEFAULT_CHALLENGE_SETTINGS,
+      enabled: false,
+      strictReject: true,
+      judgeMode: 'dictionary',
+    });
+    expect(challenge.strictReject).toBe(true);
+    expect(challenge.enabled).toBe(false);
+
+    const startEv = createStartEvent(
+      {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+        challenge,
+      },
+      players,
+      0,
+      startMs,
+    );
+    const state = foldEvents([startEv])!;
+
+    // Move with unverified word ('XZ') is strictly rejected
+    const invalidOutcome = playMoveCommand(
+      state,
+      'p1',
+      [
+        {r: 7, c: 7, symbol: 'X', blank: false},
+        {r: 7, c: 8, symbol: 'Z', blank: false},
+      ],
+      'm1',
+      startMs + 1000,
+      {dictionaryWords: new Set(['QI', 'ZA'])},
+    );
+    expect(invalidOutcome.ok).toBe(false);
+    if (!invalidOutcome.ok) {
+      expect(invalidOutcome.code).toBe('INVALID_MOVE');
+      expect(invalidOutcome.details).toBe('INVALID_WORD');
+    }
+
+    // Move with valid word ('QI') succeeds and does NOT open any challenge window
+    const validOutcome = playMoveCommand(
+      state,
+      'p1',
+      [
+        {r: 7, c: 7, symbol: 'Q', blank: false},
+        {r: 7, c: 8, symbol: 'I', blank: false},
+      ],
+      'm1',
+      startMs + 1000,
+      {dictionaryWords: new Set(['QI', 'ZA'])},
+    );
+    expect(validOutcome.ok).toBe(true);
+    const nextState = applyOutcome(state, validOutcome);
+    expect(nextState.challengeWindow).toBeNull();
+
+    // Raising challenge is rejected because strictReject is enabled
+    const raiseOutcome = raiseChallengeCommand(
+      nextState,
+      'p2',
+      'm2',
+      startMs + 2000,
+    );
+    expect(raiseOutcome.ok).toBe(false);
+  });
+});
+

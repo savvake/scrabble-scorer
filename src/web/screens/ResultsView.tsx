@@ -4,6 +4,7 @@ import {stripBagSecretsFromGame} from '../../engine/index.ts';
 import type {GameState, Member} from '../../engine/types.ts';
 import {Board} from '../components/Board.tsx';
 import {MoveHistory} from '../components/MoveHistory.tsx';
+import {formatClockSeconds} from '../components/TimerDisplay.tsx';
 import {STRINGS} from '../strings.ts';
 
 interface ResultsViewProps {
@@ -13,7 +14,7 @@ interface ResultsViewProps {
   actionError?: string | null;
   onClearError?: () => void;
   onRematch?: () => void;
-  onExit?: () => void;
+  onBackToLobby?: () => void;
 }
 
 function downloadBlob(filename: string, content: string, mimeType: string) {
@@ -35,18 +36,22 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   actionError,
   onClearError,
   onRematch,
-  onExit,
+  onBackToLobby,
 }) => {
   const ranking = game.result?.ranking ?? [];
   const undoneSet = new Set(game.undoneSeqs);
+  const retractedSet = new Set(game.retractedMoveSeqs ?? []);
   const effectiveMoves = game.events.filter(
-    (e): e is Extract<typeof e, {type: 'MOVE'}> => e.type === 'MOVE' && !undoneSet.has(e.seq),
+    (e): e is Extract<typeof e, {type: 'MOVE'}> =>
+      e.type === 'MOVE' && !undoneSet.has(e.seq) && !retractedSet.has(e.seq),
   );
 
-  const bestMove = effectiveMoves.reduce<Extract<
-    (typeof effectiveMoves)[number],
-    {type: 'MOVE'}
-  > | null>((best, cur) => (!best || cur.score > best.score ? cur : best), null);
+  const bestMove = effectiveMoves
+    .filter((m) => m.words.length > 0)
+    .reduce<Extract<(typeof effectiveMoves)[number], {type: 'MOVE'}> | null>(
+      (best, cur) => (!best || cur.score > best.score ? cur : best),
+      null,
+    );
 
   const allWords = effectiveMoves.flatMap((m) =>
     m.words.map((w) => ({
@@ -85,9 +90,12 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       const byName = csvEscape(memberName(ev.byMemberId));
       if (ev.type === 'MOVE') {
         const pName = csvEscape(playerName(ev.playerId));
-        const words = csvEscape(ev.words.map((w) => w.text).join(' '));
+        const moveStatus = retractedSet.has(ev.seq) ? 'retracted' : status;
+        const words = csvEscape(
+          ev.words.length > 0 ? ev.words.map((w) => w.text).join(' ') : 'cleared (0 tiles)',
+        );
         lines.push(
-          `${ev.seq},MOVE,"${pName}","${byName}","${words}",${ev.score},-${ev.penalty},${status}`,
+          `${ev.seq},MOVE,"${pName}","${byName}","${words}",${ev.score},-${ev.penalty},${moveStatus}`,
         );
       } else if (ev.type === 'PASS' || ev.type === 'EXCHANGE' || ev.type === 'SKIP_TURN') {
         const pName = csvEscape(playerName(ev.playerId));
@@ -99,6 +107,18 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         const pName = csvEscape(playerName(ev.playerId));
         lines.push(
           `${ev.seq},ADJUST,"${pName}","${byName}","${csvEscape(ev.reason)}",${ev.delta},0,${status}`,
+        );
+      } else if (ev.type === 'ADJUST_TIME') {
+        const pName = csvEscape(playerName(ev.playerId));
+        const details = `${formatClockSeconds(ev.previousRemainingSeconds)} -> ${formatClockSeconds(ev.remainingSeconds)}`;
+        lines.push(`${ev.seq},ADJUST_TIME,"${pName}","${byName}","${details}",0,0,${status}`);
+      } else if (ev.type === 'ADJUST_MOVE') {
+        const pName = csvEscape(playerName(ev.playerId));
+        const prevW = ev.previousWords.length > 0 ? ev.previousWords.join(' ') : 'cleared';
+        const nextW = ev.cleared ? 'cleared' : ev.newWords.join(' ');
+        const details = `#${ev.targetSeq}: ${prevW} -> ${nextW} (${ev.previousScore} -> ${ev.newScore})`;
+        lines.push(
+          `${ev.seq},ADJUST_MOVE,"${pName}","${byName}","${csvEscape(details)}",0,0,${status}`,
         );
       } else if (ev.type === 'UNDO') {
         lines.push(`${ev.seq},UNDO,"","${byName}","target:#${ev.targetSeq}",0,0,${status}`);
@@ -117,6 +137,22 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         const details = ev.type === 'HOST_SET_RACK' ? `Host override: ${summary}` : summary;
         lines.push(
           `${ev.seq},${ev.type},"${pName}","${byName}","${csvEscape(details)}",0,0,${status}`,
+        );
+      } else if (ev.type === 'CHALLENGE_RAISED') {
+        const cName = csvEscape(playerName(ev.challengerId));
+        const dName = csvEscape(playerName(ev.challengedPlayerId));
+        lines.push(
+          `${ev.seq},CHALLENGE_RAISED,"${cName}","${byName}","target:#${ev.targetSeq} vs ${dName}",0,0,${status}`,
+        );
+      } else if (ev.type === 'CHALLENGE_RESOLVED') {
+        const cName = csvEscape(playerName(ev.challengerId));
+        const dName = csvEscape(playerName(ev.challengedPlayerId));
+        const wordsText = (ev.wordResults ?? [])
+          .map((wr) => `${wr.text}:${wr.valid ? 'OK' : 'INVALID'}`)
+          .join(' ');
+        const details = `#${ev.targetSeq} ${ev.succeeded ? 'RETRACTED' : 'STOOD'} vs ${dName} (${ev.challengerDelta}/${ev.challengedDelta})${wordsText ? ` [${wordsText}]` : ''}`;
+        lines.push(
+          `${ev.seq},CHALLENGE_RESOLVED,"${cName}","${byName}","${csvEscape(details)}",0,0,${status}`,
         );
       } else {
         lines.push(`${ev.seq},${ev.type},"","${byName}","",0,0,${status}`);
@@ -186,13 +222,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               {STRINGS.host.rematch}
             </button>
           )}
-          {onExit && (
+          {isHost && onBackToLobby && (
             <button
               type="button"
-              onClick={onExit}
+              onClick={onBackToLobby}
               className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              New Setup
+              {STRINGS.host.backToLobby}
             </button>
           )}
         </div>

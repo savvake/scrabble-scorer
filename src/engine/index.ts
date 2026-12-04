@@ -9,3 +9,4 @@ export * from './endgame.ts';
 export * from './reducer.ts';
 export * from './events.ts';
 export * from './rack.ts';
+export * from './dictionary.ts';

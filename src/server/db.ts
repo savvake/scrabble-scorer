@@ -1,9 +1,33 @@
 import fs from 'fs';
 import path from 'path';
+import {fileURLToPath} from 'url';
+import zlib from 'zlib';
 import Database from 'better-sqlite3';
-import {BUILTIN_ENGLISH_SET, BUILTIN_ARABIC_SET} from '../engine/tileset.ts';
+import {
+  BUILTIN_WESPA_DICTIONARY_ID,
+  BUILTIN_WESPA_DICTIONARY_NAME,
+  BUILTIN_WESPA_LOCALE,
+  BUILTIN_WESPA_WORD_COUNT,
+} from '../engine/dictionary.ts';
+import {BUILTIN_ARABIC_SET, BUILTIN_ENGLISH_SET} from '../engine/tileset.ts';
 
 export const BUILTIN_OWNER_HASH = '__BUILTIN__';
+
+function findBuiltInWespaGz(): Buffer | null {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(process.cwd(), 'public/dictionaries/builtin-en-wespa.txt.gz'),
+    path.resolve(process.cwd(), 'dist/dictionaries/builtin-en-wespa.txt.gz'),
+    path.resolve(here, '../../public/dictionaries/builtin-en-wespa.txt.gz'),
+    path.resolve(here, '../../dist/dictionaries/builtin-en-wespa.txt.gz'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      return fs.readFileSync(p);
+    }
+  }
+  return null;
+}
 
 export function openDatabase(dbPath: string): Database.Database {
   if (dbPath !== ':memory:') {
@@ -54,6 +78,17 @@ export function openDatabase(dbPath: string): Database.Database {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS dictionaries (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      locale TEXT NOT NULL,
+      word_count INTEGER NOT NULL,
+      owner_key_hash TEXT NOT NULL,
+      words_gz BLOB NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
   `);
 
   const now = Date.now();
@@ -73,6 +108,46 @@ export function openDatabase(dbPath: string): Database.Database {
       now,
       now,
     );
+  }
+
+  const existingBuiltInDict = db
+    .prepare('SELECT id FROM dictionaries WHERE id = ?')
+    .get(BUILTIN_WESPA_DICTIONARY_ID) as {id: string} | undefined;
+  if (!existingBuiltInDict) {
+    const gz = findBuiltInWespaGz();
+    if (gz) {
+      db.prepare(
+        `INSERT OR IGNORE INTO dictionaries (
+          id, name, locale, word_count, owner_key_hash, words_gz, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        BUILTIN_WESPA_DICTIONARY_ID,
+        BUILTIN_WESPA_DICTIONARY_NAME,
+        BUILTIN_WESPA_LOCALE,
+        BUILTIN_WESPA_WORD_COUNT,
+        BUILTIN_OWNER_HASH,
+        gz,
+        now,
+        now,
+      );
+    } else {
+      // Minimal safe fallback only when running outside project root without built-in asset
+      const fallbackGz = zlib.gzipSync(Buffer.from('', 'utf8'));
+      db.prepare(
+        `INSERT OR IGNORE INTO dictionaries (
+          id, name, locale, word_count, owner_key_hash, words_gz, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        BUILTIN_WESPA_DICTIONARY_ID,
+        BUILTIN_WESPA_DICTIONARY_NAME,
+        BUILTIN_WESPA_LOCALE,
+        0,
+        BUILTIN_OWNER_HASH,
+        fallbackGz,
+        now,
+        now,
+      );
+    }
   }
 
   return db;
