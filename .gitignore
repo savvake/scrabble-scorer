@@ -14,4 +14,4 @@ sqlite-wal
 *.db-shm
 *.db-wal
 repomix-output.xml
-
+package-lock.json

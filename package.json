@@ -24,7 +24,7 @@
     "bun": "^1.4.5",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
-    "lucide-react": "^0.546.0",
+    "lucide-react": "^1.88.0",
     "motion": "^12.23.24",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.1",

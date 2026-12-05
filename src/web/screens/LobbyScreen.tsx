@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {Link, useInRouterContext} from 'react-router-dom';
-import {ArrowDown, ArrowUp, Check, Copy, Plus, RotateCcw, Shuffle, Trash2} from 'lucide-react';
+import {ArrowDown, ArrowUp, Check, Copy, Plus, RotateCcw, Shuffle, Trash2, AlarmClockOff, Timer, ChessPawn} from 'lucide-react';
 import {QRCodeSVG} from 'qrcode.react';
 import {DEFAULT_CHALLENGE_SETTINGS, normalizeChallengeSettings} from '../../engine/dictionary.ts';
 import {BUILTIN_ARABIC_SET, BUILTIN_ENGLISH_SET, getTileSetTotals} from '../../engine/tileset.ts';
@@ -220,7 +220,7 @@ function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex w-fit flex-wrap gap-1 rounded-lg border border-emerald-900 bg-emerald-950/10 p-0.5"
+      className="inline-flex w-fit flex-wrap gap-1 rounded-lg border border-emerald-300 bg-slate-100 p-0.5"
     >
       {options.map((o) => {
         const on = o.value === value;
@@ -265,7 +265,7 @@ function Section({
   return (
     <details
       open={defaultOpen}
-      className="rounded-xl border border-emerald-200/70 bg-white p-4 shadow-2xs"
+      className="rounded-xl border border-emerald-200/70 bg-emerald-100 p-4 shadow-2xs"
     >
       <summary className="cursor-pointer list-none font-display text-sm font-bold text-slate-900">
         {title}
@@ -606,9 +606,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         </div>
       </header>
 
-      <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-950">
-        {summary}
-      </p>
 
       {actionError && (
         <div
@@ -622,8 +619,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200/70 bg-white p-3">
-        <span className="text-xs font-bold text-slate-700">{STRINGS.lobby.lobbyPresetLabel}</span>
+      <div className="sticky top-15 lg:top-17 z-20 flex flex-wrap items-center gap-3 rounded-xl bg-emerald-500 border border-emerald-200/70 p-3">
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-base text-bold text-emerald-950">
+        {summary}
+        </p>
+        <span className="text-xs font-bold text-slate-200">{STRINGS.lobby.lobbyPresetLabel}</span>
         <select
           aria-label={STRINGS.lobby.lobbyPresetLabel}
           value={activePreset}
@@ -645,9 +645,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             </option>
           )}
         </select>
-        <span className="text-xs text-slate-600">{presetDescription}</span>
+        <span className="text-xs text-slate-200">{presetDescription}</span>
         {readOnly && (
-          <span className="text-xs text-slate-500">Only the host can change these settings.</span>
+          <span className="text-xs text-slate-100">Only the host can change these settings.</span>
         )}
       </div>
 
@@ -655,8 +655,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         {/* Left: room, members, players, start */}
         <aside className="flex flex-col gap-4 lg:col-span-5">
           {mode === 'multi' && roomCode && (
-            <div className="flex flex-col gap-4 rounded-xl border border-emerald-200/70 bg-white p-4 shadow-2xs sm:flex-row sm:items-center">
-              <div className="shrink-0 rounded-lg border border-emerald-100 p-2">
+            <div className="flex flex-col gap-4 items-center rounded-xl border border-emerald-200/70 bg-emerald-100 p-4 shadow-2xs sm:flex-row sm:items-center">
+              <div className="shrink-0 rounded-lg border-emerald-100 bg-white p-2">
                 <QRCodeSVG value={joinUrl} size={112} />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -948,14 +948,24 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   value: m,
                   label:
                     m === 'none'
-                      ? STRINGS.lobby.timerNone
+                      ? (<AlarmClockOff className="w-4 h-4"/>)
                       : m === 'chess'
-                        ? STRINGS.lobby.timerChess
-                        : STRINGS.lobby.timerFixed,
+                        ? (<ChessPawn className="w-4 h-4"/>)
+                        : (<Timer className="w-4 h-4"/>),
                 }))}
                 onChange={(m) => commit({timer: setTimerMode(lobbySettings.timer, m)})}
               />
             </Field>
+            <span className="text-slate-800 text-sm italic">
+              {TIMER_MODES.map((m) => {
+                if (m !== lobbySettings.timer.mode) return null;
+                return m === 'none'
+                ? STRINGS.lobby.timerNone
+                : m === 'chess'
+                  ? STRINGS.lobby.timerChess
+                  : STRINGS.lobby.timerFixed;
+              })}
+            </span>
 
             {lobbySettings.timer.mode !== 'none' && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1023,203 +1033,157 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           </Section>
 
           <Section title={STRINGS.lobby.challengeSectionTitle}>
-            <Field label={STRINGS.lobby.rulesModeLabel}>
-              <Segmented
-                label={STRINGS.lobby.rulesModeLabel}
-                value={rulesMode}
-                disabled={readOnly}
-                options={[
-                  {value: 'free', label: RULE_LABEL.free},
-                  {value: 'valid_only', label: RULE_LABEL.valid_only, disabled: !canReject},
-                  {value: 'challenge', label: RULE_LABEL.challenge},
-                ]}
-                onChange={(m: RulesMode) =>
-                  commit({challenge: setRulesMode(currentChallenge, m, dictionaryOptions, locale)})
-                }
-              />
+          <Field label={STRINGS.lobby.rulesModeLabel}>
+          <Segmented
+          label={STRINGS.lobby.rulesModeLabel}
+          value={rulesMode}
+          disabled={readOnly}
+          options={[
+            {value: 'valid_only', label: RULE_LABEL.valid_only, disabled: !canReject},
+          {value: 'challenge', label: RULE_LABEL.challenge},
+          ]}
+          onChange={(m: RulesMode) =>
+            commit({challenge: setRulesMode(currentChallenge, m, dictionaryOptions, locale)})
+          }
+          />
+          </Field>
+
+          {rulesMode === 'valid_only' && (
+            <>
+            <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectHelp}</p>
+
+            <Field label={STRINGS.lobby.dictionaryLabel}>
+            <select
+            aria-label={STRINGS.lobby.dictionaryLabel}
+            value={currentChallenge.dictionaryId ?? dictMatches[0]?.id ?? ''}
+            disabled={readOnly || dictMatches.length === 0}
+            onChange={(e) => {
+              const d = dictionaryOptions.find((x) => x.id === e.target.value);
+              if (d) commit({challenge: withDictionary(currentChallenge, d)});
+            }}
+            className={FIELD}
+            >
+            {dictMatches.map((d) => (
+              <option key={d.id} value={d.id}>
+              {d.name} ({d.wordCount.toLocaleString()} words)
+              </option>
+            ))}
+            </select>
             </Field>
-            {rulesMode === 'valid_only' && (
-              <>
-                <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectHelp}</p>
-                <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectActiveNote}</p>
-              </>
-            )}
+            </>
+          )}
 
-            {rulesMode !== 'free' && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={STRINGS.lobby.judgeModeLabel}>
-                  <Segmented
-                    label={STRINGS.lobby.judgeModeLabel}
-                    value={currentChallenge.judgeMode}
-                    disabled={readOnly}
-                    options={[
-                      {
-                        value: 'dictionary',
-                        label: STRINGS.lobby.judgeOn,
-                        disabled: dictMatches.length === 0,
-                      },
-                      {value: 'manual', label: STRINGS.lobby.judgeOff},
-                    ]}
-                    onChange={(j) =>
-                      commit({
-                        challenge: setJudgeMode(currentChallenge, j, dictionaryOptions, locale),
-                      })
-                    }
-                  />
-                </Field>
+          {rulesMode === 'challenge' && (
+            <>
+            <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={STRINGS.lobby.judgeModeLabel}>
+            <Segmented
+            label={STRINGS.lobby.judgeModeLabel}
+            value={currentChallenge.judgeMode}
+            disabled={readOnly}
+            options={[
+              {
+                value: 'dictionary',
+                label: STRINGS.lobby.judgeOn,
+                disabled: dictMatches.length === 0,
+              },
+              {value: 'manual', label: STRINGS.lobby.judgeOff},
+            ]}
+            onChange={(j) =>
+              commit({
+                challenge: setJudgeMode(currentChallenge, j, dictionaryOptions, locale),
+              })
+            }
+            />
+            </Field>
 
-                {currentChallenge.judgeMode === 'dictionary' && rulesMode !== 'valid_only' && (
-                  <Field label={STRINGS.lobby.dictionaryLabel}>
-                    <select
-                      aria-label={STRINGS.lobby.dictionaryLabel}
-                      value={currentChallenge.dictionaryId ?? dictMatches[0]?.id ?? ''}
-                      disabled={readOnly}
-                      onChange={(e) => {
-                        const d = dictionaryOptions.find((x) => x.id === e.target.value);
-                        if (d) commit({challenge: withDictionary(currentChallenge, d)});
-                      }}
-                      className={FIELD}
-                    >
-                      {dictMatches.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name} ({d.wordCount.toLocaleString()} words)
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                )}
-              </div>
+            {currentChallenge.judgeMode === 'dictionary' && (
+              <Field label={STRINGS.lobby.dictionaryLabel}>
+              <select
+              aria-label={STRINGS.lobby.dictionaryLabel}
+              value={currentChallenge.dictionaryId ?? dictMatches[0]?.id ?? ''}
+              disabled={readOnly || dictMatches.length === 0}
+              onChange={(e) => {
+                const d = dictionaryOptions.find((x) => x.id === e.target.value);
+                if (d) commit({challenge: withDictionary(currentChallenge, d)});
+              }}
+              className={FIELD}
+              >
+              {dictMatches.map((d) => (
+                <option key={d.id} value={d.id}>
+                {d.name} ({d.wordCount.toLocaleString()} words)
+                </option>
+              ))}
+              </select>
+              </Field>
             )}
+            </div>
 
             {dictMatches.length === 0 && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-950">
-                {STRINGS.lobby.noMatchingDictWarning}
+              {STRINGS.lobby.noMatchingDictWarning}
               </p>
             )}
 
-            {rulesMode === 'challenge' && (
-              <>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label={STRINGS.lobby.challengerScopeLabel}>
-                    <select
-                      aria-label={STRINGS.lobby.challengerScopeLabel}
-                      value={currentChallenge.challengerScope}
-                      disabled={readOnly}
-                      onChange={(e) => {
-                        const s = pick(e.target.value, SCOPES);
-                        if (s)
-                          commit({
-                            challenge: patchChallenge(currentChallenge, {challengerScope: s}),
-                          });
-                      }}
-                      className={FIELD}
-                    >
-                      <option value="next_player">{STRINGS.lobby.challengerNextPlayer}</option>
-                      <option value="any_opponent">{STRINGS.lobby.challengerAnyOpponent}</option>
-                    </select>
-                  </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={STRINGS.lobby.challengerScopeLabel}>
+            <select
+            aria-label={STRINGS.lobby.challengerScopeLabel}
+            value={currentChallenge.challengerScope}
+            disabled={readOnly}
+            onChange={(e) => {
+              const s = pick(e.target.value, SCOPES);
+              if (s)
+                commit({
+                  challenge: patchChallenge(currentChallenge, {challengerScope: s}),
+                });
+            }}
+            className={FIELD}
+            >
+            <option value="next_player">{STRINGS.lobby.challengerNextPlayer}</option>
+            <option value="any_opponent">{STRINGS.lobby.challengerAnyOpponent}</option>
+            </select>
+            </Field>
 
-                  <Field label={STRINGS.lobby.windowModeLabel}>
-                    <Segmented
-                      label={STRINGS.lobby.windowModeLabel}
-                      value={currentChallenge.windowMode}
-                      disabled={readOnly}
-                      options={[
-                        {value: 'action', label: STRINGS.lobby.windowAction},
-                        {value: 'countdown', label: STRINGS.lobby.windowCountdown},
-                      ]}
-                      onChange={(w) =>
-                        commit({challenge: patchChallenge(currentChallenge, {windowMode: w})})
-                      }
-                    />
-                  </Field>
-                </div>
+            <Field label={STRINGS.lobby.windowModeLabel}>
+            <Segmented
+            label={STRINGS.lobby.windowModeLabel}
+            value={currentChallenge.windowMode}
+            disabled={readOnly}
+            options={[
+              {value: 'action', label: STRINGS.lobby.windowAction},
+              {value: 'countdown', label: STRINGS.lobby.windowCountdown},
+            ]}
+            onChange={(w) =>
+              commit({challenge: patchChallenge(currentChallenge, {windowMode: w})})
+            }
+            />
+            </Field>
+            </div>
 
-                <p className="text-xs text-slate-600">
-                  {currentChallenge.windowMode === 'action'
-                    ? STRINGS.lobby.windowActionHelp
-                    : STRINGS.lobby.windowCountdownHelp}
-                </p>
+            <p className="text-xs text-slate-600">
+            {currentChallenge.windowMode === 'action'
+              ? STRINGS.lobby.windowActionHelp
+              : STRINGS.lobby.windowCountdownHelp}
+              </p>
 
-                {currentChallenge.windowMode === 'countdown' && (
-                  <Field label={STRINGS.lobby.windowSecondsLabel}>
-                    <DraftInput
-                      type="number"
-                      min={LIMITS.windowSeconds.min}
-                      max={LIMITS.windowSeconds.max}
-                      aria-label={STRINGS.lobby.windowSecondsLabel}
-                      className={`${FIELD} tabular-nums`}
-                      value={String(currentChallenge.windowSeconds)}
-                      disabled={readOnly}
-                      onCommit={(d) => commit({challenge: setWindowSeconds(currentChallenge, d)})}
-                    />
-                  </Field>
-                )}
-              </>
-            )}
-          </Section>
-
-          {rulesMode === 'challenge' && (
-            <Section title={STRINGS.lobby.rulesMatrixTitle} defaultOpen={true}>
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full border-collapse text-xs">
-                  <thead className="bg-slate-100 text-slate-700">
-                    <tr>
-                      <th className="px-2.5 py-2 text-start font-bold">
-                        {STRINGS.lobby.matrixSideHeader}
-                      </th>
-                      <th className="px-2.5 py-2 text-start font-bold">
-                        {STRINGS.lobby.matrixChallengerHeader}
-                      </th>
-                      <th className="px-2.5 py-2 text-start font-bold">
-                        {STRINGS.lobby.matrixChallengedHeader}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {POINT_ROWS.map((row) => (
-                      <tr key={row.label}>
-                        <th
-                          scope="row"
-                          className="px-2.5 py-2.5 text-start font-semibold text-slate-900"
-                        >
-                          {row.label}
-                        </th>
-                        <td className="px-2.5 py-2.5">
-                          <span className="flex items-center gap-1.5">
-                            {pointInput(row.challenger, `${row.label}, challenger points`)}
-                            <span className="text-slate-500">pts</span>
-                          </span>
-                        </td>
-                        <td className="px-2.5 py-2.5">
-                          <span className="flex items-center gap-1.5">
-                            {pointInput(row.challenged, `${row.label}, challenged points`)}
-                            <span className="text-slate-500">pts</span>
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                <input
-                  type="checkbox"
-                  disabled={readOnly}
-                  checked={currentChallenge.rules.validChallengerBurn}
-                  onChange={(e) =>
-                    commit({
-                      challenge: patchChallenge(currentChallenge, {
-                        rules: {...currentChallenge.rules, validChallengerBurn: e.target.checked},
-                      }),
-                    })
-                  }
-                  className="h-4 w-4 accent-emerald-800"
+              {currentChallenge.windowMode === 'countdown' && (
+                <Field label={STRINGS.lobby.windowSecondsLabel}>
+                <DraftInput
+                type="number"
+                min={LIMITS.windowSeconds.min}
+                max={LIMITS.windowSeconds.max}
+                aria-label={STRINGS.lobby.windowSecondsLabel}
+                className={`${FIELD} tabular-nums`}
+                value={String(currentChallenge.windowSeconds)}
+                disabled={readOnly}
+                onCommit={(d) => commit({challenge: setWindowSeconds(currentChallenge, d)})}
                 />
-                {STRINGS.lobby.matrixTurnBurnLabel}
-              </label>
-            </Section>
+                </Field>
+              )}
+              </>
           )}
+          </Section>
         </section>
       </div>
 
