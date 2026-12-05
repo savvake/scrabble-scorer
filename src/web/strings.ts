@@ -65,8 +65,10 @@ export const STRINGS = {
     gameBasicsTitle: 'Game Basics & Timer',
     dictionarySectionTitle: 'Dictionary & Word Judging',
     strictRejectLabel: 'Reject invalid words on submit',
-    strictRejectHelp: 'Words not in dictionary are rejected on submit. Post-play challenges are disabled.',
-    strictRejectActiveNote: 'Post-play challenges are disabled because "Reject invalid words on submit" is active.',
+    strictRejectHelp:
+      'Words not in dictionary are rejected on submit. Post-play challenges are disabled.',
+    strictRejectActiveNote:
+      'Post-play challenges are disabled because "Reject invalid words on submit" is active.',
     strictRejectRequiresDictionary: 'Select a dictionary to enable strict submit rejection.',
     challengeSectionTitle: 'Challenge Rules',
     challengeOff: 'Off',
@@ -329,8 +331,7 @@ export const STRINGS = {
     nameLabel: 'Dictionary Name',
     localeLabel: 'Language Code (BCP-47)',
     fileLabel: 'Word List File (.txt, one word per line)',
-    unknownCharWarning:
-      'Some letters in this file do not appear in the currently active tile set:',
+    unknownCharWarning: 'Some letters in this file do not appear in the currently active tile set:',
     testWordModalTitle: 'Test Word in Dictionary',
     testWordPlaceholder: 'Type a word to verify…',
     testWordSubmit: 'Check Word',

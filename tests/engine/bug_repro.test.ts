@@ -14,7 +14,13 @@ import {
 import {foldEvents} from '../../src/engine/reducer.ts';
 import {getElapsedSeconds} from '../../src/engine/timer.ts';
 import {BUILTIN_ENGLISH_SET} from '../../src/engine/tileset.ts';
-import type {GameEvent, GameSettings, GameState, PlayerInfo, TileSet} from '../../src/engine/types.ts';
+import type {
+  GameEvent,
+  GameSettings,
+  GameState,
+  PlayerInfo,
+  TileSet,
+} from '../../src/engine/types.ts';
 
 const PLAYERS: PlayerInfo[] = [
   {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
@@ -40,9 +46,34 @@ const SMALL_SET: TileSet = {
 
 function makeDeterministicBag(): string[] {
   return [
-    'H', 'E', 'L', 'L', 'O', 'S', 'A',
-    'T', 'R', 'A', 'S', 'H', 'E', 'L',
-    'E', 'L', 'S', 'T', 'R', 'A', 'E', 'L', 'S', 'T', 'R', 'A', 'O', 'H',
+    'H',
+    'E',
+    'L',
+    'L',
+    'O',
+    'S',
+    'A',
+    'T',
+    'R',
+    'A',
+    'S',
+    'H',
+    'E',
+    'L',
+    'E',
+    'L',
+    'S',
+    'T',
+    'R',
+    'A',
+    'E',
+    'L',
+    'S',
+    'T',
+    'R',
+    'A',
+    'O',
+    'H',
   ];
 }
 
@@ -78,7 +109,15 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
       createStartEvent(settings, PLAYERS, 0, t0, makeDeterministicBag()),
     ];
     let state = foldEvents(events)!;
-    console.log('AFTER START:', JSON.stringify({turnIndex: state.turnIndex, turnNumber: state.turnNumber, status: state.status, clock: state.clock}));
+    console.log(
+      'AFTER START:',
+      JSON.stringify({
+        turnIndex: state.turnIndex,
+        turnNumber: state.turnNumber,
+        status: state.status,
+        clock: state.clock,
+      }),
+    );
     assertClockAndTurnConsistent(state, 0, 'in_progress', t0);
 
     // P1 MOVE at +10s
@@ -99,7 +138,15 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     if (!m1.ok) return;
     events.push(m1.event);
     state = foldEvents(events)!;
-    console.log('AFTER MOVE 1:', JSON.stringify({turnIndex: state.turnIndex, turnNumber: state.turnNumber, status: state.status, clock: state.clock}));
+    console.log(
+      'AFTER MOVE 1:',
+      JSON.stringify({
+        turnIndex: state.turnIndex,
+        turnNumber: state.turnNumber,
+        status: state.status,
+        clock: state.clock,
+      }),
+    );
     assertClockAndTurnConsistent(state, 1, 'in_progress', t0 + 10_000);
 
     // Host UNDO at +15s
@@ -108,7 +155,15 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     if (!u1.ok) return;
     events.push(u1.event);
     state = foldEvents(events)!;
-    console.log('AFTER UNDO 1:', JSON.stringify({turnIndex: state.turnIndex, turnNumber: state.turnNumber, status: state.status, clock: state.clock}));
+    console.log(
+      'AFTER UNDO 1:',
+      JSON.stringify({
+        turnIndex: state.turnIndex,
+        turnNumber: state.turnNumber,
+        status: state.status,
+        clock: state.clock,
+      }),
+    );
     assertClockAndTurnConsistent(state, 0, 'in_progress', t0 + 15_000);
 
     // P1 MOVE again at +25s
@@ -129,7 +184,15 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     if (!m2.ok) return;
     events.push(m2.event);
     state = foldEvents(events)!;
-    console.log('AFTER MOVE 2:', JSON.stringify({turnIndex: state.turnIndex, turnNumber: state.turnNumber, status: state.status, clock: state.clock}));
+    console.log(
+      'AFTER MOVE 2:',
+      JSON.stringify({
+        turnIndex: state.turnIndex,
+        turnNumber: state.turnNumber,
+        status: state.status,
+        clock: state.clock,
+      }),
+    );
     assertClockAndTurnConsistent(state, 1, 'in_progress', t0 + 25_000);
     expect(state.clock.banks.p1).toBe(280);
     expect(state.clock.banks.p2).toBe(300);

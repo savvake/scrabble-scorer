@@ -235,8 +235,7 @@ export class DictionaryService {
         : null;
     const id = requestedId ?? `dict-${crypto.randomUUID()}`;
     const existing = this.db.prepare('SELECT id FROM dictionaries WHERE id = ?').get(id) as
-      | {id: string}
-      | undefined;
+      {id: string} | undefined;
     if (existing) {
       return {ok: false, status: 409, error: 'A dictionary with this ID already exists.'};
     }
@@ -309,7 +308,11 @@ export class DictionaryService {
     }
     const ownerHash = hashSecret(ownerKey);
     if (row.owner_key_hash === BUILTIN_OWNER_HASH || row.owner_key_hash !== ownerHash) {
-      return {ok: false, status: 403, error: 'You do not have permission to delete this dictionary.'};
+      return {
+        ok: false,
+        status: 403,
+        error: 'You do not have permission to delete this dictionary.',
+      };
     }
     this.db.prepare('DELETE FROM dictionaries WHERE id = ?').run(id);
     this.wordsCache.delete(id);
@@ -397,7 +400,9 @@ export function createDictionariesRouter(
 
   router.post('/:id/check', (req, res) => {
     const word =
-      req.body && typeof req.body === 'object' && typeof (req.body as {word?: unknown}).word === 'string'
+      req.body &&
+      typeof req.body === 'object' &&
+      typeof (req.body as {word?: unknown}).word === 'string'
         ? (req.body as {word: string}).word
         : '';
     if (!word.trim()) {

@@ -15,5 +15,5 @@ You are maintaining the **Scrabble Score Keeper** described in `SPEC.md` (saved 
     - `npm run lint` (`tsc --noEmit && eslint .`)
     - `npm test` (`vitest run`)
     - `npm run build` (`vite build`)
-    Record completed work, tests, and any deviations in `PROGRESS.md`.
+      Record completed work, tests, and any deviations in `PROGRESS.md`.
 11. **Shared Gameplay Logic & UI**: Gameplay logic lives in `src/engine/` and gameplay UI lives in shared components. Offline play may differ only in its data source, how intents are routed, and privacy handling. Do not copy gameplay logic or gameplay UI into offline-only code. If an offline change needs a new copy of something, stop and report it.

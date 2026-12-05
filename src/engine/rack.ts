@@ -379,8 +379,7 @@ export function projectGameStateForViewer(
     }
   }
   const activePlayer = game.players[game.turnIndex];
-  const primaryId =
-    activePlayer && ownedSet.has(activePlayer.id) ? activePlayer.id : ownedList[0];
+  const primaryId = activePlayer && ownedSet.has(activePlayer.id) ? activePlayer.id : ownedList[0];
   const myRack = primaryId ? [...(racks[primaryId] ?? [])] : [];
   const unseenCounts = computeUnseenCounts(game.settings.tileSet, game.board, myRack);
 

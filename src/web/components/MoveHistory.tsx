@@ -43,7 +43,9 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
     if (!target) return null;
     if (target.type === 'MOVE') {
       const wordsText =
-        target.words.length > 0 ? target.words.map((w) => w.text).join(', ') : STRINGS.history.clearedMove;
+        target.words.length > 0
+          ? target.words.map((w) => w.text).join(', ')
+          : STRINGS.history.clearedMove;
       return (
         <span className="text-slate-600">
           {' '}
@@ -246,7 +248,9 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
                           <bdi>{playerName(ev.playerId)}</bdi>
                         </span>{' '}
                         {ev.words.length === 0 ? (
-                          <span className="text-slate-600 italic">{STRINGS.history.clearedMove}</span>
+                          <span className="text-slate-600 italic">
+                            {STRINGS.history.clearedMove}
+                          </span>
                         ) : (
                           <span dir={dir} className="text-slate-700">
                             {STRINGS.history.played}{' '}
@@ -337,9 +341,7 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
                           →{' '}
                           <strong className="font-semibold text-slate-900">
                             <bdi>
-                              {ev.cleared
-                                ? STRINGS.history.clearedMove
-                                : ev.newWords.join(', ')}
+                              {ev.cleared ? STRINGS.history.clearedMove : ev.newWords.join(', ')}
                             </bdi>
                           </strong>{' '}
                           <span className="font-mono tabular-nums text-xs text-slate-600">

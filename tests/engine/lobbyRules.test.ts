@@ -1,172 +1,182 @@
 import {describe, expect, it} from 'vitest';
-import {BUILTIN_WESPA_DICTIONARY_ID, BUILTIN_WESPA_DICTIONARY_META, DEFAULT_CHALLENGE_SETTINGS} from '../../src/engine/dictionary.ts';
+import {
+  BUILTIN_WESPA_DICTIONARY_ID,
+  BUILTIN_WESPA_DICTIONARY_META,
+  DEFAULT_CHALLENGE_SETTINGS,
+} from '../../src/engine/dictionary.ts';
 import * as R from '../../src/engine/lobbyRules.ts';
 import {BUILTIN_ENGLISH_SET} from '../../src/engine/tileset.ts';
 import type {DictionaryMeta, LobbySettings} from '../../src/engine/types.ts';
 
 const EN = BUILTIN_WESPA_DICTIONARY_META;
-const DE: DictionaryMeta = {id: 'user-de', name: 'German', locale: 'de', wordCount: 100, builtIn: false};
+const DE: DictionaryMeta = {
+  id: 'user-de',
+  name: 'German',
+  locale: 'de',
+  wordCount: 100,
+  builtIn: false,
+};
 const DICTS = [EN, DE];
 
 function lobby(overrides: Partial<LobbySettings> = {}): LobbySettings {
-    return {
-        tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
-        scorelessTurnLimit: 0,
-        turnOrder: [],
-        distributionMode: 'off',
-        challenge: DEFAULT_CHALLENGE_SETTINGS,
-        ...overrides,
-    };
+  return {
+    tileSet: BUILTIN_ENGLISH_SET,
+    timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+    scorelessTurnLimit: 0,
+    turnOrder: [],
+    distributionMode: 'off',
+    challenge: DEFAULT_CHALLENGE_SETTINGS,
+    ...overrides,
+  };
 }
 
 function withPreset(p: R.LobbyPresetDef): LobbySettings {
-    const patch = R.applyPreset(p, DICTS);
-    return lobby({
-        timer: patch.timer,
-        scorelessTurnLimit: patch.scorelessTurnLimit,
-        distributionMode: patch.distributionMode,
-        challenge: patch.challenge,
-    });
+  const patch = R.applyPreset(p, DICTS);
+  return lobby({
+    timer: patch.timer,
+    scorelessTurnLimit: patch.scorelessTurnLimit,
+    distributionMode: patch.distributionMode,
+    challenge: patch.challenge,
+  });
 }
 
 describe('parseDraftNumber', () => {
-    it('falls back on empty or non-numeric input', () => {
-        expect(R.parseDraftNumber('', {min: 1, max: 10}, 5)).toBe(5);
-        expect(R.parseDraftNumber('abc', {min: 1, max: 10}, 5)).toBe(5);
-    });
+  it('falls back on empty or non-numeric input', () => {
+    expect(R.parseDraftNumber('', {min: 1, max: 10}, 5)).toBe(5);
+    expect(R.parseDraftNumber('abc', {min: 1, max: 10}, 5)).toBe(5);
+  });
 
-    it('clamps to the range', () => {
-        expect(R.parseDraftNumber('99', {min: 1, max: 10}, 5)).toBe(10);
-        expect(R.parseDraftNumber('-4', {min: 0, max: 10}, 5)).toBe(0);
-    });
+  it('clamps to the range', () => {
+    expect(R.parseDraftNumber('99', {min: 1, max: 10}, 5)).toBe(10);
+    expect(R.parseDraftNumber('-4', {min: 0, max: 10}, 5)).toBe(0);
+  });
 
-    it('rounds by default and truncates when asked', () => {
-        expect(R.parseDraftNumber('3.9', {min: -99, max: 99}, 0)).toBe(4);
-        expect(R.parseDraftNumber('3.9', {min: -99, max: 99}, 0, 'trunc')).toBe(3);
-    });
+  it('rounds by default and truncates when asked', () => {
+    expect(R.parseDraftNumber('3.9', {min: -99, max: 99}, 0)).toBe(4);
+    expect(R.parseDraftNumber('3.9', {min: -99, max: 99}, 0, 'trunc')).toBe(3);
+  });
 });
 
 describe('timer', () => {
-    it('resets seconds to the mode default when the mode changes', () => {
-        const t = R.setTimerMode({mode: 'none', seconds: 0, penaltyPerMinute: 2}, 'chess');
-        expect(t).toEqual({mode: 'chess', seconds: 900, penaltyPerMinute: 2});
-    });
+  it('resets seconds to the mode default when the mode changes', () => {
+    const t = R.setTimerMode({mode: 'none', seconds: 0, penaltyPerMinute: 2}, 'chess');
+    expect(t).toEqual({mode: 'chess', seconds: 900, penaltyPerMinute: 2});
+  });
 
-    it('keeps seconds when the mode does not change', () => {
-        const t = R.setTimerMode({mode: 'fixed', seconds: 45, penaltyPerMinute: 0}, 'fixed');
-        expect(t.seconds).toBe(45);
-    });
+  it('keeps seconds when the mode does not change', () => {
+    const t = R.setTimerMode({mode: 'fixed', seconds: 45, penaltyPerMinute: 0}, 'fixed');
+    expect(t.seconds).toBe(45);
+  });
 });
 
 describe('dictionary reconciliation', () => {
-    it('matches on base locale', () => {
-        expect(R.dictionariesForLocale([EN], 'en-GB')).toEqual([EN]);
-    });
+  it('matches on base locale', () => {
+    expect(R.dictionariesForLocale([EN], 'en-GB')).toEqual([EN]);
+  });
 
-    it('switches the judge to manual when the new language has no dictionary', () => {
-        const c = R.reconcileDictionary(DEFAULT_CHALLENGE_SETTINGS, DICTS, 'ja');
-        expect(c.judgeMode).toBe('manual');
-        expect(c.dictionaryId).toBeUndefined();
-    });
+  it('switches the judge to manual when the new language has no dictionary', () => {
+    const c = R.reconcileDictionary(DEFAULT_CHALLENGE_SETTINGS, DICTS, 'ja');
+    expect(c.judgeMode).toBe('manual');
+    expect(c.dictionaryId).toBeUndefined();
+  });
 
-    it('clears reject-on-submit along with the dictionary', () => {
-        const strict = R.setRulesMode(DEFAULT_CHALLENGE_SETTINGS, 'valid_only');
-        const c = R.reconcileDictionary(strict, DICTS, 'ja');
-        expect(c.strictReject).toBeFalsy();
-        expect(R.rulesModeOf(c)).toBe('free');
-    });
+  it('clears reject-on-submit along with the dictionary', () => {
+    const strict = R.setRulesMode(DEFAULT_CHALLENGE_SETTINGS, 'valid_only');
+    const c = R.reconcileDictionary(strict, DICTS, 'ja');
+    expect(c.strictReject).toBeFalsy();
+    expect(R.rulesModeOf(c)).toBe('free');
+  });
 
-    it('keeps the current dictionary when it still matches', () => {
-        const c = R.reconcileDictionary(DEFAULT_CHALLENGE_SETTINGS, DICTS, 'en-US');
-        expect(c.dictionaryId).toBe(BUILTIN_WESPA_DICTIONARY_ID);
-    });
+  it('keeps the current dictionary when it still matches', () => {
+    const c = R.reconcileDictionary(DEFAULT_CHALLENGE_SETTINGS, DICTS, 'en-US');
+    expect(c.dictionaryId).toBe(BUILTIN_WESPA_DICTIONARY_ID);
+  });
 
-    it('picks a matching dictionary when the current one does not match', () => {
-        const c = R.reconcileDictionary(DEFAULT_CHALLENGE_SETTINGS, DICTS, 'de');
-        expect(c.dictionaryId).toBe('user-de');
-    });
+  it('picks a matching dictionary when the current one does not match', () => {
+    const c = R.reconcileDictionary(DEFAULT_CHALLENGE_SETTINGS, DICTS, 'de');
+    expect(c.dictionaryId).toBe('user-de');
+  });
 
-    it('keeps the judge manual when a dictionary judge is requested with no match', () => {
-        const c = R.setJudgeMode(DEFAULT_CHALLENGE_SETTINGS, 'dictionary', [EN], 'de');
-        expect(c.judgeMode).toBe('manual');
-    });
+  it('keeps the judge manual when a dictionary judge is requested with no match', () => {
+    const c = R.setJudgeMode(DEFAULT_CHALLENGE_SETTINGS, 'dictionary', [EN], 'de');
+    expect(c.judgeMode).toBe('manual');
+  });
 });
 
 describe('rules mode', () => {
-    it.each(['free', 'valid_only', 'challenge'] as const)('round-trips %s', (mode) => {
-        expect(R.rulesModeOf(R.setRulesMode(DEFAULT_CHALLENGE_SETTINGS, mode))).toBe(mode);
-    });
+  it.each(['free', 'valid_only', 'challenge'] as const)('round-trips %s', (mode) => {
+    expect(R.rulesModeOf(R.setRulesMode(DEFAULT_CHALLENGE_SETTINGS, mode))).toBe(mode);
+  });
 
-    it('valid only turns challenges off', () => {
-        expect(R.setRulesMode(DEFAULT_CHALLENGE_SETTINGS, 'valid_only').enabled).toBe(false);
-    });
+  it('valid only turns challenges off', () => {
+    expect(R.setRulesMode(DEFAULT_CHALLENGE_SETTINGS, 'valid_only').enabled).toBe(false);
+  });
 
-    it('valid only falls back to free without a dictionary judge', () => {
-        const manual = {...DEFAULT_CHALLENGE_SETTINGS, judgeMode: 'manual' as const};
-        expect(R.rulesModeOf(R.setRulesMode(manual, 'valid_only'))).toBe('free');
-    });
+  it('valid only falls back to free without a dictionary judge', () => {
+    const manual = {...DEFAULT_CHALLENGE_SETTINGS, judgeMode: 'manual' as const};
+    expect(R.rulesModeOf(R.setRulesMode(manual, 'valid_only'))).toBe('free');
+  });
 
-    it('allows valid only whenever a dictionary matches locale regardless of judgeMode', () => {
-        const manualNoDict = {
-            ...DEFAULT_CHALLENGE_SETTINGS,
-            judgeMode: 'manual' as const,
-            dictionaryId: undefined,
-            dictionaryMeta: undefined,
-        };
-        expect(R.canRejectInvalid(manualNoDict, DICTS, 'en')).toBe(true);
-        expect(R.canRejectInvalid(manualNoDict, DICTS, 'ja')).toBe(false);
-    });
+  it('allows valid only whenever a dictionary matches locale regardless of judgeMode', () => {
+    const manualNoDict = {
+      ...DEFAULT_CHALLENGE_SETTINGS,
+      judgeMode: 'manual' as const,
+      dictionaryId: undefined,
+      dictionaryMeta: undefined,
+    };
+    expect(R.canRejectInvalid(manualNoDict, DICTS, 'en')).toBe(true);
+    expect(R.canRejectInvalid(manualNoDict, DICTS, 'ja')).toBe(false);
+  });
 
-    it('selecting valid only from manual with no dictionary picks first match, sets dictionary judge, and enables strictReject', () => {
-        const manualNoDict = {
-            ...DEFAULT_CHALLENGE_SETTINGS,
-            judgeMode: 'manual' as const,
-            dictionaryId: undefined,
-            dictionaryMeta: undefined,
-        };
-        const next = R.setRulesMode(manualNoDict, 'valid_only', DICTS, 'de');
-        expect(next.judgeMode).toBe('dictionary');
-        expect(next.dictionaryId).toBe('user-de');
-        expect(next.strictReject).toBe(true);
-        expect(next.enabled).toBe(false);
-    });
+  it('selecting valid only from manual with no dictionary picks first match, sets dictionary judge, and enables strictReject', () => {
+    const manualNoDict = {
+      ...DEFAULT_CHALLENGE_SETTINGS,
+      judgeMode: 'manual' as const,
+      dictionaryId: undefined,
+      dictionaryMeta: undefined,
+    };
+    const next = R.setRulesMode(manualNoDict, 'valid_only', DICTS, 'de');
+    expect(next.judgeMode).toBe('dictionary');
+    expect(next.dictionaryId).toBe('user-de');
+    expect(next.strictReject).toBe(true);
+    expect(next.enabled).toBe(false);
+  });
 
-    it('preserves manual judging when selecting challenge mode', () => {
-        const manual = {
-            ...DEFAULT_CHALLENGE_SETTINGS,
-            judgeMode: 'manual' as const,
-            dictionaryId: undefined,
-            dictionaryMeta: undefined,
-        };
-        const next = R.setRulesMode(manual, 'challenge', DICTS, 'en');
-        expect(next.judgeMode).toBe('manual');
-        expect(next.enabled).toBe(true);
-        expect(next.strictReject).toBeFalsy();
-    });
+  it('preserves manual judging when selecting challenge mode', () => {
+    const manual = {
+      ...DEFAULT_CHALLENGE_SETTINGS,
+      judgeMode: 'manual' as const,
+      dictionaryId: undefined,
+      dictionaryMeta: undefined,
+    };
+    const next = R.setRulesMode(manual, 'challenge', DICTS, 'en');
+    expect(next.judgeMode).toBe('manual');
+    expect(next.enabled).toBe(true);
+    expect(next.strictReject).toBeFalsy();
+  });
 });
 
 describe('presets', () => {
-    it('detects a fresh lobby as custom', () => {
-        expect(R.detectLobbyPreset(lobby())).toBe('custom');
-    });
+  it('detects a fresh lobby as custom', () => {
+    expect(R.detectLobbyPreset(lobby())).toBe('custom');
+  });
 
-    it('detects official after it is applied', () => {
-        expect(R.detectLobbyPreset(withPreset(R.OFFICIAL_PRESET))).toBe('official');
-    });
+  it('detects official after it is applied', () => {
+    expect(R.detectLobbyPreset(withPreset(R.OFFICIAL_PRESET))).toBe('official');
+  });
 
-    it('detects casual after it is applied', () => {
-        expect(R.detectLobbyPreset(withPreset(R.CASUAL_PRESET))).toBe('casual');
-    });
+  it('detects casual after it is applied', () => {
+    expect(R.detectLobbyPreset(withPreset(R.CASUAL_PRESET))).toBe('casual');
+  });
 
-    it('becomes custom when one field is edited', () => {
-        const s = withPreset(R.OFFICIAL_PRESET);
-        expect(R.detectLobbyPreset({...s, scorelessTurnLimit: 5})).toBe('custom');
-    });
+  it('becomes custom when one field is edited', () => {
+    const s = withPreset(R.OFFICIAL_PRESET);
+    expect(R.detectLobbyPreset({...s, scorelessTurnLimit: 5})).toBe('custom');
+  });
 
-    it('official pins the English tile set and WESPA dictionary', () => {
-        const patch = R.applyPreset(R.OFFICIAL_PRESET, DICTS);
-        expect(patch.tileSetId).toBe(BUILTIN_ENGLISH_SET.id);
-        expect(patch.challenge.dictionaryId).toBe(BUILTIN_WESPA_DICTIONARY_ID);
-    });
+  it('official pins the English tile set and WESPA dictionary', () => {
+    const patch = R.applyPreset(R.OFFICIAL_PRESET, DICTS);
+    expect(patch.tileSetId).toBe(BUILTIN_ENGLISH_SET.id);
+    expect(patch.challenge.dictionaryId).toBe(BUILTIN_WESPA_DICTIONARY_ID);
+  });
 });

@@ -45,10 +45,7 @@ import type {
   TileSet,
   TimerSettings,
 } from '../../engine/types.ts';
-import {
-  getCachedDictionaryWords,
-  loadDictionaryWordsForLocalJudge,
-} from '../dictionaryStore.ts';
+import {getCachedDictionaryWords, loadDictionaryWordsForLocalJudge} from '../dictionaryStore.ts';
 import type {AckResponse} from '../../protocol/errors.ts';
 import type {ClientIntent} from '../../protocol/intents.ts';
 import type {CreateRoomAckData, JoinRoomAckData, RoomStateSnapshot} from '../../protocol/state.ts';
@@ -167,7 +164,10 @@ interface AppStoreState {
     delta: number,
     reason: string,
   ) => {ok: boolean; message?: string};
-  localAdjustTime: (playerId: PlayerId, remainingSeconds: number) => {ok: boolean; message?: string};
+  localAdjustTime: (
+    playerId: PlayerId,
+    remainingSeconds: number,
+  ) => {ok: boolean; message?: string};
   localAdjustMove: (targetSeq: number, tiles: PlacedTile[]) => {ok: boolean; message?: string};
   localBeginEnding: (declaredBy?: PlayerId) => void;
   localCancelEnding: () => void;
@@ -911,9 +911,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       set({actionError: msg});
       return {ok: false, message: msg};
     }
-    const nextPlayers = existing.map((p) =>
-      p.id === playerId ? {...p, name: nameCheck.name} : p,
-    );
+    const nextPlayers = existing.map((p) => (p.id === playerId ? {...p, name: nameCheck.name} : p));
     const nextLobby: StoredLocalLobby = {
       lobbySettings: {...prev.lobbySettings, localPlayers: nextPlayers},
     };
@@ -1010,14 +1008,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const dictId = cfg.dictionaryId ?? BUILTIN_WESPA_DICTIONARY_ID;
       dictionaryWords = getCachedDictionaryWords(dictId);
     }
-    const outcome = playMoveCommand(
-      localGame,
-      active.id,
-      tiles,
-      active.memberId,
-      Date.now(),
-      {dictionaryWords},
-    );
+    const outcome = playMoveCommand(localGame, active.id, tiles, active.memberId, Date.now(), {
+      dictionaryWords,
+    });
     if (!outcome.ok) {
       set({actionError: outcome.message});
       return {ok: false, message: outcome.message};

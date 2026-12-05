@@ -114,11 +114,7 @@ describe('Dictionary & Challenge settings helpers', () => {
 
   it('evaluates multiple words case-insensitively and identifies invalid cross words', () => {
     const dict = new Set(['HELLO', 'GOOD']);
-    const mixed = evaluateWordsAgainstSet(
-      [{text: 'hello'}, {text: 'zqx'}],
-      dict,
-      'en',
-    );
+    const mixed = evaluateWordsAgainstSet([{text: 'hello'}, {text: 'zqx'}], dict, 'en');
     expect(mixed.allValid).toBe(false);
     expect(mixed.succeeded).toBe(true);
     expect(mixed.wordResults).toEqual([
@@ -235,8 +231,18 @@ describe('Dictionary Judge resolution, retraction, turn burns, and UNDO', () => 
 
     // Force p1 to hold HELLO letters on board by testing off-rack first or picking from p1's dealt rack:
     // Let's take the first 2 identical/playable symbols from initialP1Rack and place them horizontally through (7,7).
-    const t0: PlacedTile = {r: 7, c: 6, symbol: initialP1Rack[0] === '?' ? 'Q' : initialP1Rack[0]!, blank: initialP1Rack[0] === '?'};
-    const t1: PlacedTile = {r: 7, c: 7, symbol: initialP1Rack[1] === '?' ? 'Z' : initialP1Rack[1]!, blank: initialP1Rack[1] === '?'};
+    const t0: PlacedTile = {
+      r: 7,
+      c: 6,
+      symbol: initialP1Rack[0] === '?' ? 'Q' : initialP1Rack[0]!,
+      blank: initialP1Rack[0] === '?',
+    };
+    const t1: PlacedTile = {
+      r: 7,
+      c: 7,
+      symbol: initialP1Rack[1] === '?' ? 'Z' : initialP1Rack[1]!,
+      blank: initialP1Rack[1] === '?',
+    };
 
     const moveRes = playMoveCommand(state, 'p1', [t0, t1], 'm1', 5000);
     expect(moveRes.ok).toBe(true);

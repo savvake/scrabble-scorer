@@ -90,10 +90,7 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
   return Math.max(min, Math.min(max, n));
 }
 
-export function rulesMatchPreset(
-  a: ChallengeRules,
-  b: ChallengeRules,
-): boolean {
+export function rulesMatchPreset(a: ChallengeRules, b: ChallengeRules): boolean {
   return (
     a.validChallengerPts === b.validChallengerPts &&
     a.validChallengerBurn === b.validChallengerBurn &&
@@ -279,15 +276,14 @@ export function formatChallengeRulesSummary(settings: ChallengeSettings | undefi
   return `${presetName} • ${scopeText} • ${windowText} • ${judgeText}.`;
 }
 
-export function getNextTurnPlayerId(state: Pick<GameState, 'players' | 'turnIndex' | 'queuedTurnBurns'>): PlayerId | undefined {
+export function getNextTurnPlayerId(
+  state: Pick<GameState, 'players' | 'turnIndex' | 'queuedTurnBurns'>,
+): PlayerId | undefined {
   if (state.players.length === 0) return undefined;
   return state.players[state.turnIndex]?.id;
 }
 
-export function getEligibleChallengerIds(
-  state: GameState,
-  nowMs?: number,
-): PlayerId[] {
+export function getEligibleChallengerIds(state: GameState, nowMs?: number): PlayerId[] {
   const challenge = state.settings.challenge;
   if (!challenge?.enabled) return [];
   if (state.status !== 'in_progress' && state.status !== 'ending') return [];

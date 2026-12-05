@@ -234,7 +234,10 @@ describe('SPEC 15 Dictionaries REST API & Server Challenge Flow', () => {
     expect(hRack).toHaveLength(7);
 
     // Alice plays 2 tiles from her rack at (7,7) and (7,8) (probably bogus word unless lucky, either way challenge works!)
-    const waitAfterMove = waitForState(p2Sock, (s) => (s.game?.challengeWindow?.targetSeq ?? 0) === 2);
+    const waitAfterMove = waitForState(
+      p2Sock,
+      (s) => (s.game?.challengeWindow?.targetSeq ?? 0) === 2,
+    );
     const moveRes = await emitIntent(hostSock, {
       type: 'PLAY_MOVE',
       tiles: [
@@ -261,7 +264,9 @@ describe('SPEC 15 Dictionaries REST API & Server Challenge Flow', () => {
     // Verify nextBagOrder is NEVER leaked to players in events
     const chalEvent = afterChal.game!.events.find((e) => e.type === 'CHALLENGE_RESOLVED');
     expect(chalEvent).toBeDefined();
-    expect(chalEvent && 'nextBagOrder' in chalEvent ? chalEvent.nextBagOrder : undefined).toBeUndefined();
+    expect(
+      chalEvent && 'nextBagOrder' in chalEvent ? chalEvent.nextBagOrder : undefined,
+    ).toBeUndefined();
 
     // Now test Manual Judge Off flow in a second room
     const host2 = await connectClient(inst.url);

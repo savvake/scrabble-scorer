@@ -66,9 +66,7 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
   const pending = game.pendingChallenge ?? null;
   const outcome = game.lastChallengeOutcome ?? null;
   const showManualModal = Boolean(pending && isHost && onResolveManualChallenge);
-  const showVerdictModal = Boolean(
-    outcome && !pending && dismissedOutcomeSeq !== outcome.seq,
-  );
+  const showVerdictModal = Boolean(outcome && !pending && dismissedOutcomeSeq !== outcome.seq);
   const cfg = normalizeChallengeSettings(game.settings.challenge);
 
   const handleManualResolve = async (valid: boolean) => {
@@ -328,9 +326,7 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
                   <Flame className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
                   <span>
                     <bdi>{playerName(outcome.challengerId)}</bdi>:{' '}
-                    {outcome.activeTurnEnded
-                      ? 'Current turn burned.'
-                      : 'Next turn will be burned.'}
+                    {outcome.activeTurnEnded ? 'Current turn burned.' : 'Next turn will be burned.'}
                   </span>
                 </div>
               )}

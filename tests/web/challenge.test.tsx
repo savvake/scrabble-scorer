@@ -459,11 +459,17 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
 
     // Standalone Test Word modal checks valid vs invalid word
     const wespaCard = screen.getByText('English WESPA (CSW21)').closest('article')!;
-    fireEvent.click(within(wespaCard).getByRole('button', {name: STRINGS.dictionaries.testWordAction}));
+    fireEvent.click(
+      within(wespaCard).getByRole('button', {name: STRINGS.dictionaries.testWordAction}),
+    );
     const testDialog = screen.getByRole('dialog');
-    const wordInput = within(testDialog).getByPlaceholderText(STRINGS.dictionaries.testWordPlaceholder);
+    const wordInput = within(testDialog).getByPlaceholderText(
+      STRINGS.dictionaries.testWordPlaceholder,
+    );
     fireEvent.change(wordInput, {target: {value: 'qi'}});
-    fireEvent.click(within(testDialog).getByRole('button', {name: STRINGS.dictionaries.testWordSubmit}));
+    fireEvent.click(
+      within(testDialog).getByRole('button', {name: STRINGS.dictionaries.testWordSubmit}),
+    );
 
     await waitFor(() =>
       expect(
@@ -472,7 +478,9 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     );
 
     fireEvent.change(wordInput, {target: {value: 'XYZZY'}});
-    fireEvent.click(within(testDialog).getByRole('button', {name: STRINGS.dictionaries.testWordSubmit}));
+    fireEvent.click(
+      within(testDialog).getByRole('button', {name: STRINGS.dictionaries.testWordSubmit}),
+    );
     await waitFor(() =>
       expect(
         within(testDialog).getByText(STRINGS.dictionaries.testWordInvalid, {exact: false}),
@@ -868,13 +876,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(nextState.challengeWindow).toBeNull();
 
     // Raising challenge is rejected because strictReject is enabled
-    const raiseOutcome = raiseChallengeCommand(
-      nextState,
-      'p2',
-      'm2',
-      startMs + 2000,
-    );
+    const raiseOutcome = raiseChallengeCommand(nextState, 'p2', 'm2', startMs + 2000);
     expect(raiseOutcome.ok).toBe(false);
   });
 });
-

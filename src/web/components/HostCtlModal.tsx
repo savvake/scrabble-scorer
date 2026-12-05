@@ -1,13 +1,5 @@
 import React, {useEffect, useId, useState} from 'react';
-import {
-  ChevronDown,
-  Clock,
-  Edit3,
-  Flag,
-  Layers,
-  SlidersHorizontal,
-  X,
-} from 'lucide-react';
+import {ChevronDown, Clock, Edit3, Flag, Layers, SlidersHorizontal, X} from 'lucide-react';
 import {getPlayerRemainingSeconds} from '../../engine/timer.ts';
 import type {GameState, Member, PlayerId} from '../../engine/types.ts';
 import {STRINGS} from '../strings.ts';
@@ -446,9 +438,7 @@ const HostCtlModalInner: React.FC<Omit<HostCtlModalProps, 'isOpen'>> = ({
 
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
                   <span className="text-xs font-semibold text-slate-600">
-                    {game.settings.timer.mode === 'fixed'
-                      ? 'Next turn override'
-                      : 'Remaining bank'}
+                    {game.settings.timer.mode === 'fixed' ? 'Next turn override' : 'Remaining bank'}
                   </span>
                   <span className="font-mono text-lg font-bold tabular-nums text-slate-950">
                     {formatClockSeconds(displayedTimeSeconds)}

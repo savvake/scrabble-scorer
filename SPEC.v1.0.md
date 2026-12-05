@@ -1,8 +1,8 @@
 # Scrabble Score Keeper: SPEC (Route B, v1.0 — finalized)
 
-> This is the source of truth for behavior. `PLAN.md` says *how and in what order* to build it.
+> This is the source of truth for behavior. `PLAN.md` says _how and in what order_ to build it.
 > Words in **MUST / SHOULD / MAY** are normative. Items tagged **[D#]** refer to section 13, where every decision has now been reviewed and confirmed.
-> This is the source of truth for behavior. `PLAN.md` says *how and in what order* to build it.
+> This is the source of truth for behavior. `PLAN.md` says _how and in what order_ to build it.
 > Words in **MUST / SHOULD / MAY** are normative. Items tagged **[D#]** refer to section 13, where every decision has now been reviewed and confirmed.
 > This spec is no longer a draft. An AI session MUST NOT reinterpret a decision in section 13 or section 14; if something is still genuinely ambiguous, record the question and a provisional choice in `DECISIONS.md` and keep going.
 
@@ -15,6 +15,7 @@ A browser app that keeps score for a **physical Scrabble game** (real board, rea
 Multiple devices join one **room**. Each device is a **host**, **player**, or **spectator**.
 
 ### 1.1 In scope (v1)
+
 - Rooms with join code and link; roles: host, player, spectator.
 - 15x15 board mirror with standard premium squares.
 - Move entry by typing letters on the board; automatic word detection and scoring (cross-words, premiums, blanks, bingo).
@@ -27,6 +28,7 @@ Multiple devices join one **room**. Each device is a **host**, **player**, or **
 - Reconnection after refresh or lost connection.
 
 ### 1.2 Out of scope (v1)
+
 - Virtual bag, private racks, drawing tiles, exchange tile logic (this is Route C).
 - Dictionary validation and challenges (host undo covers disputes).
 - Accounts, login, public matchmaking.
@@ -39,21 +41,21 @@ Multiple devices join one **room**. Each device is a **host**, **player**, or **
 
 ## 2. Glossary
 
-| Term | Meaning |
-|---|---|
-| Room | One session with a short code, containing members and one game at a time |
-| Member | A connected device identity: `{id, name, role, isHost}` |
-| Player | A member who takes turns |
-| Spectator | A read-only member |
-| Host | A member with control powers; may also be a player (**`isHost` is independent of `role`**) |
-| Move | Tiles newly placed on the board in one turn |
-| Run | A maximal horizontal or vertical sequence of occupied cells |
-| Word | A run of length >= 2 |
-| Scoreless turn | Pass, Exchange, or host-forced skip |
-| Tile set | Definition of symbols, counts, point values, blanks, bingo bonus, rack size, locale, direction |
-| Symbol | One tile face: 1-3 grapheme clusters, NFC-normalized (e.g. `A`, `ب`, `CH`) |
-| Direction | `ltr` or `rtl`, a property of a tile set; sets reading order of horizontal words |
-| Tile set library | Server-side store of all saved tile sets, shared by all hosts |
+| Term             | Meaning                                                                                        |
+| ---------------- | ---------------------------------------------------------------------------------------------- |
+| Room             | One session with a short code, containing members and one game at a time                       |
+| Member           | A connected device identity: `{id, name, role, isHost}`                                        |
+| Player           | A member who takes turns                                                                       |
+| Spectator        | A read-only member                                                                             |
+| Host             | A member with control powers; may also be a player (**`isHost` is independent of `role`**)     |
+| Move             | Tiles newly placed on the board in one turn                                                    |
+| Run              | A maximal horizontal or vertical sequence of occupied cells                                    |
+| Word             | A run of length >= 2                                                                           |
+| Scoreless turn   | Pass, Exchange, or host-forced skip                                                            |
+| Tile set         | Definition of symbols, counts, point values, blanks, bingo bonus, rack size, locale, direction |
+| Symbol           | One tile face: 1-3 grapheme clusters, NFC-normalized (e.g. `A`, `ب`, `CH`)                     |
+| Direction        | `ltr` or `rtl`, a property of a tile set; sets reading order of horizontal words               |
+| Tile set library | Server-side store of all saved tile sets, shared by all hosts                                  |
 
 Coordinates are `{r, c}`, zero-indexed, `r` = row from top, `c` = column **along the reading direction**: counted from the left for LTR sets, from the right for RTL sets (see 5.5.1).
 
@@ -61,24 +63,25 @@ Coordinates are `{r, c}`, zero-indexed, `r` = row from top, `c` = column **along
 
 ## 3. Roles and permissions
 
-| Action | Host | Player (their turn) | Player (other) | Spectator |
-|---|:-:|:-:|:-:|:-:|
-| View board, scores, history, clocks | Y | Y | Y | Y |
-| Enter and submit a move | Y (for current player) | Y (own) | N | N |
-| Pass / Exchange | Y (for current player) | Y (own) | N | N |
-| Edit settings, tile set choice, turn order (lobby) | Y | N | N | N |
-| Start game | Y | N | N | N |
-| Pause / resume | Y | N | N | N |
-| Undo last event | Y | N | N | N |
-| Adjust score manually (with reason) | Y | N | N | N |
-| Force-skip current turn | Y | N | N | N |
-| Begin / cancel / finalize ending | Y | N | N | N |
-| Declare "I'm out of tiles" | Y (for any player) | Y (self) | Y (self) | N |
-| Enter own leftover tiles at ending | Y (any) | Y (self) | Y (self) | N |
-| Kick member, change member role, transfer host | Y | N | N | N |
-| Rematch | Y | N | N | N |
+| Action                                             |          Host          | Player (their turn) | Player (other) | Spectator |
+| -------------------------------------------------- | :--------------------: | :-----------------: | :------------: | :-------: |
+| View board, scores, history, clocks                |           Y            |          Y          |       Y        |     Y     |
+| Enter and submit a move                            | Y (for current player) |       Y (own)       |       N        |     N     |
+| Pass / Exchange                                    | Y (for current player) |       Y (own)       |       N        |     N     |
+| Edit settings, tile set choice, turn order (lobby) |           Y            |          N          |       N        |     N     |
+| Start game                                         |           Y            |          N          |       N        |     N     |
+| Pause / resume                                     |           Y            |          N          |       N        |     N     |
+| Undo last event                                    |           Y            |          N          |       N        |     N     |
+| Adjust score manually (with reason)                |           Y            |          N          |       N        |     N     |
+| Force-skip current turn                            |           Y            |          N          |       N        |     N     |
+| Begin / cancel / finalize ending                   |           Y            |          N          |       N        |     N     |
+| Declare "I'm out of tiles"                         |   Y (for any player)   |      Y (self)       |    Y (self)    |     N     |
+| Enter own leftover tiles at ending                 |        Y (any)         |      Y (self)       |    Y (self)    |     N     |
+| Kick member, change member role, transfer host     |           Y            |          N          |       N        |     N     |
+| Rematch                                            |           Y            |          N          |       N        |     N     |
 
 Notes:
+
 - **[D1]** Default: the mover enters their own move on their device. The host can always enter on anyone's behalf.
 - A member's role (player/spectator) can only change in the lobby, by the host. Late joiners during a game join as spectators.
 - The **tile set library** is available from Home without a room; section 7.3 says who may edit a set.
@@ -88,31 +91,37 @@ Notes:
 ## 4. User flows
 
 ### 4.1 Create room
+
 1. Home -> "Create room" -> enter name -> server creates room, returns `roomCode` and `sessionToken`.
 2. Creator becomes host. Default role: **spectator** (typical big-screen laptop). A "I'm playing too" toggle makes them a player.
 
 ### 4.2 Join room
+
 1. Home -> enter code (or open `/r/<CODE>` or scan QR) -> enter name -> choose Player or Spectator.
 2. Name MUST be unique within the room (case-insensitive); otherwise error `NAME_TAKEN`.
 3. Joining while a game is in progress is allowed only as spectator (unless the member's session token already belongs to a player, which is a reconnect).
 
 ### 4.3 Lobby (status `lobby`)
+
 - Shows room code (large), QR code, join link, member list with badges.
 - Host configures: tile set (picked from the server library), timer, scoreless-turn limit, turn order (drag to reorder, "randomize" button).
 - Host presses **Start** (needs 2 to 4 players).
 
 ### 4.4 Play (status `in_progress`)
+
 1. Current player enters word on the board -> live preview of words and score -> Submit. Or Pass / Exchange.
 2. Server validates, appends event, advances turn, broadcasts.
 3. Repeat. Host may pause, undo, adjust, force-skip.
 
 ### 4.5 Ending (status `ending` then `finished`)
+
 1. Triggered by: host "End game", or a player declares out ("I'm out of tiles"), or the app suggests ending after the scoreless-turn limit (banner only; **[D11]**).
 2. Clocks stop. Each player's leftover tiles are entered (by that player or the host). Empty is allowed.
 3. Host presses **Finalize**; the app applies final adjustments and moves to `finished`.
 4. Results screen: ranking, breakdown, history, export, rematch.
 
 ### 4.6 Reconnect
+
 - Client stores `{roomCode, sessionToken}` in `localStorage`. On load or socket reconnect, it resumes the session and receives the full current state. No game effect from disconnects.
 
 ---
@@ -157,9 +166,10 @@ J 1/8  K 1/5  L 4/1  M 2/3  N 6/1   O 8/1  P 2/3  Q 1/10 R 6/1
 S 4/1  T 6/1  U 4/1  V 2/4  W 2/4   X 1/8  Y 2/4  Z 1/10
 blanks: 2 (0 points)    rackSize: 7    bingoBonus: 50
 ```
+
 **Required test:** total tiles (letters + blanks) = 100; total points of letters = 187.
 
-*(Check: A9 B6 C6 D8 E12 F8 G6 H8 I9 J8 K5 L4 M6 N6 O8 P6 Q10 R6 S4 T6 U4 V8 W8 X8 Y8 Z10 = 187.)*
+_(Check: A9 B6 C6 D8 E12 F8 G6 H8 I9 J8 K5 L4 M6 N6 O8 P6 Q10 R6 S4 T6 U4 V8 W8 X8 Y8 Z10 = 187.)_
 
 The default set has `locale: en`, `direction: ltr`, and the id `builtin-en-100`.
 
@@ -168,6 +178,7 @@ The default set has `locale: en`, `direction: ltr`, and the id `builtin-en-100`.
 ```ts
 PlacedTile = { r: number; c: number; symbol: string; blank: boolean }
 ```
+
 - `symbol` is the tile face. For a blank, `symbol` is the letter it **represents** and `blank: true`.
 - Symbols are compared after NFC normalization and locale-aware uppercasing (7.2); the engine stores the normalized form.
 - Blank tiles are worth 0 points.
@@ -176,22 +187,23 @@ PlacedTile = { r: number; c: number; symbol: string; blank: boolean }
 
 A move MUST be rejected with the first failing code, in this order:
 
-| Code | Condition |
-|---|---|
-| `NO_TILES` | no tiles placed |
-| `TOO_MANY_TILES` | more tiles than `rackSize` |
-| `OUT_OF_BOUNDS` | any cell outside the board |
-| `DUPLICATE_CELL` | two placed tiles share a cell |
-| `OCCUPIED` | a placed tile is on a cell already holding a tile |
-| `UNKNOWN_SYMBOL` | symbol is not exactly one of the tile set's symbols (blank must also represent a symbol in the set). Comparison is plain string equality after NFC normalization |
-| `NOT_IN_LINE` | placed tiles are not all in one row or one column (a single tile is always in line) |
-| `GAP` | along the line, an empty cell lies between the first and last placed tile |
-| `SINGLE_TILE_FIRST_MOVE` | board is empty and only one tile is placed |
-| `CENTER_REQUIRED` | board is empty and no placed tile covers the center |
-| `NOT_CONNECTED` | board is non-empty and no placed tile is orthogonally adjacent to a tile already on the board |
-| `NO_WORD_FORMED` | no run of length >= 2 contains a new tile |
+| Code                     | Condition                                                                                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NO_TILES`               | no tiles placed                                                                                                                                                  |
+| `TOO_MANY_TILES`         | more tiles than `rackSize`                                                                                                                                       |
+| `OUT_OF_BOUNDS`          | any cell outside the board                                                                                                                                       |
+| `DUPLICATE_CELL`         | two placed tiles share a cell                                                                                                                                    |
+| `OCCUPIED`               | a placed tile is on a cell already holding a tile                                                                                                                |
+| `UNKNOWN_SYMBOL`         | symbol is not exactly one of the tile set's symbols (blank must also represent a symbol in the set). Comparison is plain string equality after NFC normalization |
+| `NOT_IN_LINE`            | placed tiles are not all in one row or one column (a single tile is always in line)                                                                              |
+| `GAP`                    | along the line, an empty cell lies between the first and last placed tile                                                                                        |
+| `SINGLE_TILE_FIRST_MOVE` | board is empty and only one tile is placed                                                                                                                       |
+| `CENTER_REQUIRED`        | board is empty and no placed tile covers the center                                                                                                              |
+| `NOT_CONNECTED`          | board is non-empty and no placed tile is orthogonally adjacent to a tile already on the board                                                                    |
+| `NO_WORD_FORMED`         | no run of length >= 2 contains a new tile                                                                                                                        |
 
 **Soft warnings** (move is still allowed; **[D6]**):
+
 - `SYMBOL_OVER_COUNT`: board tiles of a symbol (non-blank) would exceed the set's count for that symbol.
 - `BLANK_OVER_COUNT`: blanks on the board would exceed the set's blank count.
 
@@ -214,6 +226,7 @@ After virtually placing the tiles:
 ### 5.6 Scoring
 
 For each word:
+
 ```
 letterSum = sum over cells of:
               base = blank ? 0 : points(symbol)
@@ -221,15 +234,18 @@ letterSum = sum over cells of:
 wordMultiplier = product over NEW tiles' cells of (DW ? 2 : TW ? 3 : 1)
 wordScore = letterSum * wordMultiplier
 ```
+
 `moveScore = sum(wordScore) + (placed.length === rackSize ? bingoBonus : 0)`
 
 Rules that follow:
+
 - Existing tiles count at face value; their premium squares are spent.
 - A blank on DL/TL scores 0; a blank on DW/TW still triggers the word multiplier.
 - Two DW cells in one word multiply to x4; two TW to x9; DW+TW x6.
 - Each word is scored independently; a new tile at a crossing counts in both words, with its letter premium in both.
 
 Output:
+
 ```ts
 ScoredMove = {
   words: { text: string; cells: Coord[]; score: number }[];
@@ -243,21 +259,21 @@ ScoredMove = {
 
 Board empty unless stated. Letters use the default set.
 
-| # | Setup / move | Expected |
-|---|---|---|
-| E1 | HELLO on row 7, cols 3-7 | H on DL: 8+1+1+1+1 = 12; O on center DW: x2 = **24** |
-| E2 | HELLO on row 7, cols 7-11 | H on center DW; O (col 11) on DL: 4+1+1+1+2 = 9; x2 = **18** |
-| E3 | After E1, vertical JOY at (6,7),(7,7)existing O,(8,7); new tiles J and Y | 8+1+4 = **13** (no premium on new cells; O's DW already spent) |
-| E4 | After E1, place O at (8,6) and N at (8,7) | main "ON": O on DL 2+1 = 3; cross "LO" (L existing, O new on DL): 1+2 = 3; cross "ON" (O existing, N new): 1+1 = 2; total **8** |
-| E5 | After E1, place S at (7,8) | extends to "HELLOS": 4+1+1+1+1+1 = **9** (existing H's DL is spent) |
-| E6 | STAINED on row 7, cols 1-7 (7 tiles) | letters 1+1+2(A on DL)+1+1+1+2 = 9; x2 = 18; +50 bingo = **68** |
-| E7 | E1 but H is a blank | H 0 on DL; 0+1+1+1+1 = 4; x2 = **8** |
-| E8 | E1 but O is a blank | H on DL 8; 8+1+1+1+0 = 11; x2 = **22** (word multiplier still applies) |
-| E9 | HELLO on row 7, cols 8-12 | rejected `CENTER_REQUIRED` |
-| E10 | First move one tile at center | rejected `SINGLE_TILE_FIRST_MOVE` |
-| E11 | After E1, one tile at (5,7) | rejected `NOT_CONNECTED` |
-| E12 | After E1 (H sits at (7,3)), new tiles at (6,3) and (4,3), with (5,3) empty | rejected `GAP` (connected to H, but a hole in the line) |
-| E13 | Two tiles not in one row or column | rejected `NOT_IN_LINE` |
+| #   | Setup / move                                                                                  | Expected                                                                                                                                                                                                          |
+| --- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1  | HELLO on row 7, cols 3-7                                                                      | H on DL: 8+1+1+1+1 = 12; O on center DW: x2 = **24**                                                                                                                                                              |
+| E2  | HELLO on row 7, cols 7-11                                                                     | H on center DW; O (col 11) on DL: 4+1+1+1+2 = 9; x2 = **18**                                                                                                                                                      |
+| E3  | After E1, vertical JOY at (6,7),(7,7)existing O,(8,7); new tiles J and Y                      | 8+1+4 = **13** (no premium on new cells; O's DW already spent)                                                                                                                                                    |
+| E4  | After E1, place O at (8,6) and N at (8,7)                                                     | main "ON": O on DL 2+1 = 3; cross "LO" (L existing, O new on DL): 1+2 = 3; cross "ON" (O existing, N new): 1+1 = 2; total **8**                                                                                   |
+| E5  | After E1, place S at (7,8)                                                                    | extends to "HELLOS": 4+1+1+1+1+1 = **9** (existing H's DL is spent)                                                                                                                                               |
+| E6  | STAINED on row 7, cols 1-7 (7 tiles)                                                          | letters 1+1+2(A on DL)+1+1+1+2 = 9; x2 = 18; +50 bingo = **68**                                                                                                                                                   |
+| E7  | E1 but H is a blank                                                                           | H 0 on DL; 0+1+1+1+1 = 4; x2 = **8**                                                                                                                                                                              |
+| E8  | E1 but O is a blank                                                                           | H on DL 8; 8+1+1+1+0 = 11; x2 = **22** (word multiplier still applies)                                                                                                                                            |
+| E9  | HELLO on row 7, cols 8-12                                                                     | rejected `CENTER_REQUIRED`                                                                                                                                                                                        |
+| E10 | First move one tile at center                                                                 | rejected `SINGLE_TILE_FIRST_MOVE`                                                                                                                                                                                 |
+| E11 | After E1, one tile at (5,7)                                                                   | rejected `NOT_CONNECTED`                                                                                                                                                                                          |
+| E12 | After E1 (H sits at (7,3)), new tiles at (6,3) and (4,3), with (5,3) empty                    | rejected `GAP` (connected to H, but a hole in the line)                                                                                                                                                           |
+| E13 | Two tiles not in one row or column                                                            | rejected `NOT_IN_LINE`                                                                                                                                                                                            |
 | E14 | RTL fixture set (section 12): "كتاب" on row 7 at logical columns 4-7 (ك c4, ت c5, ا c6, ب c7) | word text is "كتاب" (reading order); letters 3+2+1+2 = 8; ب sits on center DW, x2 = **16**. The same placement with the fixture's `direction` set to `ltr` also scores **16** (direction never changes the score) |
 
 Additionally, the test suite MUST include hand-computed cases for: x4 (two DW), x9 (two TW), x6 (DW+TW), a new tile forming two cross-words at once, and a single tile forming words in both directions.
@@ -268,22 +284,50 @@ All state changes are events. **State = fold(events)** (recomputed from the log;
 
 ```ts
 type GameEvent =
-  | { seq; atMs; type: 'START'; settings: GameSettings /* includes the tile set snapshot */; players: PlayerInfo[]; firstPlayerIndex: number }
-  | { seq; atMs; type: 'MOVE'; playerId; tiles: PlacedTile[]; words: ScoredWord[]; score: number; bingo: boolean;
-      elapsedSeconds: number; penalty: number; byMemberId }
-  | { seq; atMs; type: 'PASS'; playerId; elapsedSeconds: number; penalty: number; byMemberId }
-  | { seq; atMs; type: 'EXCHANGE'; playerId; tileCount?: number; elapsedSeconds: number; penalty: number; byMemberId }
-  | { seq; atMs; type: 'SKIP_TURN'; playerId; elapsedSeconds: number; penalty: number; byMemberId }
-  | { seq; atMs; type: 'ADJUST'; playerId; delta: number; reason: string; byMemberId }
-  | { seq; atMs; type: 'UNDO'; targetSeq: number; byMemberId }
-  | { seq; atMs; type: 'PAUSE' | 'RESUME'; byMemberId }
-  | { seq; atMs; type: 'BEGIN_ENDING'; declaredBy?: string; byMemberId }
-  | { seq; atMs; type: 'CANCEL_ENDING'; byMemberId }
-  | { seq; atMs; type: 'SET_LEFTOVERS'; playerId; symbols: string[]; byMemberId }
-  | { seq; atMs; type: 'FINALIZE'; byMemberId }
+  | {
+      seq;
+      atMs;
+      type: 'START';
+      settings: GameSettings /* includes the tile set snapshot */;
+      players: PlayerInfo[];
+      firstPlayerIndex: number;
+    }
+  | {
+      seq;
+      atMs;
+      type: 'MOVE';
+      playerId;
+      tiles: PlacedTile[];
+      words: ScoredWord[];
+      score: number;
+      bingo: boolean;
+      elapsedSeconds: number;
+      penalty: number;
+      byMemberId;
+    }
+  | {seq; atMs; type: 'PASS'; playerId; elapsedSeconds: number; penalty: number; byMemberId}
+  | {
+      seq;
+      atMs;
+      type: 'EXCHANGE';
+      playerId;
+      tileCount?: number;
+      elapsedSeconds: number;
+      penalty: number;
+      byMemberId;
+    }
+  | {seq; atMs; type: 'SKIP_TURN'; playerId; elapsedSeconds: number; penalty: number; byMemberId}
+  | {seq; atMs; type: 'ADJUST'; playerId; delta: number; reason: string; byMemberId}
+  | {seq; atMs; type: 'UNDO'; targetSeq: number; byMemberId}
+  | {seq; atMs; type: 'PAUSE' | 'RESUME'; byMemberId}
+  | {seq; atMs; type: 'BEGIN_ENDING'; declaredBy?: string; byMemberId}
+  | {seq; atMs; type: 'CANCEL_ENDING'; byMemberId}
+  | {seq; atMs; type: 'SET_LEFTOVERS'; playerId; symbols: string[]; byMemberId}
+  | {seq; atMs; type: 'FINALIZE'; byMemberId};
 ```
 
 Rules:
+
 - After MOVE / PASS / EXCHANGE / SKIP_TURN the turn advances to the next player in order.
 - **Scoreless turns:** PASS, EXCHANGE, SKIP_TURN increment `consecutiveScoreless`; a MOVE resets it to 0. When it reaches `scorelessTurnLimit` (default 6; 0 disables), the UI shows a banner suggesting the host end the game. It never ends the game on its own **[D11]**.
 - **EXCHANGE:** `tileCount` is optional information for the history only. No tile logic.
@@ -319,11 +363,13 @@ Rules:
 ```ts
 TimerSettings = { mode: 'none' | 'chess' | 'fixed'; seconds: number; penaltyPerMinute: number }
 ```
+
 - `chess`: `seconds` = starting time **bank per player**. Only the active player's bank runs.
 - `fixed`: `seconds` = allowed time **per turn**. Resets every turn.
 - `penaltyPerMinute`: points deducted per **started** minute of overtime (0 = no penalty). Defaults: chess 1500 s, fixed 120 s, penalty 10 **[D5]**.
 
 ### 6.1 State and math (pure, with injected `nowMs`)
+
 ```ts
 ClockState = {
   banks: Record<PlayerId, number>;   // chess: seconds left at start of this player's next/current turn
@@ -337,13 +383,16 @@ turnOvertime(now) = max(0, elapsed - allowed)
 totalOvertime(active) = (cumulativeOvertime[active] || 0) + turnOvertime(now)
 projectedPenalty(active, now) = ceil(totalOvertime(active) / 60) * penaltyPerMinute
 ```
+
 When a turn ends (MOVE/PASS/EXCHANGE/SKIP_TURN):
+
 - Cumulative overtime is updated: `newCumulative = prevCumulative + turnOvertime`.
 - `penalty = ceil(newCumulative / 60) * penaltyPerMinute - ceil(prevCumulative / 60) * penaltyPerMinute` (incremental penalty based on cumulative overtime).
 - chess: `banks[active] = max(0, banks[active] - elapsed)` (clamped, so overtime is never penalized twice).
 - next player's `carrySeconds = 0`, `turnStartedAtMs = event.atMs`.
 
 **Required tests:**
+
 - Chess, bank 60 s, penalty 10: turn uses 130 s -> overtime 70 -> ceil(70/60) = 2 -> **-20**, bank becomes 0. Next turn of 45 s (total cumulative 115 s -> ceil(115/60) = 2 -> 20 total, incremental 0).
 - Fixed 120 s: 120 s exactly -> 0; 121 s -> **-10**; 241 s -> **-30**.
 - Pause: PAUSE at 30 s elapsed, RESUME later: elapsed stays 30 s plus time after resume.
@@ -351,10 +400,12 @@ When a turn ends (MOVE/PASS/EXCHANGE/SKIP_TURN):
 - `mode: 'none'`: no clock fields displayed, no penalty.
 
 ### 6.2 Sync
+
 - Server events carry server time (`atMs`). Every state broadcast includes `serverNowMs`. Clients compute `offset = serverNowMs - Date.now()` on receipt and render with `Date.now() + offset`. UI ticks every 250 ms. The client never decides a penalty; the server computes it when the turn ends.
 - Timer expiry **MUST NOT** auto-skip in v1. The clock shows overtime in red with the total cumulative penalty.
 
 ### 6.3 UI
+
 - Active player's phone: full-width banner "YOUR TURN" with big countdown (bank or turn time), pulsing border; turns red in overtime with total cumulative penalty (-N pts).
 - Big screen: all banks (chess) or the active timer (fixed); active player's row highlighted.
 - Collapsible notification top banner includes player details and an Exit Room / Leave Room button for online rooms.
@@ -399,13 +450,13 @@ TileSet = {
 
 ### 7.4 REST API (JSON, UTF-8)
 
-| Method and path | Purpose |
-|---|---|
+| Method and path                | Purpose                                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------------------- |
 | `GET /api/tilesets?locale=&q=` | List summaries: id, name, locale, direction, tile count, total points, updatedAt, canEdit |
-| `GET /api/tilesets/:id` | Full set |
-| `POST /api/tilesets` | Create (requires `X-Owner-Key`) |
-| `PUT /api/tilesets/:id` | Replace (owner key and `If-Match`) |
-| `DELETE /api/tilesets/:id` | Delete (owner key) |
+| `GET /api/tilesets/:id`        | Full set                                                                                  |
+| `POST /api/tilesets`           | Create (requires `X-Owner-Key`)                                                           |
+| `PUT /api/tilesets/:id`        | Replace (owner key and `If-Match`)                                                        |
+| `DELETE /api/tilesets/:id`     | Delete (owner key)                                                                        |
 
 `canEdit` is computed from the request's `X-Owner-Key`. Error statuses: 400 (validation, with per-field messages), 403, 404, 409, 413, 429. Validation reuses the engine's `tileset.ts` and `text.ts`.
 
@@ -427,37 +478,62 @@ Local quick play (M3) uses the built-in set plus JSON-imported sets held in memo
 ## 8. Data model (shared types)
 
 ```ts
-type PlayerId = string; type MemberId = string;
-interface Coord { r: number; c: number }
+type PlayerId = string;
+type MemberId = string;
+interface Coord {
+  r: number;
+  c: number;
+}
 type Premium = 'DL' | 'TL' | 'DW' | 'TW';
-interface BoardLayout { size: number; center: Coord; premiums: Record<string, Premium> /* key "r,c" */ }
-interface BoardTile { symbol: string; blank: boolean; points: number; moveSeq: number; playerId: PlayerId }
+interface BoardLayout {
+  size: number;
+  center: Coord;
+  premiums: Record<string, Premium>; /* key "r,c" */
+}
+interface BoardTile {
+  symbol: string;
+  blank: boolean;
+  points: number;
+  moveSeq: number;
+  playerId: PlayerId;
+}
 type Board = (BoardTile | null)[][];
 
-interface PlayerInfo { id: PlayerId; memberId: MemberId; name: string; color: string }
+interface PlayerInfo {
+  id: PlayerId;
+  memberId: MemberId;
+  name: string;
+  color: string;
+}
 interface GameSettings {
-  tileSet: TileSet;               // snapshot
+  tileSet: TileSet; // snapshot
   timer: TimerSettings;
-  scorelessTurnLimit: number;     // default 6, 0 = off
+  scorelessTurnLimit: number; // default 6, 0 = off
 }
 type GameStatus = 'lobby' | 'in_progress' | 'paused' | 'ending' | 'finished';
 
 interface GameState {
   status: GameStatus;
   settings: GameSettings;
-  players: PlayerInfo[];          // in turn order
+  players: PlayerInfo[]; // in turn order
   board: Board;
   scores: Record<PlayerId, number>;
   turnIndex: number;
   turnNumber: number;
   consecutiveScoreless: number;
   clock: ClockState;
-  events: GameEvent[];            // full log including UNDO events
-  ending?: { finisherId?: PlayerId; leftovers: Record<PlayerId, string[]> };
-  result?: { ranking: { playerId: PlayerId; score: number; rank: number }[] };
+  events: GameEvent[]; // full log including UNDO events
+  ending?: {finisherId?: PlayerId; leftovers: Record<PlayerId, string[]>};
+  result?: {ranking: {playerId: PlayerId; score: number; rank: number}[]};
 }
 
-interface Member { id: MemberId; name: string; role: 'player' | 'spectator'; isHost: boolean; connected: boolean }
+interface Member {
+  id: MemberId;
+  name: string;
+  role: 'player' | 'spectator';
+  isHost: boolean;
+  connected: boolean;
+}
 ```
 
 `status: 'paused'` is derived from PAUSE/RESUME events.
@@ -467,6 +543,7 @@ interface Member { id: MemberId; name: string; role: 'player' | 'spectator'; isH
 ## 9. Server and protocol
 
 ### 9.1 Responsibilities
+
 - The server is the **only authority**. Clients send **intents**; the server checks permission, phase, and engine rules, appends events, then broadcasts a full state snapshot. There is no hidden information in Route B, so every member gets the same `game` object plus their own `me`.
 - Transport: WebSocket via Socket.IO for everything inside a room. Tile set CRUD uses REST (7.4). One Node process serves the built web app, the REST API, and the socket on the same origin.
 
@@ -474,32 +551,35 @@ interface Member { id: MemberId; name: string; role: 'player' | 'spectator'; isH
 
 Client -> server (`intent`, all validated with zod, each acknowledged `{ok:true}` or `{ok:false, code, message, details?}`):
 
-| Intent | Who | Notes |
-|---|---|---|
-| `CREATE_ROOM {name, playing}` | anyone | returns `{roomCode, sessionToken, memberId}` |
-| `JOIN_ROOM {code, name, role}` | anyone | returns `{sessionToken, memberId}` |
-| `RESUME_SESSION {code, sessionToken}` | anyone | reattach after refresh |
-| `UPDATE_SETTINGS {tileSetId, timer, scorelessTurnLimit}` | host, lobby | server loads the set from the library and keeps a snapshot in `lobbySettings`; `START_GAME` copies that snapshot into the START event |
-| `SET_MEMBER_ROLE {memberId, role}` | host, lobby | |
-| `SET_TURN_ORDER {playerIds[]}` | host, lobby | |
-| `START_GAME {firstPlayerIndex?}` | host, lobby | 2-4 players required |
-| `PLAY_MOVE {tiles}` | current player or host | server re-runs engine scoring |
-| `PASS {}` / `EXCHANGE {tileCount?}` | current player or host | |
-| `PAUSE {}` / `RESUME {}` / `UNDO {}` / `SKIP_TURN {}` | host | |
-| `ADJUST_SCORE {playerId, delta, reason}` | host | |
-| `BEGIN_ENDING {declaredBy?}` / `CANCEL_ENDING {}` / `FINALIZE {}` | host (declare: that player too) | |
-| `SET_LEFTOVERS {playerId, symbols}` | that player or host | ending only |
-| `KICK {memberId}` / `TRANSFER_HOST {memberId}` | host | |
-| `REMATCH {}` | host, finished | new game, same room and settings, scores reset |
+| Intent                                                            | Who                             | Notes                                                                                                                                 |
+| ----------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `CREATE_ROOM {name, playing}`                                     | anyone                          | returns `{roomCode, sessionToken, memberId}`                                                                                          |
+| `JOIN_ROOM {code, name, role}`                                    | anyone                          | returns `{sessionToken, memberId}`                                                                                                    |
+| `RESUME_SESSION {code, sessionToken}`                             | anyone                          | reattach after refresh                                                                                                                |
+| `UPDATE_SETTINGS {tileSetId, timer, scorelessTurnLimit}`          | host, lobby                     | server loads the set from the library and keeps a snapshot in `lobbySettings`; `START_GAME` copies that snapshot into the START event |
+| `SET_MEMBER_ROLE {memberId, role}`                                | host, lobby                     |                                                                                                                                       |
+| `SET_TURN_ORDER {playerIds[]}`                                    | host, lobby                     |                                                                                                                                       |
+| `START_GAME {firstPlayerIndex?}`                                  | host, lobby                     | 2-4 players required                                                                                                                  |
+| `PLAY_MOVE {tiles}`                                               | current player or host          | server re-runs engine scoring                                                                                                         |
+| `PASS {}` / `EXCHANGE {tileCount?}`                               | current player or host          |                                                                                                                                       |
+| `PAUSE {}` / `RESUME {}` / `UNDO {}` / `SKIP_TURN {}`             | host                            |                                                                                                                                       |
+| `ADJUST_SCORE {playerId, delta, reason}`                          | host                            |                                                                                                                                       |
+| `BEGIN_ENDING {declaredBy?}` / `CANCEL_ENDING {}` / `FINALIZE {}` | host (declare: that player too) |                                                                                                                                       |
+| `SET_LEFTOVERS {playerId, symbols}`                               | that player or host             | ending only                                                                                                                           |
+| `KICK {memberId}` / `TRANSFER_HOST {memberId}`                    | host                            |                                                                                                                                       |
+| `REMATCH {}`                                                      | host, finished                  | new game, same room and settings, scores reset                                                                                        |
 
 Server -> client:
+
 - `state`: `{ version, serverNowMs, roomCode, me: {memberId, role, isHost}, members: Member[], game: GameState | null, lobbySettings }`. Sent to the whole room after every accepted intent and on connect/reconnect. Clients replace local state; no diffing.
 - `kicked`, `room_closed`.
 
 ### 9.3 Error codes
+
 `BAD_REQUEST`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_TAKEN`, `FORBIDDEN`, `WRONG_PHASE`, `NOT_YOUR_TURN`, `INVALID_MOVE` (details: the engine reason code), `RATE_LIMITED`, `NOT_ENOUGH_PLAYERS`.
 
 ### 9.4 Rooms and sessions
+
 - Room code: 5 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no look-alikes).
 - Limits: 4 players, 20 spectators per room; names 1-24 **graphemes** (trimmed, any script, NFC-normalized); max 200 live rooms. Bidi control characters (U+202A-202E, U+2066-2069, U+200E, U+200F) and other control characters are stripped from names to prevent display spoofing.
 - `sessionToken`: 128-bit random; stored hashed server-side; sent in the Socket.IO handshake `auth`.
@@ -509,6 +589,7 @@ Server -> client:
 - Host disconnect does not transfer host. Known limitation: if the host loses their token, use `TRANSFER_HOST` earlier. Stretch: host PIN.
 
 ### 9.5 Persistence
+
 - Append every event and member change to **SQLite** (`better-sqlite3`). Tables: `rooms(code, created_at, updated_at, settings_json)`, `members(room_code, member_id, token_hash, name, role, is_host)`, `events(room_code, seq, json, PRIMARY KEY(room_code, seq))`, `tile_sets(id PRIMARY KEY, name, locale, direction, json, owner_key_hash, revision, created_at, updated_at)`. `tile_sets` is independent of rooms and never expires; the built-in English set is seeded at boot (idempotent). Back up the DB file (PLAN section 10).
 - On boot, rooms load lazily from the log on first connection; state is recomputed by folding events. The server restarting mid-game MUST NOT lose the game.
 
@@ -517,6 +598,7 @@ Server -> client:
 ## 10. UI specification
 
 ### 10.1 Screens
+
 1. **Home:** Create room / Join room / Tile sets.
 2. **Lobby (host):** code, QR, link, members, role toggles, turn order, settings, Start.
 3. **Lobby (others):** waiting view with member list.
@@ -529,6 +611,7 @@ Server -> client:
 View selection: spectators default to Board View; players default to Play View; host defaults to Board View if not playing, Play View with a host drawer if playing. Any member can switch views. Board View is for width >= 1024 px landscape.
 
 ### 10.2 Move entry (the core interaction)
+
 - Tap a cell -> sets the **cursor**; tapping the cursor cell toggles between **along** (the reading direction) and **down**. A small arrow shows it and is mirrored with the board. Default: along. For LTR sets that is visually right, for RTL sets visually left.
 - Typed text is split into graphemes (IME composition is handled on `compositionend`) and each grapheme is looked up in the set's symbol list (7.2). Multi-grapheme symbols (digraphs) are entered from the palette only.
 - Typing a letter (hardware or on-screen keyboard/palette) places a tile at the cursor and advances to the next cell, **skipping occupied cells**. Backspace removes the last placed new tile and moves back. Tapping a newly placed tile removes it.
@@ -540,18 +623,22 @@ View selection: spectators default to Board View; players default to Play View; 
 - New tiles are shown distinct from placed ones (colored by the mover); after submit, last move's tiles are highlighted for the next turn.
 
 ### 10.3 Board rendering
+
 - Premium squares colored AND labeled (text "TW", "DW", "TL", "DL", star at center); never color-only.
 - Letters large; points as a small subscript at the inline-end bottom corner (CSS logical properties, so it mirrors). Blanks show no points.
 - For `rtl` sets the grid is mirrored (`dir="rtl"`): logical column 0 is drawn at the right edge, row 0 stays at the top. Premium squares are identical under mirroring (5.5.1). Words from the set (preview strip, history, results) use the set's `dir` and `<bdi>` isolation.
 - Board scales to fit the available area; on phones the entry area auto-zooms to the cursor.
 
 ### 10.4 Status banners
+
 Paused, "Scoreless turns: N/limit", "Ending: enter leftover tiles", disconnected/reconnecting, "Not your turn: Name is playing".
 
 ### 10.5 Accessibility
+
 Keyboard operable board entry; `aria-live="polite"` announcements for turn changes and scores; contrast AA; scalable text.
 
 ### 10.6 Misc
+
 - Board View requests a **screen wake lock** when supported.
 - All UI strings live in one module (`strings.ts`) so translation is possible later **[D9]**.
 
@@ -597,27 +684,27 @@ Keyboard operable board entry; `aria-live="polite"` announcements for turn chang
 
 All decisions below were reviewed by the product owner and confirmed. D18 was changed from its original default; every other decision keeps its original default. Nothing here is open.
 
-| ID | Question | Decision | Alternative (not chosen) |
-|---|---|---|---|
-| D1 | Who enters a move? | The mover, on their own device; host can enter for anyone | Host only (one person types for everyone) |
-| D2 | Who can undo? | Host only | Mover can undo own last move until the next move is submitted |
-| D3 | Word validation | None (honor system, host undo) | Bundled dictionary check with challenge flow (stretch) |
-| D4 | Tile set storage | **Server-side shared library** (SQLite), readable by all hosts; JSON import/export; snapshot into the game at start | Per-device storage only |
-| D5 | Overtime penalty | Per started minute x rate (default 10) | Flat penalty, or auto-skip on expiry |
-| D6 | Over-count tiles on board | Warning only | Hard block |
-| D7 | Room size | 2-4 players, 20 spectators | Up to 6 players |
-| D8 | Accounts | None | Optional login later |
-| D9 | UI language | English UI v1, strings centralized; **game content (board, palette, words) supports any script and RTL** | Translate the UI; mirror the whole UI chrome for RTL languages |
-| D10 | Exchange detail | Optional tile count in history only | Required count |
-| D11 | Scoreless limit reached | Banner only, host decides | Auto-end |
-| D12 | First player | Join order; host can reorder or randomize | Random by default |
-| D13 | Room expiry | 24 h with no connected members | Keep forever, or 1 h |
-| D14 | Confirmations | Pass/Exchange confirm; Submit no confirm | Confirm everything |
-| D15 | Hosting | One Node service serving web + REST + socket + SQLite file (persistent volume required) | Split static host + managed realtime |
-| D16 | What RTL changes | Mirrors the board, sets reading order and entry direction. **Score values are unchanged** because the premium layout is mirror-symmetric | Direction also affects scoring (needs a non-symmetric premium layout; define exactly what changes) |
-| D17 | Library access | All sets public; edit/delete by owner key (hashed, per browser) | Private by default with share links; or accounts |
-| D18 | Symbol rules | **Confirmed, changed from default:** input is restricted to the active set's symbols, and comparison is simple exact string equality (after NFC). Symbol definitions remain 1-3 graphemes, Unicode L/M/N only, marks not stripped | Allow free-form input and fuzzy matching (more complex comparison, more edge cases) |
-| D19 | Non-English built-ins | Only English (100) built in; other languages are user-created | Ship vetted sets per language (needs a trustworthy source for each) |
+| ID  | Question                  | Decision                                                                                                                                                                                                                          | Alternative (not chosen)                                                                           |
+| --- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| D1  | Who enters a move?        | The mover, on their own device; host can enter for anyone                                                                                                                                                                         | Host only (one person types for everyone)                                                          |
+| D2  | Who can undo?             | Host only                                                                                                                                                                                                                         | Mover can undo own last move until the next move is submitted                                      |
+| D3  | Word validation           | None (honor system, host undo)                                                                                                                                                                                                    | Bundled dictionary check with challenge flow (stretch)                                             |
+| D4  | Tile set storage          | **Server-side shared library** (SQLite), readable by all hosts; JSON import/export; snapshot into the game at start                                                                                                               | Per-device storage only                                                                            |
+| D5  | Overtime penalty          | Per started minute x rate (default 10)                                                                                                                                                                                            | Flat penalty, or auto-skip on expiry                                                               |
+| D6  | Over-count tiles on board | Warning only                                                                                                                                                                                                                      | Hard block                                                                                         |
+| D7  | Room size                 | 2-4 players, 20 spectators                                                                                                                                                                                                        | Up to 6 players                                                                                    |
+| D8  | Accounts                  | None                                                                                                                                                                                                                              | Optional login later                                                                               |
+| D9  | UI language               | English UI v1, strings centralized; **game content (board, palette, words) supports any script and RTL**                                                                                                                          | Translate the UI; mirror the whole UI chrome for RTL languages                                     |
+| D10 | Exchange detail           | Optional tile count in history only                                                                                                                                                                                               | Required count                                                                                     |
+| D11 | Scoreless limit reached   | Banner only, host decides                                                                                                                                                                                                         | Auto-end                                                                                           |
+| D12 | First player              | Join order; host can reorder or randomize                                                                                                                                                                                         | Random by default                                                                                  |
+| D13 | Room expiry               | 24 h with no connected members                                                                                                                                                                                                    | Keep forever, or 1 h                                                                               |
+| D14 | Confirmations             | Pass/Exchange confirm; Submit no confirm                                                                                                                                                                                          | Confirm everything                                                                                 |
+| D15 | Hosting                   | One Node service serving web + REST + socket + SQLite file (persistent volume required)                                                                                                                                           | Split static host + managed realtime                                                               |
+| D16 | What RTL changes          | Mirrors the board, sets reading order and entry direction. **Score values are unchanged** because the premium layout is mirror-symmetric                                                                                          | Direction also affects scoring (needs a non-symmetric premium layout; define exactly what changes) |
+| D17 | Library access            | All sets public; edit/delete by owner key (hashed, per browser)                                                                                                                                                                   | Private by default with share links; or accounts                                                   |
+| D18 | Symbol rules              | **Confirmed, changed from default:** input is restricted to the active set's symbols, and comparison is simple exact string equality (after NFC). Symbol definitions remain 1-3 graphemes, Unicode L/M/N only, marks not stripped | Allow free-form input and fuzzy matching (more complex comparison, more edge cases)                |
+| D19 | Non-English built-ins     | Only English (100) built in; other languages are user-created                                                                                                                                                                     | Ship vetted sets per language (needs a trustworthy source for each)                                |
 
 ---
 
@@ -637,12 +724,12 @@ Rooms and games add `distributionMode?: 'off' | 'manual' | 'auto'` to `LobbySett
 
 When `distributionMode` is `'manual'`, the server maintains canonical `racks` and projects role-specific snapshots per connected member (`getSnapshotForMember`):
 
-| Role | What they can SEE (`RoomStateSnapshot.game`) | What rack-mode ACTIONS they can take |
-|---|---|---|
-| **Player** (own turn) | Only own `myRack: string[]`; numeric `rackCounts` for all players; combined `unseenCounts` (`tileSet - board - myRack`, i.e. bag + opponent racks combined); `bagTotal`. **MUST NOT** receive canonical `racks`, `allRacks`, `bagCounts`, or opponent tile symbols inside `events` (`SET_RACK`, `HOST_SET_RACK`, `EXCHANGE` `symbols` are redacted for `ev.playerId !== self`, keeping only `tileCount`). | `SET_RACK` (own rack only, `manual` mode only, while `in_progress` or `paused`); `PLAY_MOVE` (validated against `myRack`); `EXCHANGE { symbols }` (validated against `myRack` and `bagTotal`); `BEGIN_ENDING { declaredBy: self }`; `SET_LEFTOVERS` (own leftovers during `ending`). |
-| **Player** (other player's turn) | Same redacted player view as above (own `myRack`, `rackCounts`, `unseenCounts`, `bagTotal`). | `SET_RACK` (own rack only, `manual` mode only, allowed on any turn while `in_progress` or `paused` so players can log drawn physical tiles while waiting); `BEGIN_ENDING { declaredBy: self }`; `SET_LEFTOVERS` (own leftovers during `ending`). Cannot submit `PLAY_MOVE` or `EXCHANGE` out of turn (`NOT_YOUR_TURN`). |
-| **Spectator** | Full open `allRacks: Record<PlayerId, string[]>`; `rackCounts`; exact `bagCounts: Record<Symbol, number>` (`tileSet - board - allRacks`); `bagTotal`; unredacted `events`. | Read-only observation. Rejected with `FORBIDDEN` on `SET_RACK`, `HOST_SET_RACK`, `PLAY_MOVE`, and `EXCHANGE`. |
-| **Host** (`isHost: true`, independent of `role`) | Sees according to `me.role`: a **spectator** host (Big Screen) sees open `allRacks` and exact `bagCounts`; a **player** host sees only own `myRack` and `unseenCounts` (cannot peek at opponents' racks via socket state). | Lobby: `UPDATE_SETTINGS { distributionMode }`. In game (`manual` mode): `HOST_SET_RACK { playerId, symbols }` for any player during `in_progress`, `paused`, or `ending` (rejected with `FORBIDDEN` for non-hosts). Retains `UNDO`, `SKIP_TURN`, `PAUSE`/`RESUME`, `ADJUST_SCORE`, `BEGIN_ENDING`, `CANCEL_ENDING`, `SET_LEFTOVERS`, `FINALIZE` (and in `'off'` mode only, `PLAY_MOVE`/`PASS`/`EXCHANGE` for the active player; see §19 for rack modes). |
+| Role                                             | What they can SEE (`RoomStateSnapshot.game`)                                                                                                                                                                                                                                                                                                                                                              | What rack-mode ACTIONS they can take                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Player** (own turn)                            | Only own `myRack: string[]`; numeric `rackCounts` for all players; combined `unseenCounts` (`tileSet - board - myRack`, i.e. bag + opponent racks combined); `bagTotal`. **MUST NOT** receive canonical `racks`, `allRacks`, `bagCounts`, or opponent tile symbols inside `events` (`SET_RACK`, `HOST_SET_RACK`, `EXCHANGE` `symbols` are redacted for `ev.playerId !== self`, keeping only `tileCount`). | `SET_RACK` (own rack only, `manual` mode only, while `in_progress` or `paused`); `PLAY_MOVE` (validated against `myRack`); `EXCHANGE { symbols }` (validated against `myRack` and `bagTotal`); `BEGIN_ENDING { declaredBy: self }`; `SET_LEFTOVERS` (own leftovers during `ending`).                                                                                                                                                                     |
+| **Player** (other player's turn)                 | Same redacted player view as above (own `myRack`, `rackCounts`, `unseenCounts`, `bagTotal`).                                                                                                                                                                                                                                                                                                              | `SET_RACK` (own rack only, `manual` mode only, allowed on any turn while `in_progress` or `paused` so players can log drawn physical tiles while waiting); `BEGIN_ENDING { declaredBy: self }`; `SET_LEFTOVERS` (own leftovers during `ending`). Cannot submit `PLAY_MOVE` or `EXCHANGE` out of turn (`NOT_YOUR_TURN`).                                                                                                                                  |
+| **Spectator**                                    | Full open `allRacks: Record<PlayerId, string[]>`; `rackCounts`; exact `bagCounts: Record<Symbol, number>` (`tileSet - board - allRacks`); `bagTotal`; unredacted `events`.                                                                                                                                                                                                                                | Read-only observation. Rejected with `FORBIDDEN` on `SET_RACK`, `HOST_SET_RACK`, `PLAY_MOVE`, and `EXCHANGE`.                                                                                                                                                                                                                                                                                                                                            |
+| **Host** (`isHost: true`, independent of `role`) | Sees according to `me.role`: a **spectator** host (Big Screen) sees open `allRacks` and exact `bagCounts`; a **player** host sees only own `myRack` and `unseenCounts` (cannot peek at opponents' racks via socket state).                                                                                                                                                                                | Lobby: `UPDATE_SETTINGS { distributionMode }`. In game (`manual` mode): `HOST_SET_RACK { playerId, symbols }` for any player during `in_progress`, `paused`, or `ending` (rejected with `FORBIDDEN` for non-hosts). Retains `UNDO`, `SKIP_TURN`, `PAUSE`/`RESUME`, `ADJUST_SCORE`, `BEGIN_ENDING`, `CANCEL_ENDING`, `SET_LEFTOVERS`, `FINALIZE` (and in `'off'` mode only, `PLAY_MOVE`/`PASS`/`EXCHANGE` for the active player; see §19 for rack modes). |
 
 ### 14.3 Move and exchange rules
 
@@ -679,7 +766,7 @@ When `distributionMode` is `'manual'`:
 - **Audit entry:** Accepted edits append `{ seq, atMs, type: 'HOST_SET_RACK', playerId, symbols, tileCount, byMemberId }` to `GameState.events` (persisted in SQLite).
 - **Where it appears:**
   - Included in `GameState.events` (projected: **Spectator** views receive full `symbols` and `tileCount`; **Player** views receive full `symbols` only if `ev.playerId === self`, and `symbols: []` with `tileCount` for any other player).
-  - Rendered chronologically in the **Move History / Audit Log** UI and included in **CSV audit exports** with Host override attribution (`byMemberId`). *(UI rendering in `MoveHistory` and CSV export is scheduled for Milestone 2.)*
+  - Rendered chronologically in the **Move History / Audit Log** UI and included in **CSV audit exports** with Host override attribution (`byMemberId`). _(UI rendering in `MoveHistory` and CSV export is scheduled for Milestone 2.)_
 
 ### 14.6 Undo
 
@@ -744,15 +831,15 @@ When `distributionMode` is `'manual'`:
   - **Spectators** receive open `allRacks`, `rackCounts`, unordered `bagCounts`, and `bagTotal`, with `bagOrder` and `nextBagOrder` stripped.
 - **UI scope (Milestone 3):** `'auto'` appears in the online room lobby (`LobbyScreen`) only. Offline Quick Play (`LocalGameScreen`) stays limited to `'off'` and `'manual'` until Milestone 4.
 
-## 16. Small Patch v1.3 (DEFERRED, postponed, do not build): 
+## 16. Small Patch v1.3 (DEFERRED, postponed, do not build):
 
 > Add `ADJUST_TIME` and `ADJUST_MOVE` actions. This doesnt change Undo's current timer behavior.
 
-### 16.1 ADJUST_TIME: 
+### 16.1 ADJUST_TIME:
 
 host only, chess mode only (otherwise BAD_REQUEST). Sets a player's remaining seconds, an integer 0 to 7200. If that player's clock is running, it keeps running from the new value. Logged in the audit log and CSV. Not undoable.
 
-### 16.2 ADJUST_MOVE: 
+### 16.2 ADJUST_MOVE:
 
 host only. Edits any effective MOVE's tile positions or blank letters. Later moves are re-scored. If any later move becomes invalid, reject the whole edit, name the first failing move, and change nothing. In `manual` and `auto` modes, the same tiles must be played. Undoable under strict LIFO.
 
@@ -768,6 +855,7 @@ host only. Edits any effective MOVE's tile positions or blank letters. Later mov
 - **Host rack edit:** Opening Host Rack Edit in offline `manual` mode requires a host confirmation step before displaying all players' racks.
 
 ## 18. Live Rack Reordering & Fixed Draft Slots (Milestone 5 — Approved)
+
 - Rack order is display-only in server memory per room/player and lost on restart.
 - Rule 1: On player's turn with no board cursor, a tap bounces a rack tile; tapping a second tile swaps them.
 - Rule 2: On player's turn with a board cursor active, a tap places that tile on the board.
@@ -775,9 +863,9 @@ host only. Edits any effective MOVE's tile positions or blank letters. Later mov
 - Off-turn: Tapping rack tiles bounces or swaps. Reset on rack change, leftovers, or rematch (max 5/sec).
 
 ## 19. Host Rack vs. Host Override Controls
+
 - In rack modes (`manual` and `auto`), the host's personal rack (`RackDock`—including tile placement, `Submit Move`, `Pass`, and `Exchange`) is always only for the host's own turn.
 - During another player's turn, the host's rack turn actions (`Pass`, `Exchange`, `Submit Move`, and placing tiles onto the board) are disabled in the UI, and `PLAY_MOVE`, `PASS`, and `EXCHANGE` intents sent out of turn by a host (or by a spectator host) are rejected by the server (`NOT_YOUR_TURN` or `FORBIDDEN`).
 - When the host passes from their rack on their own turn, it is recorded as a normal player `PASS` (no host-override badge and not a `SKIP_TURN`).
 - Any host override during another player's turn—such as skipping that turn (`SKIP_TURN`), pausing or resuming, undoing, editing a player's rack, adjusting scores, or ending the game—is done through `HostBubbles` / Host Controls.
 - Scorekeeper-only mode (`off`, where no personal rack exists) keeps v1.0 host entry on `TilePalette` and `MovePreview`.
-

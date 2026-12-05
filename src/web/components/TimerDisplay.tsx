@@ -60,9 +60,7 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
 
   return (
     <span
-      className={`font-mono tabular-nums font-semibold ${
-        compact ? 'text-xs' : 'text-sm'
-      } ${
+      className={`font-mono tabular-nums font-semibold ${compact ? 'text-xs' : 'text-sm'} ${
         className
           ? className
           : inOvertime

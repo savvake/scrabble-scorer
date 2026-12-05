@@ -19,10 +19,7 @@ import {
   initFromStart,
 } from './reducer.ts';
 import {normalizeSymbol, validateName} from './text.ts';
-import {
-  evaluateWordsAgainstSet,
-  normalizeChallengeSettings,
-} from './dictionary.ts';
+import {evaluateWordsAgainstSet, normalizeChallengeSettings} from './dictionary.ts';
 import {
   buildShuffledBag,
   computeBagCounts,
@@ -752,7 +749,9 @@ export function raiseChallengeCommand(
     rng?: RngFn;
   },
 ): CommandOutcome {
-  const cfg = state.settings.challenge ? normalizeChallengeSettings(state.settings.challenge) : null;
+  const cfg = state.settings.challenge
+    ? normalizeChallengeSettings(state.settings.challenge)
+    : null;
   if (!cfg || !cfg.enabled) {
     return {ok: false, code: 'BAD_REQUEST', message: 'Challenges are disabled for this game.'};
   }
@@ -771,7 +770,11 @@ export function raiseChallengeCommand(
     return {ok: false, code: 'WRONG_PHASE', message: 'No move is currently open to challenge.'};
   }
   if (options?.targetSeq !== undefined && options.targetSeq !== win.targetSeq) {
-    return {ok: false, code: 'WRONG_PHASE', message: 'The challenge window for that move has closed.'};
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'The challenge window for that move has closed.',
+    };
   }
   if (cfg.windowMode === 'countdown' && win.expiresAtMs !== null && nowMs > win.expiresAtMs) {
     return {ok: false, code: 'WRONG_PHASE', message: 'The challenge countdown has expired.'};
@@ -829,12 +832,8 @@ export function raiseChallengeCommand(
     state.settings.tileSet.locale,
   );
   const succeeded = evalRes.succeeded;
-  const challengerDelta = succeeded
-    ? cfg.rules.invalidChallengerPts
-    : cfg.rules.validChallengerPts;
-  const challengedDelta = succeeded
-    ? cfg.rules.invalidChallengedPts
-    : cfg.rules.validChallengedPts;
+  const challengerDelta = succeeded ? cfg.rules.invalidChallengerPts : cfg.rules.validChallengerPts;
+  const challengedDelta = succeeded ? cfg.rules.invalidChallengedPts : cfg.rules.validChallengedPts;
   const challengerTurnBurned = !succeeded && cfg.rules.validChallengerBurn;
 
   let nextBagOrder: string[] | undefined;
@@ -894,7 +893,9 @@ export function resolveManualChallengeCommand(
   nowMs: number,
   rng?: RngFn,
 ): CommandOutcome {
-  const cfg = state.settings.challenge ? normalizeChallengeSettings(state.settings.challenge) : null;
+  const cfg = state.settings.challenge
+    ? normalizeChallengeSettings(state.settings.challenge)
+    : null;
   if (!cfg || !cfg.enabled) {
     return {ok: false, code: 'BAD_REQUEST', message: 'Challenges are disabled for this game.'};
   }
@@ -904,19 +905,16 @@ export function resolveManualChallengeCommand(
   }
 
   const targetMove = state.events.find(
-    (e): e is Extract<GameEvent, {type: 'MOVE'}> => e.type === 'MOVE' && e.seq === pending.targetSeq,
+    (e): e is Extract<GameEvent, {type: 'MOVE'}> =>
+      e.type === 'MOVE' && e.seq === pending.targetSeq,
   );
   if (!targetMove) {
     return {ok: false, code: 'BAD_REQUEST', message: 'Challenged move could not be found.'};
   }
 
   const succeeded = !valid;
-  const challengerDelta = succeeded
-    ? cfg.rules.invalidChallengerPts
-    : cfg.rules.validChallengerPts;
-  const challengedDelta = succeeded
-    ? cfg.rules.invalidChallengedPts
-    : cfg.rules.validChallengedPts;
+  const challengerDelta = succeeded ? cfg.rules.invalidChallengerPts : cfg.rules.validChallengerPts;
+  const challengedDelta = succeeded ? cfg.rules.invalidChallengedPts : cfg.rules.validChallengedPts;
   const challengerTurnBurned = !succeeded && cfg.rules.validChallengerBurn;
 
   let nextBagOrder: string[] | undefined;
@@ -1144,7 +1142,10 @@ function runAdjustMoveDryRun(
   const normalizedTargetTiles = normalizeAndSortTiles(rawTiles, tileSet.locale);
   const normalizedOriginalTiles = normalizeAndSortTiles(targetRaw.tiles, tileSet.locale);
 
-  if (!options?.allowUnchanged && placedTilesEqual(normalizedTargetTiles, normalizedOriginalTiles)) {
+  if (
+    !options?.allowUnchanged &&
+    placedTilesEqual(normalizedTargetTiles, normalizedOriginalTiles)
+  ) {
     return {
       ok: false,
       code: 'BAD_REQUEST',
@@ -1185,7 +1186,13 @@ function runAdjustMoveDryRun(
         applySingleEffectiveEvent(rebuilt, prevEv, priorRacksBySeq);
       }
 
-      if (target && (target.type === 'MOVE' || target.type === 'PASS' || target.type === 'EXCHANGE' || target.type === 'SKIP_TURN')) {
+      if (
+        target &&
+        (target.type === 'MOVE' ||
+          target.type === 'PASS' ||
+          target.type === 'EXCHANGE' ||
+          target.type === 'SKIP_TURN')
+      ) {
         rebuilt.status = prevStatus === 'paused' ? 'paused' : 'in_progress';
         rebuilt.clock = {
           banks: {...rebuilt.clock.banks},
@@ -1193,7 +1200,9 @@ function runAdjustMoveDryRun(
           turnStartedAtMs:
             rebuilt.settings.timer.mode === 'none' || rebuilt.status === 'paused' ? null : ev.atMs,
           cumulativeOvertime: {...rebuilt.clock.cumulativeOvertime},
-          ...(rebuilt.clock.fixedOverrides ? {fixedOverrides: {...rebuilt.clock.fixedOverrides}} : {}),
+          ...(rebuilt.clock.fixedOverrides
+            ? {fixedOverrides: {...rebuilt.clock.fixedOverrides}}
+            : {}),
         };
       } else {
         rebuilt.status = prevStatus;
@@ -1324,7 +1333,11 @@ function runAdjustMoveDryRun(
             message: `Turn #${ev.seq} (${playerLabel(ev.playerId)}) exchange exceeds remaining bag (${bagTotal} left).`,
           };
         }
-      } else if (ev.type === 'SET_RACK' || ev.type === 'HOST_SET_RACK' || ev.type === 'SET_LEFTOVERS') {
+      } else if (
+        ev.type === 'SET_RACK' ||
+        ev.type === 'HOST_SET_RACK' ||
+        ev.type === 'SET_LEFTOVERS'
+      ) {
         const check = validateRackSymbols(
           ev.symbols,
           tileSet,
@@ -1462,7 +1475,11 @@ export function getPreMoveContext(
         applySingleEffectiveEvent(rebuilt, prevEv, priorRacksBySeq);
       }
       rebuilt.status =
-        undoTarget && (undoTarget.type === 'MOVE' || undoTarget.type === 'PASS' || undoTarget.type === 'EXCHANGE' || undoTarget.type === 'SKIP_TURN')
+        undoTarget &&
+        (undoTarget.type === 'MOVE' ||
+          undoTarget.type === 'PASS' ||
+          undoTarget.type === 'EXCHANGE' ||
+          undoTarget.type === 'SKIP_TURN')
           ? prevStatus === 'paused'
             ? 'paused'
             : 'in_progress'

@@ -55,15 +55,15 @@ docker run -d \
 
 ## Environment Variables
 
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `3000` | HTTP + WebSocket listening port |
-| `DB_PATH` | `./data/scrabble.db` | SQLite database file path (place on persistent volume) |
-| `ROOM_TTL_HOURS` | `24` | Inactive room retention window before expiry & cleanup |
-| `MAX_ROOMS` | `200` | Maximum concurrent active rooms |
-| `MAX_TILESETS` | `500` | Maximum total tile sets in the shared library |
-| `MAX_TILESETS_PER_OWNER` | `50` | Maximum tile sets editable per browser owner key |
-| `NODE_ENV` | `development` | Set to `production` to serve `dist/` with SPA fallback |
+| Variable                 | Default              | Description                                            |
+| ------------------------ | -------------------- | ------------------------------------------------------ |
+| `PORT`                   | `3000`               | HTTP + WebSocket listening port                        |
+| `DB_PATH`                | `./data/scrabble.db` | SQLite database file path (place on persistent volume) |
+| `ROOM_TTL_HOURS`         | `24`                 | Inactive room retention window before expiry & cleanup |
+| `MAX_ROOMS`              | `200`                | Maximum concurrent active rooms                        |
+| `MAX_TILESETS`           | `500`                | Maximum total tile sets in the shared library          |
+| `MAX_TILESETS_PER_OWNER` | `50`                 | Maximum tile sets editable per browser owner key       |
+| `NODE_ENV`               | `development`        | Set to `production` to serve `dist/` with SPA fallback |
 
 ## SQLite Persistence & Backup Runbook
 

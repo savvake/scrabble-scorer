@@ -60,79 +60,79 @@ export function LogDrawer({
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {game.players.map((p) => {
-            const member = memberById.get(p.memberId);
-            const isActive = game.status === 'in_progress' && activePlayer?.id === p.id;
-            const isMe = Boolean(myMemberId && p.memberId === myMemberId);
-            const isOffline = Boolean(member && !member.connected);
-            return (
-              <div
-                key={p.id}
-                className={`relative overflow-hidden rounded-lg border py-1.5 pe-2 ps-3 ${
-                  isActive ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200 bg-white'
-                }`}
-              >
-                <span
-                  className="absolute inset-y-0 start-0 w-1"
-                  style={{backgroundColor: p.color}}
-                  aria-hidden="true"
-                />
-                <div className="flex items-center justify-between gap-1">
-                  <bdi className="truncate text-xs font-medium text-slate-600">
-                    {p.name}
-                    {isMe ? ` · ${STRINGS.play.youTag}` : ''}
-                  </bdi>
-                  {isActive && (
-                    <span
-                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-700"
-                      aria-hidden="true"
-                    />
-                  )}
+          <div className="grid grid-cols-2 gap-1.5">
+            {game.players.map((p) => {
+              const member = memberById.get(p.memberId);
+              const isActive = game.status === 'in_progress' && activePlayer?.id === p.id;
+              const isMe = Boolean(myMemberId && p.memberId === myMemberId);
+              const isOffline = Boolean(member && !member.connected);
+              return (
+                <div
+                  key={p.id}
+                  className={`relative overflow-hidden rounded-lg border py-1.5 pe-2 ps-3 ${
+                    isActive ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <span
+                    className="absolute inset-y-0 start-0 w-1"
+                    style={{backgroundColor: p.color}}
+                    aria-hidden="true"
+                  />
+                  <div className="flex items-center justify-between gap-1">
+                    <bdi className="truncate text-xs font-medium text-slate-600">
+                      {p.name}
+                      {isMe ? ` · ${STRINGS.play.youTag}` : ''}
+                    </bdi>
+                    {isActive && (
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-700"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  <div className="font-mono text-lg font-semibold leading-tight tabular-nums text-slate-950">
+                    {game.scores[p.id] ?? 0}
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    {game.settings.timer.mode !== 'none' ? (
+                      <TimerDisplay
+                        game={game}
+                        playerId={p.id}
+                        clockOffsetMs={clockOffsetMs}
+                        compact
+                      />
+                    ) : (
+                      <span />
+                    )}
+                    {isOffline && (
+                      <span className="font-semibold text-amber-800">
+                        {STRINGS.play.statusOffline}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="font-mono text-lg font-semibold leading-tight tabular-nums text-slate-950">
-                  {game.scores[p.id] ?? 0}
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  {game.settings.timer.mode !== 'none' ? (
-                    <TimerDisplay
-                      game={game}
-                      playerId={p.id}
-                      clockOffsetMs={clockOffsetMs}
-                      compact
-                    />
-                  ) : (
-                    <span />
-                  )}
-                  {isOffline && (
-                    <span className="font-semibold text-amber-800">
-                      {STRINGS.play.statusOffline}
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
-        <div className="text-xs font-semibold text-slate-500">{STRINGS.play.actionLogTitle}</div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <MoveHistory
-            game={game}
-            members={members}
-            maxHeightClass="max-h-none"
-            onEditMove={
-              onEditMove
-                ? (seq) => {
-                    onClose();
-                    onEditMove(seq);
-                  }
-                : undefined
-            }
-          />
-        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+          <div className="text-xs font-semibold text-slate-500">{STRINGS.play.actionLogTitle}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <MoveHistory
+              game={game}
+              members={members}
+              maxHeightClass="max-h-none"
+              onEditMove={
+                onEditMove
+                  ? (seq) => {
+                      onClose();
+                      onEditMove(seq);
+                    }
+                  : undefined
+              }
+            />
+          </div>
         </div>
       </div>
     </>

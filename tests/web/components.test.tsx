@@ -549,14 +549,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
           data-testid="phone-fixed-parent"
           style={{width: `${parentW}px`, height: `${parentH}px`, overflow: 'hidden'}}
         >
-          <Board
-            game={game}
-            draftTiles={[]}
-            cursor={null}
-            interactive
-            fitStage
-            showZoomToggle
-          />
+          <Board game={game} draftTiles={[]} cursor={null} interactive fitStage showZoomToggle />
         </div>,
       );
 
@@ -584,7 +577,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         : null;
       const effectiveWrapperH =
         wrapperExplicitH ??
-        (boardWrapper.className.includes('min-h-0') && boardWrapper.className.includes('overflow-hidden')
+        (boardWrapper.className.includes('min-h-0') &&
+        boardWrapper.className.includes('overflow-hidden')
           ? Math.min(wrapperMaxH ?? parentW, parentW)
           : Math.max(parentW, gridZoomH));
 
@@ -641,14 +635,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       const game = makeGame();
       render(
         <div style={{width: `${stageW}px`, height: `${stageH}px`, overflow: 'hidden'}}>
-          <Board
-            game={game}
-            draftTiles={[]}
-            cursor={null}
-            interactive
-            fitStage
-            showZoomToggle
-          />
+          <Board game={game} draftTiles={[]} cursor={null} interactive fitStage showZoomToggle />
         </div>,
       );
 
@@ -669,9 +656,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         : grid.className.includes('w-[660px]')
           ? 660
           : unzoomedW;
-      const zoomedH = grid.style.height.endsWith('px')
-        ? parseFloat(grid.style.height)
-        : unzoomedH;
+      const zoomedH = grid.style.height.endsWith('px') ? parseFloat(grid.style.height) : unzoomedH;
 
       expect(zoomedW).toBeGreaterThan(unzoomedW);
       expect(zoomedH).toBeGreaterThan(unzoomedH);
@@ -2642,7 +2627,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Reset Single-Device Game'})).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Reset Single-Device Game'}),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Early Ending'})).toBeInTheDocument();
 
     rerender(
@@ -2666,7 +2653,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
     expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Reset Single-Device Game'})).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Reset Single-Device Game'}),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Early Ending'})).toBeInTheDocument();
   });
 
@@ -3314,9 +3303,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     // Live 7-slot editor preview inside the popup renders C, A, T and lets user tap-to-remove before committing
     const editorSlots = screen.getByTestId('rack-editor-slots');
-    expect(within(editorSlots).getByRole('button', {name: 'Remove C from rack'})).toBeInTheDocument();
-    expect(within(editorSlots).getByRole('button', {name: 'Remove A from rack'})).toBeInTheDocument();
-    expect(within(editorSlots).getByRole('button', {name: 'Remove T from rack'})).toBeInTheDocument();
+    expect(
+      within(editorSlots).getByRole('button', {name: 'Remove C from rack'}),
+    ).toBeInTheDocument();
+    expect(
+      within(editorSlots).getByRole('button', {name: 'Remove A from rack'}),
+    ).toBeInTheDocument();
+    expect(
+      within(editorSlots).getByRole('button', {name: 'Remove T from rack'}),
+    ).toBeInTheDocument();
     expect(emitted).toEqual([]);
 
     // Update Rack commits ['C', 'A', 'T'] in one SET_RACK intent
@@ -3329,7 +3324,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     if (!sr.ok) throw new Error(sr.message);
     const stateAfterRack = foldEvents([startEv, sr.event])!;
     const jsonClonedProjected = JSON.parse(
-      JSON.stringify(projectGameStateForViewer(stateAfterRack, 'spectator', ['local-1', 'local-2'])),
+      JSON.stringify(
+        projectGameStateForViewer(stateAfterRack, 'spectator', ['local-1', 'local-2']),
+      ),
     ) as GameState;
 
     useAppStore.setState({room: makeSnap(jsonClonedProjected)});
@@ -3388,7 +3385,13 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // Single-Device localSetRack clears stale board draft tiles so hidden gap slots do not persist
     useAppStore.setState({sendIntent: realSendIntent});
     const localStart = createStartEvent(manualSettings, players, 0, 2000);
-    const localRackEv = setRackCommand(foldEvents([localStart])!, 'local-1', ['A', 'B', 'C'], 'local-1', 2050);
+    const localRackEv = setRackCommand(
+      foldEvents([localStart])!,
+      'local-1',
+      ['A', 'B', 'C'],
+      'local-1',
+      2050,
+    );
     if (!localRackEv.ok) throw new Error(localRackEv.message);
     useAppStore.setState({
       localEvents: [localStart, localRackEv.event],
@@ -3407,9 +3410,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.click(screen.getByRole('button', {name: /Update Rack/i}));
     expect(useAppStore.getState().draftTiles).toEqual([]);
     expect(useAppStore.getState().draftSlotIndices).toEqual([]);
-    expect(
-      screen.getByTestId('rack-slots').querySelector('[data-slot-state="gap"]'),
-    ).toBeNull();
+    expect(screen.getByTestId('rack-slots').querySelector('[data-slot-state="gap"]')).toBeNull();
   });
 
   it('Rack Mode Fix 3 & 4: shows Host myRacks in HostCtlModal, disables Play View for non-host spectators, and renders SpectatorRackPanel above Move Log with prominent names', () => {
@@ -3834,7 +3835,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     fireEvent.click(screen.getByRole('button', {name: 'Out of tiles'}));
     const offOutDialog = screen.getByRole('dialog', {name: 'Out of tiles'});
-    const whoSelect = within(offOutDialog).getByLabelText(/Player out of tiles/i) as HTMLSelectElement;
+    const whoSelect = within(offOutDialog).getByLabelText(
+      /Player out of tiles/i,
+    ) as HTMLSelectElement;
     expect(whoSelect.value).toBe('p1');
     fireEvent.click(within(offOutDialog).getByRole('button', {name: 'Out of tiles'}));
     expect(onEndGameSpy).toHaveBeenCalledWith('p1');
@@ -3980,7 +3983,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.click(screen.getByRole('button', {name: /Open Host Controls/i}));
     const hostDialog = screen.getByRole('dialog', {name: 'Host Controls'});
     expect(within(hostDialog).queryByText('Room Members')).not.toBeInTheDocument();
-    expect(within(hostDialog).queryByRole('button', {name: /Make .* Host/i})).not.toBeInTheDocument();
+    expect(
+      within(hostDialog).queryByRole('button', {name: /Make .* Host/i}),
+    ).not.toBeInTheDocument();
   });
 
   it('ADJ-1 UI: collapses HostCtlModal sections by default, supports Adjust Time (+/-1m, +/-10s) and Adjust Move replica Board+TilePalette modal, and renders history/CSV', async () => {
@@ -4044,7 +4049,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const hostDialog = screen.getByRole('dialog', {name: 'Host Controls'});
     expect(within(hostDialog).queryByPlaceholderText(/Delta/i)).not.toBeInTheDocument();
     expect(within(hostDialog).queryByRole('button', {name: '+1m'})).not.toBeInTheDocument();
-    expect(within(hostDialog).queryByRole('button', {name: /Apply Score Adjustment/i})).not.toBeInTheDocument();
+    expect(
+      within(hostDialog).queryByRole('button', {name: /Apply Score Adjustment/i}),
+    ).not.toBeInTheDocument();
 
     // 2. Expand Adjust Time -> use +1m and -10s buttons, then Apply (60 -> 120 -> 110s)
     fireEvent.click(within(hostDialog).getByRole('button', {name: /Adjust Time/i}));
@@ -4060,12 +4067,14 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     const moveModal = screen.getByRole('dialog', {name: /Adjust Move #2/i});
     // Replica Board + unified TilePalette (includes letters and '?' blank button)
-    expect(within(moveModal).getByRole('grid', {name: '15 by 15 Scrabble board'})).toBeInTheDocument();
+    expect(
+      within(moveModal).getByRole('grid', {name: '15 by 15 Scrabble board'}),
+    ).toBeInTheDocument();
     expect(within(moveModal).getByRole('group', {name: 'Tile palette'})).toBeInTheDocument();
 
     // Select cell (7,6) ("A") -> click '?' blank toggle -> click 'B' to turn A into blank B
     fireEvent.click(within(moveModal).getByRole('gridcell', {name: /Row 8 Column 7/i}));
-    fireEvent.click(within(moveModal).getByRole('button', {name: '?'}) );
+    fireEvent.click(within(moveModal).getByRole('button', {name: '?'}));
     fireEvent.click(within(moveModal).getByRole('button', {name: /Place B/i}));
     fireEvent.click(within(moveModal).getByRole('button', {name: /Apply Move Edit/i}));
     await waitFor(() => {
@@ -4101,9 +4110,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     if (!moveAdjRes.ok) throw new Error(moveAdjRes.message);
     const adjustedGame = foldEvents([...moveAdjRes.updatedEvents, moveAdjRes.auditEvent])!;
 
-    const {unmount: unmountHist} = render(
-      <MoveHistory game={adjustedGame} members={members} />,
-    );
+    const {unmount: unmountHist} = render(<MoveHistory game={adjustedGame} members={members} />);
     expect(screen.getByText(/01:00 → 01:50/i)).toBeInTheDocument();
     expect(screen.getByText(/adjusted move #2/i)).toBeInTheDocument();
     unmountHist();
@@ -4149,5 +4156,3 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     }
   });
 });
-
-

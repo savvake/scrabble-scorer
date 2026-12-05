@@ -1,10 +1,14 @@
 # Progress
+
 ## Current milestone: Unified Lobby & Pass-and-Play Milestones 1–3 Complete
-- [x] M0  - [x] M1  - [x] M2  - [x] M3  - [x] M4  - [x] M5
-- [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
+
+- [x] M0 - [x] M1 - [x] M2 - [x] M3 - [x] M4 - [x] M5
+- [x] M6 - [x] M7 - [x] M8 - [x] M9 - [x] M10
 
 ## Session log
-### 2026-12-05  Multi-Device Host Role Switch & Valid-Only (`strictReject`) Fixes
+
+### 2026-12-05 Multi-Device Host Role Switch & Valid-Only (`strictReject`) Fixes
+
 - Done:
   - `src/web/screens/LobbyScreen.tsx`: allowed `onSetMemberRole` (`Make Player` / `Make Spectator`) on the host's own member row in Multi-Device Lobby while keeping `Make Host` and `Kick` restricted to other members.
   - `src/protocol/intents.ts`: added `strictReject: z.boolean().optional()` to `ChallengeSettingsSchema` so `UPDATE_SETTINGS` does not strip Valid-only mode on the server.
@@ -12,7 +16,8 @@
 - Tests: Added Multi-Device host self-role toggle test in `tests/web/challenge.test.tsx` and Multi-Device `strictReject` protocol/gameplay integration test in `tests/server/challenge.test.ts`; verified `npm run lint`, `npm test`, and `npm run build`.
 - Deviations: None.
 
-### 2026-12-05  Surgical Bug Fixes — LobbyScreen & Pure Lobby Rules Engine
+### 2026-12-05 Surgical Bug Fixes — LobbyScreen & Pure Lobby Rules Engine
+
 - Done:
   - Extracted pure lobby rules and calculations into `src/engine/lobbyRules.ts` with comprehensive unit test suite in `tests/engine/lobbyRules.test.ts` (21 tests).
   - Resolved C1 (dictionary reconciliation after async loading), C2 (challenge mode without available dictionary), C3 (judge-mode switching and Valid Only mode), C4 (settings update race conditions / draft input buffering), and C5 (invalid dictionary selection fallback).
@@ -21,7 +26,8 @@
 - Tests: Added `tests/engine/lobbyRules.test.ts` (21 tests); all 18 Vitest test suites (183 tests) pass (`npm test`), TypeScript and ESLint pass cleanly (`npm run lint`), and production build compiles cleanly (`npm run build`).
 - Deviations: None.
 
-### 2026-12-04  Lobby Settings UI Rework, Top-Level Tournament/Custom Presets & Strict Submit Rejection (`CHAL-2`)
+### 2026-12-04 Lobby Settings UI Rework, Top-Level Tournament/Custom Presets & Strict Submit Rejection (`CHAL-2`)
+
 - Done:
   - `SPEC.md` §15.1 & `DECISIONS.md` (`CHAL-2`): documented top-level Lobby Preset header selector (`Official Tournament` vs `Custom`), strict word submit rejection (`strictReject`), separated dictionary/challenge sub-cards, and automatic fallback from Tournament to Custom when any setting diverges.
   - `src/engine/` (`types.ts`, `dictionary.ts`, `placement.ts`, `events.ts`, `reducer.ts`): added `strictReject?: boolean` to `ChallengeSettings`, exported `OFFICIAL_TOURNAMENT_CHALLENGE_SETTINGS`, updated `normalizeChallengeSettings` to disable post-play challenges when strict reject is enabled, added `INVALID_WORD` to `MoveErrorCode` and `MOVE_ERROR_MESSAGES`, updated `playMoveCommand` to strictly reject unverified words on submit when strict reject is active, and prevented opening challenge windows on moves.
@@ -30,7 +36,8 @@
 - Tests: Updated `tests/web/challenge.test.tsx` (7 tests) covering top-level Lobby Preset, challenge preset removal from challenge section, matrix editing switching preset to Custom, strict reject disabling challenges, and strict submit rejection. Full verification passes (`tsc --noEmit && eslint .`, 17 Vitest test files / 162 tests, `vite build`).
 - Deviations: None.
 
-### 2026-12-04  Challenge System, Dictionary Library & Global Pause Overlay (`CHAL-1`)
+### 2026-12-04 Challenge System, Dictionary Library & Global Pause Overlay (`CHAL-1`)
+
 - Done:
   - `SPEC.md`, `DECISIONS.md`, `public/dictionaries/builtin-en-wespa.txt.gz`: recorded `CHAL-1` and `SPEC.md` §15 covering challenge rules (`next_player` / `any_opponent`), `action` and `countdown` closing windows (`15–120s`, default `30s`), always-expanded 2×2 Outcome Matrix (`double`, `single`, `penalty_5`, `custom`), `dictionary` (`On`) vs `manual` (`Off`) judging, language-tagged word lists, and global pause dimming/move-blocking. Bundled English WESPA (CSW21, 279,076 words).
   - `src/engine/` (`types.ts`, `dictionary.ts`, `rack.ts`, `events.ts`, `reducer.ts`, `index.ts`): implemented challenge normalization/presets, word normalization & lookup (`NFC` + locale uppercase), `CHALLENGE_RAISED` / `CHALLENGE_RESOLVED` events and reducer projection (`challengeWindow`, `pendingChallenge`, `lastChallengeOutcome`, `retractedMoveSeqs`, `queuedTurnBurns`, `preChallengeStatus`), retraction & LIFO undo support, turn-burn scheduling, and `ADJUST_MOVE` exclusion for retracted moves.
@@ -39,7 +46,8 @@
 - Tests: Added `tests/engine/challenge.test.ts` (9 tests), `tests/server/challenge.test.ts` (2 tests), and `tests/web/challenge.test.tsx` (6 tests). Full verification passes (`tsc --noEmit && eslint .`, 17 Vitest files / 161 tests, `vite build`).
 - Deviations: None.
 
-### 2026-12-04  Host Timer & Move Adjustments (`ADJ-1`)
+### 2026-12-04 Host Timer & Move Adjustments (`ADJ-1`)
+
 - Done:
   - `SPEC.md` & `DECISIONS.md`: recorded `ADJ-1` and updated §§3.2, 4.3, 6.3, 6.4, 8.2, 9.3, 10.2, 11.2, and §14/§14.1 for host-only `ADJUST_TIME` (Chess & Fixed modes, non-undoable) and `ADJUST_MOVE` (Manual `off` & `manual` modes only, disabled in `auto`, in-place SQLite/local event mutation with atomic full-game dry-run replay, strict `TileSet` counting across all modes, clearing moves to `[]`, and visible `ADJUST_MOVE` audit log entries).
   - `src/engine/types.ts`, `src/engine/timer.ts`, `src/engine/reducer.ts`, `src/engine/events.ts`: added `ClockState.fixedOverrides`, `getPlayerRemainingSeconds`, `ADJUST_TIME` / `ADJUST_MOVE` events and reducer handling, `adjustTimeCommand`, `adjustMoveCommand`, `previewAdjustMove`, and `getPreMoveContext`.
@@ -48,7 +56,8 @@
 - Tests: Added unit, reducer, protocol/SQLite persistence, and UI/CSV tests in `tests/engine/timer.test.ts`, `tests/engine/reducer.test.ts`, `tests/server/protocol.test.ts`, and `tests/web/components.test.tsx`. All 14 test files (144 tests), `tsc --noEmit && eslint .`, and `vite build` pass.
 - Deviations: None.
 
-### 2026-12-03  End-Game Back to Lobby & Multi/Single-Device Screen Parity (`PARITY-1`)
+### 2026-12-03 End-Game Back to Lobby & Multi/Single-Device Screen Parity (`PARITY-1`)
+
 - Done:
   - `SPEC.md` & `DECISIONS.md`: recorded `PARITY-1` and updated §§3.2, 4.4, 9.3, 10.1, 10.2, and 11.2 for host-only `BACK_TO_LOBBY` alongside `REMATCH` and non-lobby Single-Device / Multi-Device screen parity (restricting room code, member IDs, roles, connection status, `Leave Room`, `Spectators`, and `Room Members` to `LobbyScreen`).
   - `src/protocol/intents.ts`, `src/server/rooms.ts`: added `BACK_TO_LOBBY` Zod schema and handler (`actor.isHost`, `game.status === 'finished'`, clears `events` in SQLite and resets ephemeral game state while preserving `members`, `lobbySettings`, and `localPlayers`).
@@ -57,7 +66,8 @@
 - Tests: Added `PARITY-1` Socket.IO protocol test in `tests/server/protocol.test.ts` and `PARITY-1` UI parity tests in `tests/web/components.test.tsx`; updated older assertions for unified non-lobby screens. All 14 test files (138 tests) pass (`npm test`), `tsc --noEmit && eslint .`, and `vite build` pass.
 - Deviations: None.
 
-### 2026-12-03  Finisher ("Out of tiles") & Early Ending Device-Voting Flow (`END-1`)
+### 2026-12-03 Finisher ("Out of tiles") & Early Ending Device-Voting Flow (`END-1`)
+
 - Done:
   - `SPEC.md` & `DECISIONS.md`: recorded `END-1` and aligned §§7.2, 9.1, 10.3, and 11.2 for unified `"Out of tiles"` / `"Early Ending"` semantics, Board single-slot 2×2 action matrix, auto-opening finisher modal, shared-device recent-mover attribution, and connected-device Early Ending voting.
   - `src/protocol/intents.ts`, `src/protocol/state.ts`, `src/server/rooms.ts`: added `PROPOSE_EARLY_ENDING` and `VOTE_EARLY_ENDING { accept }` Zod schemas, `EarlyEndingVoteState` on `RoomStateSnapshot`, connected player-controlling device filtering (excluding passive spectators and disconnected devices), immediate `BEGIN_ENDING {}` when 0 other player devices are connected, ephemeral room-state clearing on `appendEvent` / `REMATCH`, and disconnect consensus re-evaluation in `RoomManager.markDisconnected`.
@@ -66,7 +76,8 @@
 - Tests: Added `END-1` protocol/disconnect/voting integration test in `tests/server/protocol.test.ts` and `END-1 UI` regression suite in `tests/web/components.test.tsx`; aligned pre-existing assertions to unified copy. All 14 test files (136 tests) pass (`npm test`), `tsc --noEmit && eslint .`, and `vite build` pass.
 - Deviations: None.
 
-### 2026-12-03  Move LogDrawer Toggle to Board Bottom Action Bar
+### 2026-12-03 Move LogDrawer Toggle to Board Bottom Action Bar
+
 - Done:
   - `src/web/components/Board.tsx`: added optional `logOpen` / `onToggleLog` props and rendered the `lg:hidden` `ScrollText` drawer toggle in `board-bottom-bar` in `(Zoom, Scroll, X, ---, Undo2, Pass/Submit)` order.
   - `src/web/components/LogDrawer.tsx`: converted to controlled `open` / `onClose`, removed the side folder-tab handle, added a `lg:hidden` tap-outside backdrop scrim, and added an inline `X` close button in the `Scores` header row.
@@ -74,20 +85,23 @@
 - Tests: Added regression test in `tests/web/components.test.tsx` covering `(Zoom, Scroll, X, ---, Undo2, Pass)` ordering, `lg:hidden` class, folder-tab removal, and closing via board toggle, inline header `X`, and backdrop tap. Full verification passes (`tsc --noEmit && eslint .`, 14 files / 134 tests, `vite build`).
 - Deviations: None.
 
-### 2026-12-03  App TypeScript Fix, Test Alignment & Dev Server Restart
+### 2026-12-03 App TypeScript Fix, Test Alignment & Dev Server Restart
+
 - Done:
   - `src/web/screens/GameWorkspace.tsx`: removed stale props from `<GameSidePanel />` matching `GameSidePanel: React.FC` (`src/web/components/GameSidePanel.tsx`) and cleaned unused `AlertTriangle`, `Layers`, and `X` icon imports.
   - `tests/web/components.test.tsx`: updated stale assertions and prop calls to match `MovePreview` (preview-only strip), `Board` (keyboard IME entry, dynamic `zoomedSize` inline dimensions, borderless `rounded-full` controls), and `RackDock` (staged `Add Drawn Tiles` editor + `Stage typed tiles` / `Update Rack`, `Exchange` tile dialog, and exhausted-letter filtering).
 - Tests: Full verification passes (`tsc --noEmit && eslint .`, all 14 Vitest test files / 133 tests, `vite build`).
 - Deviations: None.
 
-### 2026-12-02  Board Zoom Fix (Mobile Bottom Bar Clipping & Desktop Enlargement)
+### 2026-12-02 Board Zoom Fix (Mobile Bottom Bar Clipping & Desktop Enlargement)
+
 - Done:
   - `src/web/components/Board.tsx`: made `isMobile` reactive (`matchMedia('(min-width: 1024px)')` + `resize` listener); clamped the zoomed mobile board wrapper height to `fittedSize` (or `flex: 1 1 0%; minHeight: 0`) with `min-h-0 overflow-hidden` so `board-bottom-bar` stays visible inside fixed-height phone containers; removed `h-full` clamping on the zoomed grid and scaled zoomed grid dimensions dynamically (`Math.max(660, Math.round(baseZoomSize * 1.5))`) so desktop zoom enlarges the board cleanly without shrinking height.
 - Tests: Added `Board Zoom (Phone)` and `Board Zoom (Desktop)` regression tests in `tests/web/components.test.tsx` (both failed pre-fix and pass post-fix). Verified `eslint .`, `vite build`, and full Vitest run (125 passed, 8 pre-existing failures from user edits to `MovePreview.tsx` / `RackDock.tsx` / `Board.tsx` button styling).
 - Deviations: None.
 
-### 2026-12-02  Prominent HUD Timer Badge & MovePreview Fixes
+### 2026-12-02 Prominent HUD Timer Badge & MovePreview Fixes
+
 - Done:
   - `src/web/components/TimerDisplay.tsx`: added optional `className` support so callers can customize color schemes (such as dark digital clock themes) while preserving default emerald/red/slate text for Scoreboard and LogDrawer.
   - `src/web/screens/GameWorkspace.tsx`: rendered a prominent, high-contrast dark timer badge (`bg-slate-900 text-amber-300 font-mono`, `<Clock>` icon, `hud-active-timer`) next to the current active player name in the single-row top HUD; guarded `MovePreview` `onExchange` to avoid duplicate Exchange buttons in strict-rack mode.
@@ -95,7 +109,8 @@
 - Tests: Added `hud-active-timer` assertion in `tests/web/components.test.tsx`. Full test suite passes (14 files, 131 tests, `tsc --noEmit && eslint .`).
 - Deviations: None.
 
-### 2026-12-02  Mobile Layout, Board Sizing & Compact Rack Patches
+### 2026-12-02 Mobile Layout, Board Sizing & Compact Rack Patches
+
 - Done:
   - `src/web/components/Board.tsx`: relocated Submit Move, Pass Turn, and Recall Draft to the board bottom bar alongside Deselect and Zoom as compact icon-only controls; enforced full 100% width aspect-square sizing on mobile phones (`< lg`) while preserving `fitStage` bounded sizing on desktop; fixed uniform 15x15 CSS grid tracks (`grid-cols-[repeat(15,minmax(0,1fr))]` and `grid-rows-[repeat(15,minmax(0,1fr))]`) with `min-w-0 min-h-0 overflow-hidden` cells and clamped font scaling to prevent board deformation from cell contents.
   - `src/web/components/RackDock.tsx`: unified slim header strip flush onto rack slots in one component container (`data-testid="rack-owner-header"`, `<bdi>` player name, count badge, compact edit/exchange/hide buttons); removed redundant outer action bar; cleaned unused action props and dead ConfirmDialog.
@@ -103,7 +118,8 @@
 - Tests: Updated UI tests in `tests/web/components.test.tsx` for board bottom bar actions and HostBubbles toggle. Full verification passes (`tsc --noEmit && eslint .`, 14 Vitest files / 131 tests, `vite build`).
 - Deviations: None.
 
-### 2026-12-02  Rack Mode Stabilization & Spectator Big Screen Fixes
+### 2026-12-02 Rack Mode Stabilization & Spectator Big Screen Fixes
+
 - Done:
   - `src/web/screens/RoomScreen.tsx`, `src/web/screens/LocalGameScreen.tsx`: fixed pass-and-play privacy curtain re-locking during a turn by matching primitive `START` event identifiers (`seq`, `atMs`) with `turnNumber` and `turnIndex` instead of deserialized object references; cleared unlock state on local rematch and forwarded explicit `playerId` on local `onSetRack` / `onReorderRack`.
   - `src/web/store/appStore.ts`: added optimistic `SET_RACK` projection (`myRack`, `myRacks`, `rackCounts`, `unseenCounts`, `bagTotal`, `allRacks`) with sequential queue serialization, stale intermediate snapshot protection, and rollback; cleared stale board `draftTiles` / `draftSlotIndices` on `SET_RACK`, `HOST_SET_RACK`, `localSetRack`, and `localHostSetRack`.
@@ -112,7 +128,8 @@
 - Tests: Added regression suites (`Rack Mode Fix 1 & 2`, `Rack Mode Fix 3 & 4`) in `tests/web/components.test.tsx`. Full verification passes (`tsc --noEmit && eslint .`, 14 Vitest files / 131 tests, `vite build`).
 - Deviations: None.
 
-### 2026-12-01  Unified Lobby & Pass-and-Play Milestone 3 (Tidy Board, Locked 100dvh Workspace & High-Contrast Controls)
+### 2026-12-01 Unified Lobby & Pass-and-Play Milestone 3 (Tidy Board, Locked 100dvh Workspace & High-Contrast Controls)
+
 - Done:
   - `src/web/components/Board.tsx`: removed the floating `-start-2 -top-2` corner `X` overlay and placed the high-contrast **Deselect** button inside the bottom `board-bottom-bar` completely outside the 15×15 grid; added `fitStage` `ResizeObserver` square sizing so the full board fits cleanly inside the unscrollable stage while `Zoom Board` pans strictly inside the clipped square frame.
   - `src/web/screens/GameWorkspace.tsx`, `src/App.tsx`, `src/web/screens/LocalGameScreen.tsx`, `src/web/components/TopBar.tsx`: locked active gameplay routes to `h-dvh overflow-hidden` (`h-full overflow-hidden` inside `GameWorkspace`), moved Play View Details into an out-of-flow popover, wired `onClearCursor={clearCursor}` to `<Board>`, added document-level tap-anywhere-else deselection (ignoring buttons, inputs, dialogs, and board grid), and replaced `fixed bottom-2` + `pb-48` scroll hacks with a deterministic pinned dock (`RackDock` or bounded `TilePalette` + `MovePreview`).
@@ -120,7 +137,8 @@
 - Tests: Added M3 UI test in `tests/web/components.test.tsx` covering bottom `board-bottom-bar` Deselect placement outside `[role="grid"]`, tap-anywhere-else deselection, and locked `h-full overflow-hidden` workspace. Full verification passes (`tsc --noEmit && eslint .`, 14 Vitest files / 129 tests, `vite build`).
 - Deviations: Recorded `UI-1` in `DECISIONS.md`.
 
-### 2026-12-01  Unified Lobby & Pass-and-Play Milestone 2 (Creator-Owned Local Players & Blank Waiting Screen)
+### 2026-12-01 Unified Lobby & Pass-and-Play Milestone 2 (Creator-Owned Local Players & Blank Waiting Screen)
+
 - Done:
   - Engine & Protocol (`src/engine/types.ts`, `src/engine/rack.ts`, `src/protocol/intents.ts`): added `isLocal?: boolean` on `PlayerInfo`, `myRacks?: Record<PlayerId, string[]>` on `GameState`, optional `playerId` on `SET_RACK` and `REORDER_RACK`, and multi-seat viewer projection/event redaction in `projectGameStateForViewer` / `redactEventsForViewer` so Creator devices controlling local seats receive only their owned seats' racks and draws (`myRacks`) while never seeing remote players' secret racks (`allRacks`/`bagCounts` omitted).
   - Server (`src/server/rooms.ts`): updated `START_GAME`, `REMATCH`, `getSnapshotForMember`, and all gameplay intents (`PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `REORDER_RACK`, `BEGIN_ENDING`, `SET_LEFTOVERS`) to materialize `isLocal` seats alongside remote `player` members, authorize turn/rack/ending actions strictly via seat ownership (`memberId === actor.id` with `actor.role === 'player' || player.isLocal`), and reject any Creator attempt to act on a remote logged-in player's turn.
@@ -128,7 +146,8 @@
 - Tests: Added multi-seat projection test (`tests/engine/rack.test.ts`), full hybrid room end-to-end Socket.IO test (`tests/server/protocol.test.ts`), and hybrid privacy-curtain / Blank Waiting Screen UI test (`tests/web/components.test.tsx`). Full verification passed (`tsc --noEmit && eslint .`, 14 Vitest files / 128 tests, `vite build`).
 - Deviations: Recorded `HYBRID-1` in `DECISIONS.md`.
 
-### 2026-12-01  Unified Lobby & Pass-and-Play Milestone 1 (Unified Lobby Screen & Online Local Players Option)
+### 2026-12-01 Unified Lobby & Pass-and-Play Milestone 1 (Unified Lobby Screen & Online Local Players Option)
+
 - Done:
   - Renamed UI mode labels across `strings.ts`, `TopBar.tsx`, `HomeScreen.tsx`, `LobbyScreen.tsx`, `LocalGameScreen.tsx`, and `GameWorkspace.tsx` to **Single-Device** (`/single` with `/local` alias) and **Multi-Device**.
   - Added `LobbyLocalPlayer` on `LobbySettings` (`src/engine/types.ts`), Zod schemas `ADD_LOCAL_PLAYER` / `REMOVE_LOCAL_PLAYER` (`src/protocol/intents.ts`), and authoritative creator-only lobby handlers in `src/server/rooms.ts` (shared 4-player max cap across remote players and local players, case-insensitive name uniqueness across members + local players, combined `SET_TURN_ORDER` validation, and `TRANSFER_HOST` `controllerMemberId` reassignment).
@@ -138,12 +157,14 @@
 - Tests: Added Multi-Device lobby socket tests in `tests/server/protocol.test.ts` and unified Lobby/Single-Device/Multi-Device UI tests in `tests/web/components.test.tsx`; aligned 6 pre-existing/outdated UI tests with the unified Lobby (`Manual`, `Track tiles (racks)`, `Start Game`). Full Vitest suite passes (14 files, 125 tests).
 - Deviations: Recorded `LOBBY-1` in `DECISIONS.md`.
 
-### 2026-11-24  M0-M10
+### 2026-11-24 M0-M10
+
 - Done: Implemented pure engine (`src/engine/`), Zod protocol (`src/protocol/`), authoritative Socket.IO + Express + SQLite backend (`src/server/`, `server.ts`), and full multi-device + offline React UI (`src/web/`) with RTL/Unicode support, timers, tile set library/editor, endgame/results exports, and PWA manifest/icons.
 - Tests: 11 test files (engine layout, Unicode text, tilesets, golden E1-E14 + multipliers, timer math, endgame, reducer undo carry-over, multi-client Socket.IO protocol/permissions/rate limits, tile set REST ownership/409/restart, SQLite event-log persistence, and move entry UX).
 - Deviations: Single-workspace layout (`ENV-1`) and static `public/` PWA assets (`PWA-1`) logged in `DECISIONS.md`.
 
-### 2026-11-25  Full Validation Remediation (16 Findings)
+### 2026-11-25 Full Validation Remediation (16 Findings)
+
 - Done:
   - Fixed production Express 4 SPA fallback (`app.get('*', ...)`), removed stray root SQLite artifacts and updated `.gitignore`.
   - Enforced `>= 1s` timer bounds for `chess`/`fixed` modes, rejected `ADJUST_SCORE` `delta: 0`, deduplicated `CREATE_ROOM`/`JOIN_ROOM` intents, eliminated duplicate `RESUME_SESSION` bursts and cross-room connect races, persisted SQLite transitions before committing in-memory room state, emitted `room_closed` on room expiry, and added stale-bucket pruning to `SlidingWindowLimiter`.
@@ -152,33 +173,39 @@
 - Tests: Expanded `tests/server/` and added `tests/web/components.test.tsx` (DOM, IME, focus, overtime, buffered inputs, tile set editor).
 - Deviations: Documented ESLint/Prettier/RTL (`QA-1`) and single-Node deployment (`OPS-1`) in `DECISIONS.md`.
 
-### 2026-11-26  Session Identity & Timer Banner + Big Board Member Details
+### 2026-11-26 Session Identity & Timer Banner + Big Board Member Details
+
 - Done: Left all server connection mechanics unchanged; integrated the local signed-in player banner (`name`, `id`, `role`, `status`) with the active turn/timer banner in `GameWorkspace.tsx` (visible across Play and Big Screen modes) and surfaced full player/spectator login details (`name`, `(You)`, `id`, `role`, `status`) in `Scoreboard.tsx` (`!compact` Big Screen mode), with centralized labels in `src/web/strings.ts`.
 - Tests: Added component regression test in `tests/web/components.test.tsx` covering the integrated login/timer banner and Big Screen Scoreboard details.
 - Deviations: None.
 
-### 2026-11-26  Fair-Play Move & Host Action Audit Logging
+### 2026-11-26 Fair-Play Move & Host Action Audit Logging
+
 - Done: Updated `MoveHistory.tsx`, `GameWorkspace.tsx` (Big Screen Last Move card), `ResultsView.tsx` (CSV audit export), and `src/web/strings.ts` so host overrides on another player's turn (`MOVE`, `PASS`, `EXCHANGE`, `BEGIN_ENDING`, `SET_LEFTOVERS`) explicitly display `Host override` and the acting host's name, and all host actions (`ADJUST`, `UNDO` with target summary, `SKIP_TURN`, `PAUSE`, `RESUME`, `BEGIN_ENDING`, `CANCEL_ENDING`, `SET_LEFTOVERS`, `FINALIZE`) are logged chronologically for fair-play review.
 - Tests: Added component regression test in `tests/web/components.test.tsx` verifying `MoveHistory`, Big Screen Last Move override attribution, and `ResultsView` CSV audit export.
 - Deviations: None.
 
-### 2026-11-26  Browser-Cached Custom Tile Sets & Auto-Restore
+### 2026-11-26 Browser-Cached Custom Tile Sets & Auto-Restore
+
 - Done: Added validated `localStorage` custom tile-set cache (`src/web/tileSetCache.ts`, capped at 50 LRU entries, excluding built-in presets), preserved optional non-built-in UUIDs with `409` duplicate conflict handling on `POST /api/tilesets` (`src/server/tilesets.ts`), auto-cached creates/edits/views/room-lobby snapshots (`src/web/net/tilesetApi.ts`, `src/web/store/appStore.ts`), removed cache entries on explicit delete, added coalesced auto-restore on Library, Editor (`404` fallback), and Lobby load (`TileSetsScreen.tsx`, `LobbyScreen.tsx`), and surfaced cached custom sets + JSON import persistence in Single-Device Offline Play (`LocalGameScreen.tsx`).
 - Tests: Added deterministic UUID restore / `409` / built-in protection tests in `tests/server/tilesets.test.ts` and browser cache / auto-restore (`Library`, `Editor`, `Lobby`, `409`/`429`, `LocalGameScreen`) tests in `tests/web/components.test.tsx`.
 - Deviations: None.
 
-### 2026-11-26  Letter Distribution Milestone 1 (Engine Rack Ledger, Manual Pool Accounting & Privacy Projection)
+### 2026-11-26 Letter Distribution Milestone 1 (Engine Rack Ledger, Manual Pool Accounting & Privacy Projection)
+
 - Done: Added `DistributionMode` (`'off' | 'manual' | 'auto'`) to `GameSettings`, `LobbySettings`, `UPDATE_SETTINGS`, and `START`; implemented pure rack/pool accounting (`src/engine/rack.ts`), strict rack checks for `MOVE`/`EXCHANGE`, `SET_RACK` and `HOST_SET_RACK` commands and reducer handling, deterministic `UNDO` rack restoration, automatic endgame leftover population on `BEGIN_ENDING`, and server-side per-member `RoomStateSnapshot` privacy projection in `RoomManager.getSnapshotForMember` (players receive only `myRack`, `rackCounts`, `unseenCounts`, `bagTotal`, and redacted opponent rack/exchange events; spectators receive `allRacks`, `bagCounts`, and `bagTotal`). Zero UI changes in Milestone 1.
 - Tests: Added 8 unit/privacy tests in `tests/engine/rack.test.ts` plus multi-client Socket.IO privacy/permission/move/exchange/ending and SQLite persistence tests in `tests/server/protocol.test.ts` and `tests/server/persistence.test.ts`.
 - Deviations: Recorded `RACK-1` in `DECISIONS.md`.
 
-### 2026-11-26  SPEC v1.1 (§14) Alignment & Strict TDD Fixes (Milestone 1)
+### 2026-11-26 SPEC v1.1 (§14) Alignment & Strict TDD Fixes (Milestone 1)
+
 - Status: Approved by user (exception recorded: Step 3 was written after its fix).
 - Done: Finalized `SPEC.md` §§14.1–14.6 and `DECISIONS.md` `RACK-2` (plus Spec-First Gate #1 in `AGENTS.md`). Implemented undoable `SET_RACK` and `HOST_SET_RACK` with strict LIFO room undo and multiset-delta replay (`src/engine/reducer.ts`), rejected `distributionMode: 'auto'` in `startGameCommand` (`src/engine/events.ts`) and `RoomManager` (`src/server/rooms.ts`), and validated `SET_LEFTOVERS` against the remaining unallocated pool with rack sync (`src/engine/events.ts`).
 - Surrender Label: Deferred to Milestone 2 (zero UI changes in Milestone 1).
 - Tests: Added TDD tests in `tests/engine/rack.test.ts` and `tests/server/protocol.test.ts`. All 77 tests pass.
 
-### 2026-11-27  Letter Distribution Milestone 2 (Personal Rack UI, Manual Typing, Big Screen Privacy, Host Override, Manual Exchange & Surrender UX)
+### 2026-11-27 Letter Distribution Milestone 2 (Personal Rack UI, Manual Typing, Big Screen Privacy, Host Override, Manual Exchange & Surrender UX)
+
 - Status: Complete and approved by user.
 - Done:
   - Added Lobby `distributionMode` (`off` vs `manual`) selector and non-host readout (`src/web/screens/LobbyScreen.tsx`), preserving `'off'` as default and keeping `auto` hidden/deferred.
@@ -191,7 +218,8 @@
 - Tests: Added 11 TDD UI tests in `tests/web/components.test.tsx` (all written failing-first before fixes), including 44×44px touch target verification, sorted distribution grid, exhausted-letter quick-tap/typing warnings, and `LocalGameScreen` `turnIndex` + `off`-mode preservation.
 - Deviations: None (`src/engine/` and `src/protocol/` unchanged).
 
-### 2026-11-27  Letter Distribution Milestone 3 (Auto Bag Mode — SPEC §15)
+### 2026-11-27 Letter Distribution Milestone 3 (Auto Bag Mode — SPEC §15)
+
 - Status: Complete, pending user approval.
 - Done:
   - Updated `SPEC.md` §14.1 & added approved §§15.1–15.7 (`DECISIONS.md` `RACK-3`) covering `crypto.randomInt` shuffle via injected pure `RngFn`, `START.bagOrder`, sequential initial deal in player order, `MOVE` automatic top-up (`MOVE.drawn`) with invariant `drawn == bag[0..drawn.length]`, `EXCHANGE` `bag.length >= rackSize` rule + reshuffle into `nextBagOrder`, empty bag + empty rack prompt (no auto-end), strict LIFO `UNDO` restoring exact racks + `bag` order, `SET_RACK`/`HOST_SET_RACK`/`SET_LEFTOVERS` `BAD_REQUEST` rejections, and online-lobby-only `'auto'` exposure.
@@ -201,7 +229,8 @@
 - Tests: Added failing-first tests in `tests/engine/rack.test.ts` (updated Step 4 `'auto'` acceptance + 3 new tests), `tests/server/protocol.test.ts` (updated auto mode socket test + `EXCHANGE < rackSize` test covering initial/reconnect/rematch privacy), and `tests/web/components.test.tsx` (2 new UI suites).
 - Deviations: None.
 
-### 2026-11-28  Letter Distribution Milestone 4 (Offline Distribution & Privacy Curtain — SPEC §17)
+### 2026-11-28 Letter Distribution Milestone 4 (Offline Distribution & Privacy Curtain — SPEC §17)
+
 - Status: Complete, pending user approval.
 - Done:
   - Engine (`src/engine/rack.ts`): added `withLocalStrictRackMetrics` to populate `bagTotal`, `rackCounts`, and active-player `unseenCounts` for strict-rack local games while preserving canonical `racks` and `bag` (leaving `off` mode untouched).
@@ -210,7 +239,8 @@
 - Tests: Updated 2 approved existing assertions (`Milestone 2 UI - LocalGameScreen` reveal click; `Milestone 3 UI - Lobby & LocalGameScreen` offline selector `off/manual/auto`) and added failing-first tests in `tests/engine/rack.test.ts` and `tests/web/components.test.tsx`.
 - Deviations: Privacy curtain covers `RackDock` rather than `RackShelf` per user instruction following the `RackDock` refactor.
 
-### 2026-11-29  Letter Distribution Milestone 5 (Live Rack Reordering & Fixed Draft Slots — SPEC §18)
+### 2026-11-29 Letter Distribution Milestone 5 (Live Rack Reordering & Fixed Draft Slots — SPEC §18)
+
 - Status: Complete, pending user approval.
 - Done:
   - Updated `SPEC.md` §18 with the approved display-only live rack reordering rules and marked M4 completed / M5 in progress in `LETTER_DISTRIBUTION_PLAN.md`.
@@ -222,7 +252,8 @@
 - Tests: Added 5 failing-first M5 tests covering `validateRackReorder`, server multiset/socket-isolation/reset/rate-limit rules (`tests/server/protocol.test.ts`), and fixed draft gaps + Recall action bar + off-turn tap-to-bounce/swap UI (`tests/web/components.test.tsx`).
 - Deviations: None.
 
-### 2026-11-29  Minor Adjustments: Collapsible Banner Leave Room & Cumulative Overtime Penalties
+### 2026-11-29 Minor Adjustments: Collapsible Banner Leave Room & Cumulative Overtime Penalties
+
 - Done:
   - Updated `SPEC.md` §§6.1–6.3 for cumulative overtime tracking across turns, total cumulative penalty UI display, and the collapsible banner Exit/Leave Room button.
   - Added `cumulativeOvertime` to `ClockState` (`src/engine/types.ts`), updated `createInitialClock`, `getProjectedPenalty`, and `applyTurnEndClock` (`src/engine/timer.ts`) to compute incremental turn penalties from cumulative overtime (`ceil(totalOvertime / 60) * penaltyPerMinute`), and preserved `cumulativeOvertime` across pause/resume/ending/undo transitions in `src/engine/reducer.ts`.
@@ -231,22 +262,24 @@
 - Tests: Updated `tests/engine/timer.test.ts` for cumulative multi-turn overtime penalties (chess & fixed) and added component tests in `tests/web/components.test.tsx` for the collapsible `Leave Room` button and `TimerDisplay` cumulative penalty rendering.
 - Deviations: None.
 
-### 2026-11-30  Blank Letter Selection Modal (`SPEC.md` §10.2)
+### 2026-11-30 Blank Letter Selection Modal (`SPEC.md` §10.2)
+
 - Done:
   - Updated `SPEC.md` §10.2 and `DECISIONS.md` to reflect modal blank letter selection across `'off'`, `'manual'`, and `'auto'` modes.
   - Extracted `Popup` from `src/web/components/RackDock.tsx` into `src/web/components/Popup.tsx`, simplified `src/web/components/TilePalette.tsx`, and rendered the unified blank letter chooser inside `Popup` in `src/web/screens/GameWorkspace.tsx`.
 - Tests: Updated blank-tile test assertions and added strict-rack cancel & `'off'`-mode modal tests in `tests/web/components.test.tsx`.
 - Deviations: None.
 
-### 2026-11-30  Host Rack vs. Host Override Controls (`SPEC.md` §19)
+### 2026-11-30 Host Rack vs. Host Override Controls (`SPEC.md` §19)
+
 - Done:
   - Added `SPEC.md` §19 (and cross-referenced in §14.2) specifying that in strict-rack modes (`manual`, `auto`), the host's personal rack (`RackDock`: tile placement, `Submit Move`, `Pass`, `Exchange`) is strictly for the host's own turn, while host overrides use `HostBubbles` / Host Controls.
   - Updated `GameWorkspace.tsx` (`canAct`) to require `isMyTurn` in strict-rack modes and updated `RoomManager` (`src/server/rooms.ts`) to reject out-of-turn `PLAY_MOVE`, `PASS`, and `EXCHANGE` intents from non-active hosts in strict-rack modes (`NOT_YOUR_TURN` / `FORBIDDEN`), while keeping `SKIP_TURN` and `'off'`-mode overrides intact.
 - Tests: Added failing-first tests in `tests/web/components.test.tsx` and `tests/server/protocol.test.ts` verifying both UI disabling and server enforcement.
 - Deviations: None.
 
-### 2026-11-30  Specification Archive (`SPEC.v1.0.md`) & Systematic Consolidation (`SPEC.md`)
+### 2026-11-30 Specification Archive (`SPEC.v1.0.md`) & Systematic Consolidation (`SPEC.md`)
+
 - Done: Archived the pre-tidy `SPEC.md` verbatim to `SPEC.v1.0.md` and rewrote `SPEC.md` into a 13-section feature-organized specification consolidating v1.0 (§§1–13), `manual` (§14), `auto` (§15), deferred v1.3 (§16), M4 offline/curtain (§17), M5 live reorder/draft slots (§18), host rack vs. host override separation (§19), cumulative overtime, collapsible banner Leave Room, unified blank modal, and `DECISIONS.md` entries (`ENV-1`, `PWA-1`, `QA-1`, `OPS-1`, `RACK-1..3`, `UNSPEC-1`).
 - Audited: Flagged specification conflicts (D19 vs. `BUILTIN_ARABIC_SET`, `LocalGameScreen` `'rtl'` vs. `'builtin-ar-100'` mismatch, D1 vs. §19, legacy `RackShelf`/`HostControls` vs. `RackDock`/`HostBubbles`/`HostCtlModal`, kicked member history attribution, `UNDO` replay interaction) and unimplemented items (v1.3 deferred `ADJUST_TIME`/`ADJUST_MOVE`, phone auto-zoom on tap, Playwright E2E, offline custom `scorelessTurnLimit` setting).
 - Deviations: Documentation-only change; no source code or tests modified.
-

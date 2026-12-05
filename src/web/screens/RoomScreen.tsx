@@ -98,9 +98,7 @@ export const RoomScreen: React.FC = () => {
             ...(challengerId ? {challengerId} : {}),
           })
         }
-        onResolveManualChallenge={(valid) =>
-          sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})
-        }
+        onResolveManualChallenge={(valid) => sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})}
       />
     );
   }
@@ -126,7 +124,9 @@ export const RoomScreen: React.FC = () => {
   const activePlayer = activeGame.players[activeGame.turnIndex];
   const isOwnedActive = Boolean(activePlayer && myPlayers.some((p) => p.id === activePlayer.id));
   const needsPassAndPlayCurtain =
-    myPlayers.length >= 2 && isStrictRackMode(activeGame.settings.distributionMode) && isOwnedActive;
+    myPlayers.length >= 2 &&
+    isStrictRackMode(activeGame.settings.distributionMode) &&
+    isOwnedActive;
   const startEv = activeGame.events[0];
   const currentTurnUnlocked = Boolean(
     unlockedTurnRef &&
@@ -168,9 +168,7 @@ export const RoomScreen: React.FC = () => {
           ...(challengerId ? {challengerId} : {}),
         })
       }
-      onResolveManualChallenge={(valid) =>
-        sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})
-      }
+      onResolveManualChallenge={(valid) => sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})}
       onPause={() => sendIntent({type: 'PAUSE'})}
       onResume={() => sendIntent({type: 'RESUME'})}
       onUndo={() => sendIntent({type: 'UNDO'})}
@@ -181,9 +179,7 @@ export const RoomScreen: React.FC = () => {
       onAdjustTime={(playerId, remainingSeconds) =>
         sendIntent({type: 'ADJUST_TIME', playerId, remainingSeconds})
       }
-      onAdjustMove={(targetSeq, tiles) =>
-        sendIntent({type: 'ADJUST_MOVE', targetSeq, tiles})
-      }
+      onAdjustMove={(targetSeq, tiles) => sendIntent({type: 'ADJUST_MOVE', targetSeq, tiles})}
       onEndGame={(declaredBy) => sendIntent({type: 'BEGIN_ENDING', declaredBy})}
       onProposeEarlyEnding={() => sendIntent({type: 'PROPOSE_EARLY_ENDING'})}
       onVoteEarlyEnding={(accept) => sendIntent({type: 'VOTE_EARLY_ENDING', accept})}

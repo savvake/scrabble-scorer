@@ -164,120 +164,120 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = ''}) => {
             <p className="text-xs text-slate-600">{STRINGS.home.multiDeviceSubtitle}</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Create Room */}
-          <form
-            onSubmit={handleCreate}
-            className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between gap-5"
-          >
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-2 text-slate-900">
-                <Users className="w-4 h-4 text-emerald-800" aria-hidden="true" />
-                <h2 className="font-display text-lg font-bold">{STRINGS.home.createTitle}</h2>
+            {/* Create Room */}
+            <form
+              onSubmit={handleCreate}
+              className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between gap-5"
+            >
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center gap-2 text-slate-900">
+                  <Users className="w-4 h-4 text-emerald-800" aria-hidden="true" />
+                  <h2 className="font-display text-lg font-bold">{STRINGS.home.createTitle}</h2>
+                </div>
+
+                <label className="block text-sm font-medium text-slate-700">
+                  {STRINGS.home.yourName}
+                  <input
+                    type="text"
+                    required
+                    maxLength={24}
+                    value={createName}
+                    onChange={(e) => setCreateName(e.target.value)}
+                    placeholder="e.g. Host Laptop"
+                    className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none"
+                  />
+                </label>
+
+                <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={playingToo}
+                    onChange={(e) => setPlayingToo(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-800"
+                  />
+                  <span>{STRINGS.home.playingToo}</span>
+                </label>
               </div>
 
-              <label className="block text-sm font-medium text-slate-700">
-                {STRINGS.home.yourName}
-                <input
-                  type="text"
-                  required
-                  maxLength={24}
-                  value={createName}
-                  onChange={(e) => setCreateName(e.target.value)}
-                  placeholder="e.g. Host Laptop"
-                  className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none"
-                />
-              </label>
+              <button
+                type="submit"
+                disabled={creating}
+                className="w-full min-h-[44px] rounded-lg border border-emerald-950 bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {creating ? 'Creating…' : STRINGS.home.createAction}
+              </button>
+            </form>
 
-              <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={playingToo}
-                  onChange={(e) => setPlayingToo(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-800"
-                />
-                <span>{STRINGS.home.playingToo}</span>
-              </label>
-            </div>
-
-            <button
-              type="submit"
-              disabled={creating}
-              className="w-full min-h-[44px] rounded-lg border border-emerald-950 bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            {/* Join Room */}
+            <form
+              onSubmit={handleJoin}
+              className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between gap-5"
             >
-              {creating ? 'Creating…' : STRINGS.home.createAction}
-            </button>
-          </form>
+              <div className="flex flex-col gap-4">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  {STRINGS.home.joinTitle}
+                </h2>
 
-          {/* Join Room */}
-          <form
-            onSubmit={handleJoin}
-            className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between gap-5"
-          >
-            <div className="flex flex-col gap-4">
-              <h2 className="font-display text-lg font-bold text-slate-900">
-                {STRINGS.home.joinTitle}
-              </h2>
+                <label className="block text-sm font-medium text-slate-700">
+                  {STRINGS.home.roomCode}
+                  <input
+                    type="text"
+                    required
+                    maxLength={5}
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                    placeholder="ABCDE"
+                    className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono text-base tracking-widest uppercase text-slate-900 focus:border-emerald-800 focus:outline-none"
+                  />
+                </label>
 
-              <label className="block text-sm font-medium text-slate-700">
-                {STRINGS.home.roomCode}
-                <input
-                  type="text"
-                  required
-                  maxLength={5}
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder="ABCDE"
-                  className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono text-base tracking-widest uppercase text-slate-900 focus:border-emerald-800 focus:outline-none"
-                />
-              </label>
+                <label className="block text-sm font-medium text-slate-700">
+                  {STRINGS.home.yourName}
+                  <input
+                    type="text"
+                    required
+                    maxLength={24}
+                    value={joinName}
+                    onChange={(e) => setJoinName(e.target.value)}
+                    placeholder="e.g. Maya"
+                    className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none"
+                  />
+                </label>
 
-              <label className="block text-sm font-medium text-slate-700">
-                {STRINGS.home.yourName}
-                <input
-                  type="text"
-                  required
-                  maxLength={24}
-                  value={joinName}
-                  onChange={(e) => setJoinName(e.target.value)}
-                  placeholder="e.g. Maya"
-                  className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none"
-                />
-              </label>
-
-              <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-300 bg-slate-100 p-1">
-                <button
-                  type="button"
-                  onClick={() => setJoinRole('player')}
-                  className={`min-h-[40px] rounded-md text-xs font-semibold transition-colors cursor-pointer border ${
-                    joinRole === 'player'
-                      ? 'border-slate-400 bg-white text-slate-950 shadow-xs'
-                      : 'border-transparent text-slate-700 hover:border-slate-300 hover:bg-slate-200/50'
-                  }`}
-                >
-                  {STRINGS.home.joinAsPlayer}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setJoinRole('spectator')}
-                  className={`min-h-[40px] rounded-md text-xs font-semibold transition-colors cursor-pointer border ${
-                    joinRole === 'spectator'
-                      ? 'border-slate-400 bg-white text-slate-950 shadow-xs'
-                      : 'border-transparent text-slate-700 hover:border-slate-300 hover:bg-slate-200/50'
-                  }`}
-                >
-                  {STRINGS.home.joinAsSpectator}
-                </button>
+                <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-300 bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setJoinRole('player')}
+                    className={`min-h-[40px] rounded-md text-base font-semibold transition-colors cursor-pointer ${
+                      joinRole === 'player'
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'border-transparent text-slate-700 hover:border-slate-300 hover:bg-slate-200/50'
+                    }`}
+                  >
+                    {STRINGS.home.joinAsPlayer}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setJoinRole('spectator')}
+                    className={`min-h-[40px] rounded-md text-base font-semibold transition-colors cursor-pointer border ${
+                      joinRole === 'spectator'
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'border-transparent text-slate-700 hover:border-slate-300 hover:bg-slate-200/50'
+                    }`}
+                  >
+                    {STRINGS.home.joinAsSpectator}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={joining}
-              className="w-full min-h-[44px] rounded-lg border border-slate-900 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              {joining ? 'Joining…' : STRINGS.home.joinAction}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={joining}
+                className="w-full min-h-[44px] rounded-lg border border-slate-900 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {joining ? 'Joining…' : STRINGS.home.joinAction}
+              </button>
+            </form>
           </div>
         </section>
       </div>

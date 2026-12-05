@@ -1370,14 +1370,16 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     const bobId = j2Res.ok ? j2Res.data!.memberId : '';
 
     // 1. Non-creator cannot add local players
-    expect(
-      await emitIntent(p2Sock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest 1'}),
-    ).toMatchObject({ok: false, code: 'FORBIDDEN'});
+    expect(await emitIntent(p2Sock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest 1'})).toMatchObject({
+      ok: false,
+      code: 'FORBIDDEN',
+    });
 
     // 2. Rejects duplicate name matching connected member (case-insensitive)
-    expect(
-      await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'bob'}),
-    ).toMatchObject({ok: false, code: 'NAME_TAKEN'});
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'bob'})).toMatchObject({
+      ok: false,
+      code: 'NAME_TAKEN',
+    });
 
     // 3. Creator adds two local players -> 4 players total (Alice, Bob, Guest 1, Guest 2)
     const add1Wait = waitForState(
@@ -1394,9 +1396,10 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     expect(add1Snap.lobbySettings.turnOrder).toContain(guest1.id);
 
     // Rejects duplicate name matching existing local player
-    expect(
-      await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'guest 1'}),
-    ).toMatchObject({ok: false, code: 'NAME_TAKEN'});
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'guest 1'})).toMatchObject({
+      ok: false,
+      code: 'NAME_TAKEN',
+    });
 
     // Remote join colliding with local player name is also rejected
     expect(
@@ -1419,9 +1422,10 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     const guest2 = add2Snap.lobbySettings.localPlayers![1]!;
 
     // 4. Shared 4-player cap blocks 5th player via ADD_LOCAL_PLAYER, JOIN_ROOM player, or SET_MEMBER_ROLE
-    expect(
-      await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest 3'}),
-    ).toMatchObject({ok: false, code: 'ROOM_FULL'});
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest 3'})).toMatchObject({
+      ok: false,
+      code: 'ROOM_FULL',
+    });
     expect(
       await emitIntent(p4Sock, {
         type: 'JOIN_ROOM',
@@ -1450,10 +1454,7 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
       await emitIntent(hostSock, {type: 'SET_TURN_ORDER', playerIds: [hostId, bobId]}),
     ).toMatchObject({ok: false, code: 'BAD_REQUEST'});
 
-    const orderWait = waitForState(
-      hostSock,
-      (s) => s.lobbySettings.turnOrder[0] === guest2.id,
-    );
+    const orderWait = waitForState(hostSock, (s) => s.lobbySettings.turnOrder[0] === guest2.id);
     expect(
       await emitIntent(hostSock, {
         type: 'SET_TURN_ORDER',
@@ -1507,9 +1508,9 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     if (!cRes.ok || !cRes.data) throw new Error('create failed');
     const {roomCode} = cRes.data;
 
-    expect(
-      await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest 1'}),
-    ).toMatchObject({ok: true});
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest 1'})).toMatchObject({
+      ok: true,
+    });
     const bobJoin = await emitIntent<{memberId: string}>(bobSock, {
       type: 'JOIN_ROOM',
       code: roomCode,
@@ -1523,9 +1524,9 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
       hostSock,
       (s) => (s.lobbySettings.localPlayers?.length ?? 0) === 2,
     );
-    expect(
-      await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest 2'}),
-    ).toMatchObject({ok: true});
+    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Guest 2'})).toMatchObject({
+      ok: true,
+    });
     const lobbySnap = await add2Wait;
     const guest1 = lobbySnap.lobbySettings.localPlayers![0]!;
     const guest2 = lobbySnap.lobbySettings.localPlayers![1]!;
@@ -1594,17 +1595,11 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
       }),
     ).toMatchObject({ok: false, code: 'FORBIDDEN'});
 
-    const bobRackWait = waitForState(
-      bobSock,
-      (s) => (s.game?.myRacks?.[bobId]?.length ?? 0) === 2,
-    );
-    const hostPostRackWait = waitForState(
-      hostSock,
-      (s) => s.game?.rackCounts?.[bobId] === 2,
-    );
-    expect(
-      await emitIntent(bobSock, {type: 'SET_RACK', symbols: ['Q', 'Z']}),
-    ).toMatchObject({ok: true});
+    const bobRackWait = waitForState(bobSock, (s) => (s.game?.myRacks?.[bobId]?.length ?? 0) === 2);
+    const hostPostRackWait = waitForState(hostSock, (s) => s.game?.rackCounts?.[bobId] === 2);
+    expect(await emitIntent(bobSock, {type: 'SET_RACK', symbols: ['Q', 'Z']})).toMatchObject({
+      ok: true,
+    });
     const [bobSnapAfterRack, hostSnapAfterRack] = await Promise.all([
       bobRackWait,
       hostPostRackWait,
@@ -1673,9 +1668,9 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
 
     // Ending & leftovers + Rematch with local seats
     const endingWait = waitForState(hostSock, (s) => s.game?.status === 'ending');
-    expect(
-      await emitIntent(hostSock, {type: 'BEGIN_ENDING', declaredBy: guest1.id}),
-    ).toMatchObject({ok: true});
+    expect(await emitIntent(hostSock, {type: 'BEGIN_ENDING', declaredBy: guest1.id})).toMatchObject(
+      {ok: true},
+    );
     await endingWait;
 
     // Creator can set leftovers for Guest 2, blocked for Bob; Bob sets Bob's leftovers
@@ -1773,9 +1768,9 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     const multiCode = multiCreate.data!.roomCode;
     const aliceId = multiCreate.data!.memberId;
 
-    expect(await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Proxy Guest'})).toMatchObject(
-      {ok: true},
-    );
+    expect(
+      await emitIntent(hostSock, {type: 'ADD_LOCAL_PLAYER', name: 'Proxy Guest'}),
+    ).toMatchObject({ok: true});
     const bobJoin = await emitIntent<{memberId: string}>(bobSock, {
       type: 'JOIN_ROOM',
       code: multiCode,
@@ -2007,9 +2002,9 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     await afterM3Wait;
 
     // Non-host cannot call ADJUST_MOVE
-    expect(
-      await emitIntent(bobSock, {type: 'ADJUST_MOVE', targetSeq: 2, tiles: []}),
-    ).toMatchObject({ok: false, code: 'FORBIDDEN'});
+    expect(await emitIntent(bobSock, {type: 'ADJUST_MOVE', targetSeq: 2, tiles: []})).toMatchObject(
+      {ok: false, code: 'FORBIDDEN'},
+    );
 
     // Host adjusts active player (Alice) time in Fixed mode to 150s
     const afterTimeWait = waitForState(
@@ -2081,7 +2076,10 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
         distributionMode: 'auto',
       }),
     ).toMatchObject({ok: true});
-    const autoStartWait = waitForState(hostSock, (s) => s.game?.settings.distributionMode === 'auto');
+    const autoStartWait = waitForState(
+      hostSock,
+      (s) => s.game?.settings.distributionMode === 'auto',
+    );
     expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
     await autoStartWait;
     expect(
@@ -2089,5 +2087,3 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     ).toMatchObject({ok: false, code: 'BAD_REQUEST'});
   });
 });
-
-

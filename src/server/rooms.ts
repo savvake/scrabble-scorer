@@ -436,9 +436,7 @@ export class RoomManager {
       room.game &&
       (room.game.status === 'in_progress' || room.game.status === 'paused')
     ) {
-      if (
-        this.resolveEarlyEndingConsensus(room, room.earlyEndingVote.proposedByMemberId, nowMs)
-      ) {
+      if (this.resolveEarlyEndingConsensus(room, room.earlyEndingVote.proposedByMemberId, nowMs)) {
         return true;
       }
     }
@@ -772,10 +770,7 @@ export class RoomManager {
             }
           } else if (requiresDict) {
             return {
-              ack: err(
-                'BAD_REQUEST',
-                'Select a dictionary before enabling Dictionary Judge.',
-              ),
+              ack: err('BAD_REQUEST', 'Select a dictionary before enabling Dictionary Judge.'),
             };
           }
           nextChallenge = normalizedChallenge;
@@ -881,10 +876,7 @@ export class RoomManager {
           existingLocal.some((lp) => lp.name.toLowerCase() === lower)
         ) {
           return {
-            ack: err(
-              'NAME_TAKEN',
-              `The name "${nameCheck.name}" is already taken in this room.`,
-            ),
+            ack: err('NAME_TAKEN', `The name "${nameCheck.name}" is already taken in this room.`),
           };
         }
         const totalPlayers =
@@ -1139,8 +1131,7 @@ export class RoomManager {
           }
         } else {
           const active = room.game.players[room.game.turnIndex];
-          player =
-            active && isOwned(active) ? active : room.game.players.find((p) => isOwned(p));
+          player = active && isOwned(active) ? active : room.game.players.find((p) => isOwned(p));
           if (!player) {
             return {
               ack: err(
@@ -1205,8 +1196,7 @@ export class RoomManager {
           }
         } else {
           const active = room.game.players[room.game.turnIndex];
-          player =
-            active && isOwned(active) ? active : room.game.players.find((p) => isOwned(p));
+          player = active && isOwned(active) ? active : room.game.players.find((p) => isOwned(p));
           if (!player) {
             return {
               ack: err(
@@ -1367,9 +1357,7 @@ export class RoomManager {
           if (active && isControlled(active) && active.id !== moverId) {
             challengerId = active.id;
           } else {
-            const firstOwned = room.game.players.find(
-              (p) => isControlled(p) && p.id !== moverId,
-            );
+            const firstOwned = room.game.players.find((p) => isControlled(p) && p.id !== moverId);
             if (firstOwned) {
               challengerId = firstOwned.id;
             } else {
@@ -1659,7 +1647,10 @@ export class RoomManager {
         }
         if (!room.game || room.game.status !== 'finished') {
           return {
-            ack: err('WRONG_PHASE', 'Returning to the lobby is only available after a game finishes.'),
+            ack: err(
+              'WRONG_PHASE',
+              'Returning to the lobby is only available after a game finishes.',
+            ),
           };
         }
         const nextVersion = room.version + 1;

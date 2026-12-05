@@ -29,7 +29,10 @@ export const TopBar: React.FC<TopBarProps> = ({hidden = false}) => {
           {STRINGS.appName}
         </Link>
 
-        <nav className="flex items-center gap-5 sm:gap-7 overflow-x-auto" aria-label="Main navigation">
+        <nav
+          className="flex items-center gap-5 sm:gap-7 overflow-x-auto"
+          aria-label="Main navigation"
+        >
           <Link to="/" className={navLinkClass(location.pathname === '/')}>
             {STRINGS.nav.home}
           </Link>

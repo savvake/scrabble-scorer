@@ -12,11 +12,7 @@ interface ScoreboardProps {
   compact?: boolean;
 }
 
-export const Scoreboard: React.FC<ScoreboardProps> = ({
-  game,
-  clockOffsetMs,
-  compact = false,
-}) => {
+export const Scoreboard: React.FC<ScoreboardProps> = ({game, clockOffsetMs, compact = false}) => {
   const activePlayer = game.players[game.turnIndex];
 
   if (compact) {

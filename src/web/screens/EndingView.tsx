@@ -56,10 +56,10 @@ export const EndingView: React.FC<EndingViewProps> = ({
   });
   const canChallengeFinal = Boolean(
     game.challengeWindow &&
-      !game.pendingChallenge &&
-      onRaiseChallenge &&
-      controllableChallengers.length > 0 &&
-      (challengeRemainingSec === null || challengeRemainingSec > 0),
+    !game.pendingChallenge &&
+    onRaiseChallenge &&
+    controllableChallengers.length > 0 &&
+    (challengeRemainingSec === null || challengeRemainingSec > 0),
   );
 
   const handleChallengeFinal = () => {

@@ -10,6 +10,7 @@
 ---
 
 ## Table of Contents
+
 1. [Product Overview & Modes](#1-product-overview--modes)
 2. [Glossary & Coordinate Model](#2-glossary--coordinate-model)
 3. [Roles, Permissions & Host Controls](#3-roles-permissions--host-controls)
@@ -29,11 +30,12 @@
 ## 1. Product Overview & Modes
 
 > **Status:** ⚠️ conflict. Game type is still implemented as offline Quick Play and lobby, not `gameType`.
-> *Updated in v1.4: Added `gameType`, folded `manual` into `distributionMode: 'off'` as `trackTiles`, removed Offline Quick Play, added §1.3.*
+> _Updated in v1.4: Added `gameType`, folded `manual` into `distributionMode: 'off'` as `trackTiles`, removed Offline Quick Play, added §1.3._
 
 A browser-first scorekeeper and companion app for **Scrabble** games. Players enter moves on an on-screen 15×15 mirror of the board; the authoritative engine detects all words formed, calculates premiums and bonuses, and tracks turn clocks and cumulative overtime penalties.
 
 ### 1.1 Game Types and Modes
+
 > **Status:** ⚠️ conflict (same as §1).
 
 - **`gameType: 'single'`:** runs entirely in the browser. No server, no room code, no logged-in players. All players are proxy players. Autosaved to browser storage after every action. JSON export and import for backup.
@@ -41,12 +43,15 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 - `gameType` is chosen first on the home screen, then `distributionMode`. Both are fixed at creation. A game cannot switch between game types **[D23]**.
 
 **Modes** (display labels: §12.1):
+
 - **`distributionMode: 'off'`** (default): physical board. Optional `trackTiles` (boolean, default `false`). When `trackTiles: true`, the app tracks racks and bag counts, hard-validates moves and exchanges against racks, and auto-fills endgame leftovers. When `trackTiles: false`, only soft warnings apply **[D6]**.
 - **`distributionMode: 'auto'`**: digital bag. Tile tracking is always on. Deals initial racks sequentially (`min(rackSize, bag)`), auto-draws replacement tiles on `MOVE`, handles `EXCHANGE` reshuffles when `bag.length >= rackSize`, and keeps bag order secret.
-- *Transition note (remove in Milestone 1):* the code today still accepts `distributionMode: 'manual'`, which means `distributionMode: 'off'` with `trackTiles: true`. Migration: existing `manual` rooms become `off` with `trackTiles: true` **[D22]**.
+- _Transition note (remove in Milestone 1):_ the code today still accepts `distributionMode: 'manual'`, which means `distributionMode: 'off'` with `trackTiles: true`. Migration: existing `manual` rooms become `off` with `trackTiles: true` **[D22]**.
 
 ### 1.2 In Scope & Out of Scope
+
 **In Scope:**
+
 - Multi Device rooms with 5-character code, share link, QR code, and persistent session reconnect.
 - Single Device games in the browser, with autosave, export, and import.
 - Standard 15×15 board with automatic cross-word detection, premiums, blanks, and bingo bonus.
@@ -55,6 +60,7 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 - Host interventions, strict LIFO undo, manual score adjustment, endgame settlement (`FINALIZE`), rankings, and UTF-8 JSON / BOM CSV audit exports.
 
 **Out of Scope:**
+
 - Dictionary word validation and formal challenge adjudication (optional Lobby rules; honor system + host Undo remains available when Challenges are `Off` **[D3]**).
 - User accounts, passwords, login flows, or public matchmaking **[D8]**.
 - Custom board dimensions or non-symmetric premium layout editors **[D16]**.
@@ -64,6 +70,7 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 - Switching a game between `gameType` values **[D23]**.
 
 ### 1.3 What is Identical and What Differs
+
 - **Identical in both game types, in every mode:** scoring, move validation, timers, undo, endgame, and finalizing.
 - **Differs by design:**
   - **Who can see whose racks:** In `gameType: 'multi'`, the server hides logged-in players' racks from others. In `gameType: 'single'`, a shared handoff hides racks between turns instead.
@@ -76,26 +83,27 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 ## 2. Glossary & Coordinate Model
 
 > **Status:** ❔ not yet checked. New terms (Logged-in player, Proxy player) ⏳.
-> *Updated in v1.4: Added logged-in player, proxy player, and tile-tracking terms.*
+> _Updated in v1.4: Added logged-in player, proxy player, and tile-tracking terms._
 
-| Term | Definition |
-|---|---|
-| **Room** | A `gameType: 'multi'` session identified by a 5-character code, holding members, lobby settings, and one active game at a time. |
-| **Member** | A connected or disconnected `multi` session identity: `{ id, name, role, isHost, connected }`. |
-| **Logged-in player** | A player who joined from their own device; their turns are theirs alone. |
-| **Proxy player** | A player added and named by the host with no device; controlled by the host. |
-| **Player** | Either a logged-in player or a proxy player in turn order. |
-| **Spectator** | A logged-in member with `role: 'spectator'` (view only, typically a Big Screen laptop/TV). |
-| **Host** | The logged-in member with `isHost: true` (or the device operator in `gameType: 'single'`). **`isHost` is independent of `role`** (may be a player or a spectator). |
-| **Tile tracking on** | `distributionMode: 'auto'`, or `distributionMode: 'off'` with `trackTiles: true`. |
-| **Move** | 1 to `rackSize` new tiles placed onto empty board cells in a single turn. |
-| **Run / Word** | A maximal horizontal or vertical sequence of occupied cells; a **Word** is a run of length ≥ 2. |
-| **Scoreless turn** | `PASS`, `EXCHANGE`, or `SKIP_TURN`. |
-| **Tile set** | Definition of symbols, counts, points, blanks, `rackSize`, `bingoBonus`, `locale`, and `direction`. |
-| **Symbol** | A tile face: 1–3 grapheme clusters, NFC-normalized and locale-uppercased (e.g. `A`, `ب`, `CH`). Blank tiles use `?` in racks/leftovers. |
-| **Direction** | `'ltr'` or `'rtl'` on a tile set; sets horizontal reading order, board column mirroring, and entry flow. |
+| Term                 | Definition                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Room**             | A `gameType: 'multi'` session identified by a 5-character code, holding members, lobby settings, and one active game at a time.                                    |
+| **Member**           | A connected or disconnected `multi` session identity: `{ id, name, role, isHost, connected }`.                                                                     |
+| **Logged-in player** | A player who joined from their own device; their turns are theirs alone.                                                                                           |
+| **Proxy player**     | A player added and named by the host with no device; controlled by the host.                                                                                       |
+| **Player**           | Either a logged-in player or a proxy player in turn order.                                                                                                         |
+| **Spectator**        | A logged-in member with `role: 'spectator'` (view only, typically a Big Screen laptop/TV).                                                                         |
+| **Host**             | The logged-in member with `isHost: true` (or the device operator in `gameType: 'single'`). **`isHost` is independent of `role`** (may be a player or a spectator). |
+| **Tile tracking on** | `distributionMode: 'auto'`, or `distributionMode: 'off'` with `trackTiles: true`.                                                                                  |
+| **Move**             | 1 to `rackSize` new tiles placed onto empty board cells in a single turn.                                                                                          |
+| **Run / Word**       | A maximal horizontal or vertical sequence of occupied cells; a **Word** is a run of length ≥ 2.                                                                    |
+| **Scoreless turn**   | `PASS`, `EXCHANGE`, or `SKIP_TURN`.                                                                                                                                |
+| **Tile set**         | Definition of symbols, counts, points, blanks, `rackSize`, `bingoBonus`, `locale`, and `direction`.                                                                |
+| **Symbol**           | A tile face: 1–3 grapheme clusters, NFC-normalized and locale-uppercased (e.g. `A`, `ب`, `CH`). Blank tiles use `?` in racks/leftovers.                            |
+| **Direction**        | `'ltr'` or `'rtl'` on a tile set; sets horizontal reading order, board column mirroring, and entry flow.                                                           |
 
 ### Coordinate System
+
 - Coordinates are zero-indexed `{ r, c }` (`0 <= r, c < 15`), where `r` increases top-to-bottom and `c` increases **along the set's reading direction**:
   - For `'ltr'`, `c = 0` is on the visual **left**.
   - For `'rtl'`, `c = 0` is on the visual **right** (rendered via CSS `dir="rtl"`).
@@ -106,17 +114,19 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 ## 3. Roles, Permissions & Host Controls
 
 > **Status:** ⚠️ conflict. Host rules still differ by mode. Proxy players ⏳.
-> *Updated in v1.4: Unified permissions across all modes, added proxy players, and prohibited host turn actions on logged-in players' turns.*
+> _Updated in v1.4: Unified permissions across all modes, added proxy players, and prohibited host turn actions on logged-in players' turns._
 
 **Mode never changes permissions [D21].** The rules below apply in `distributionMode: 'off'` (with or without `trackTiles`) and `distributionMode: 'auto'` alike.
 
 ### 3.1 Member Types
+
 - **Logged-in player:** joined from their own device. Their turns are theirs alone.
 - **Proxy player:** added and named by the host, no device. The host can create proxies at any time, from nothing, in the lobby or during play **[D20]**. (In `gameType: 'single'`, all players are proxy players.)
 - **Host:** the logged-in member with `isHost` (or the device operator in `gameType: 'single'`). May also be a player, or a spectator.
 - **Spectator:** logged-in, view only.
 
 ### 3.2 Unified Permissions & Rack Rules
+
 - **Turn actions (`PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `REORDER_RACK` on own rack):** allowed for the logged-in player on their own turn, and for the host on a proxy player's turn. Anyone else is rejected with `FORBIDDEN`. **The host can never act on a logged-in player's turn.** (`SET_RACK` when `trackTiles: true` and `REORDER_RACK` when tile tracking is on are also allowed off-turn by that player's controller on their own rack.)
 - **Host interventions (any turn, any player):** `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `ADJUST_TIME` (`chess` and `fixed` timer modes), `ADJUST_MOVE` (`off` and `manual` / `trackTiles: true` modes; disabled in `auto`), `BEGIN_ENDING`, `CANCEL_ENDING`, `FINALIZE`, `KICK`, `TRANSFER_HOST`, lobby settings, `START_GAME`, `REMATCH`, `BACK_TO_LOBBY`.
 - **Ending & Early Ending Voting:** A logged-in player may declare their own finisher end with `BEGIN_ENDING { declaredBy: self }` ("Out of tiles"); the host may declare `BEGIN_ENDING { declaredBy }` for a proxy player, or trigger `BEGIN_ENDING {}` (no finisher) directly from Host Controls / Scoreless banner. In addition, any connected player-controlling member (or host) may propose an **Early Ending** vote (`PROPOSE_EARLY_ENDING`) via the HUD banner. The vote targets all currently connected devices that control at least one player (plus the proposer if host spectator); passive spectators and disconnected devices never block consensus. Every eligible connected device confirms or declines (`VOTE_EARLY_ENDING { accept }`); unanimous connected confirmation (or `1` device when no other player devices are connected) appends `BEGIN_ENDING {}` ("Early Ending", no finisher), while any decline cancels the vote. `SET_LEFTOVERS` is entered by the player's controller: the logged-in player for themselves, the host for proxies.
@@ -133,9 +143,10 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 ## 4. Room Lifecycle & User Flows
 
 > **Status:** 🔧 partial. Start rule (2–4 total) ✅. Home screen order ⏳. Single Device placeholders ⏳. Multi Device no placeholders ⏳.
-> *Updated in v1.4: Home screen order (`gameType`, then `distributionMode`, then `trackTiles`), Single Device placeholder slots, 2–4 total player rule.*
+> _Updated in v1.4: Home screen order (`gameType`, then `distributionMode`, then `trackTiles`), Single Device placeholder slots, 2–4 total player rule._
 
 ### 4.1 Create & Join
+
 > **Status:** ⏳ not started (home screen order).
 
 - **Home screen, in order:**
@@ -151,6 +162,7 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
      - Joining while a game is already active (`status !== 'lobby'`) is restricted to **Spectator** unless resuming via an existing `sessionToken`.
 
 ### 4.2 Lobby (`status: 'lobby'`)
+
 > **Status:** 🔧 partial. Start rule ✅. Single Device placeholders ⏳.
 
 - **Multi Device:** Displays large room code, scannable QR code, copyable join link, member list with role/host/connection badges, and **Leave Room** button.
@@ -165,11 +177,13 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 - **Start Game:** Requires **2 to 4 players total, counting logged-in and proxy players** **[D7]**. The host may be a spectator, so a Multi Device lobby can start with the host alone plus proxies. Server (or browser state in Single Device) snapshots the chosen `TileSet` into the `START` event.
 
 ### 4.3 Active Play (`in_progress` / `paused`)
+
 - Active player's controller (the logged-in player on their own device, or the host for a proxy player) places tiles on the board, inspects live word & score preview, and submits (`PLAY_MOVE`), or chooses `PASS` / `EXCHANGE`.
 - In `gameType: 'multi'`, the server validates rules, appends event, updates SQLite before committing memory state, and broadcasts role-projected snapshots to all members.
 - Host may create proxy players or issue host interventions: `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `ADJUST_TIME`, `ADJUST_MOVE`, `HOST_SET_RACK` (proxy players only, when `trackTiles: true`), `KICK`, `TRANSFER_HOST`, or `BEGIN_ENDING`.
 
 ### 4.4 Reconnect & Leaving
+
 - **Multi Device:** Client stores `{ roomCode, sessionToken }` in `localStorage`. Refreshing or reconnecting emits `RESUME_SESSION`; disconnecting never auto-pauses the clock and keeps member identity intact. Members may exit an online room via **Leave Room** in the Lobby.
 - **Single Device:** Autosaved to browser storage after every action, with JSON export and import for backup.
 
@@ -178,9 +192,10 @@ A browser-first scorekeeper and companion app for **Scrabble** games. Players en
 ## 5. Board, Tile Sets & Multilingual/RTL Rules
 
 > **Status:** ❔ not yet checked. Check D19 (Arabic built-in set) against §5.2 when audited.
-> *Updated in v1.4: Single Device replaces the offline reference in §5.4.*
+> _Updated in v1.4: Single Device replaces the offline reference in §5.4._
 
 ### 5.1 Standard 15×15 Board Layout
+
 Premium squares apply only to **newly placed tiles** in the current turn. Center `(7, 7)` is a **DW** star. Must ship as pure data and satisfy symmetry tests under horizontal flip, vertical flip, and transpose:
 
 - **TW (8):** `(0,0) (0,7) (0,14) (7,0) (7,14) (14,0) (14,7) (14,14)`
@@ -189,13 +204,15 @@ Premium squares apply only to **newly placed tiles** in the current turn. Center
 - **DL (24):** `(0,3) (0,11) (2,6) (2,8) (3,0) (3,7) (3,14) (6,2) (6,6) (6,8) (6,12) (7,3) (7,11) (8,2) (8,6) (8,8) (8,12) (11,0) (11,7) (11,14) (12,6) (12,8) (14,3) (14,11)`
 
 ### 5.2 Built-In Tile Sets
+
 - **English (100)** (`id: 'builtin-en-100'`, `locale: 'en'`, `direction: 'ltr'`, `rackSize: 7`, `bingoBonus: 50`, `blanks: 2` @ 0 pts):
   `A 9/1, B 2/3, C 2/3, D 4/2, E 12/1, F 2/4, G 3/2, H 2/4, I 9/1, J 1/8, K 1/5, L 4/1, M 2/3, N 6/1, O 8/1, P 2/3, Q 1/10, R 6/1, S 4/1, T 6/1, U 4/1, V 2/4, W 2/4, X 1/8, Y 2/4, Z 1/10`
-  *(Required test invariants: total tiles = **100**; total letter points = **187**.)*
+  _(Required test invariants: total tiles = **100**; total letter points = **187**.)_
 - **Arabic (100-official)** (`id: 'builtin-ar-100'`, `locale: 'ar'`, `direction: 'rtl'`, `rackSize: 7`, `bingoBonus: 50`, `blanks: 2` @ 0 pts): seeded alongside `builtin-en-100` in SQLite and exported in `src/engine/tileset.ts` (`UNSPEC-1`).
-  *(Conflict note: Decision **[D19]** states only English (100) is built in; see Section 13 and the conflict report.)*
+  _(Conflict note: Decision **[D19]** states only English (100) is built in; see Section 13 and the conflict report.)_
 
 ### 5.3 Unicode & Tile Set Validation Rules
+
 - **Model:** `{ id, name, version: 1, builtIn?, locale, direction: 'ltr' | 'rtl', tiles: { symbol, count, points }[], blanks, rackSize, bingoBonus }` (server adds `revision, createdAt, updatedAt, canEdit`).
 - **Symbol rules [D18]:**
   - Trimmed, NFC-normalized, locale-uppercased (`toLocaleUpperCase(locale)`, e.g. `tr` `i -> İ`; falls back to root locale if unknown).
@@ -206,6 +223,7 @@ Premium squares apply only to **newly placed tiles** in the current turn. Center
 - **Limits:** `name` 1–40 graphemes; 1–120 distinct symbols; at least one tile with `count >= 1`; `count` integer `0..99`; `points` integer `0..99`; `blanks` `0..10`; `rackSize` `1..10`; `bingoBonus` `0..200`; `locale` accepted by `Intl.getCanonicalLocales`; JSON payload ≤ 32 KB.
 
 ### 5.4 Shared Library, Ownership, Caching & Import/Export
+
 - **SQLite Library:** Shared across all hosts; built-in sets are read-only (duplicate to edit). Running games use a frozen `TileSet` snapshot from `START`.
 - **Anonymous Ownership [D17]:** Browser generates a 128-bit `ownerKey` stored in `localStorage` (`scrabble.ownerKey.v1`) and sent in `X-Owner-Key`. Server stores SHA-256 hash; only matching owners may `PUT` (`If-Match: <revision>`, returning `409` on mismatch) or `DELETE`.
 - **Limits:** Max 500 custom sets total, 50 per owner key, 10 writes/min per IP.
@@ -217,12 +235,14 @@ Premium squares apply only to **newly placed tiles** in the current turn. Center
 ## 6. Turn Rules, Scoring & Event Log
 
 > **Status:** ✅ done.
-> *Updated in v1.4: Mode references use `distributionMode` and `trackTiles`.*
+> _Updated in v1.4: Mode references use `distributionMode` and `trackTiles`._
 
 ### 6.1 Move Input & Validation Order
+
 ```ts
-type PlacedTile = { r: number; c: number; symbol: string; blank: boolean };
+type PlacedTile = {r: number; c: number; symbol: string; blank: boolean};
 ```
+
 Every move MUST be rejected with the **first** failing code in this exact order:
 
 1. `NO_TILES`: 0 tiles placed
@@ -239,10 +259,12 @@ Every move MUST be rejected with the **first** failing code in this exact order:
 12. `NO_WORD_FORMED`: no run of length ≥ 2 contains a new tile
 
 **Post-validation checks:**
+
 - When `distributionMode: 'off'` with `trackTiles: false`: emit soft warnings (`SYMBOL_OVER_COUNT`, `BLANK_OVER_COUNT`) without blocking **[D6]**.
 - When tile tracking is on (`distributionMode: 'auto'`, or `'off'` with `trackTiles: true`): hard-reject with `INVALID_MOVE` if `racks[playerId]` lacks any non-blank `symbol` or sufficient `'?'` blanks.
 
 ### 6.2 Word Finding & Scoring
+
 - **Words:** Multi-tile moves form the main-axis run (containing all new tiles) plus every perpendicular run of length ≥ 2 through a new tile. Single-tile moves check both axes for runs ≥ 2. Words are deduplicated by `(axis, startCell)` and concatenated in logical order (increasing `c` horizontally, increasing `r` vertically).
 - **Formula:**
   ```
@@ -269,6 +291,7 @@ Every move MUST be rejected with the **first** failing code in this exact order:
   - Additional required tests: `x4` (two DWs), `x9` (two TWs), `x6` (DW+TW), one tile forming two cross-words, and single tile scoring both axes.
 
 ### 6.3 Event Log & State Folding (`foldEvents`)
+
 All state transitions append immutable `GameEvent` records; current `GameState` is deterministically folded from `[START, ...events]`:
 
 - `START`: `{ settings, players, firstPlayerIndex, bagOrder? }`
@@ -279,7 +302,7 @@ All state transitions append immutable `GameEvent` records; current `GameState` 
 - `SET_RACK` / `HOST_SET_RACK`: `{ playerId, symbols, tileCount?, byMemberId }`
 - `ADJUST`: `{ playerId, delta /* non-zero int */, reason /* 1..200 chars */, byMemberId }`
 - `ADJUST_TIME`: `{ playerId, seconds /* int 0..7200 */, previousSeconds?, byMemberId }`
-- `ADJUST_MOVE`: `{ targetSeq, playerId, previousWords, newWords, previousScore, newScore, cleared?, byMemberId }` *(audit log record appended alongside atomic in-place update of affected effective `MOVE` event(s))*
+- `ADJUST_MOVE`: `{ targetSeq, playerId, previousWords, newWords, previousScore, newScore, cleared?, byMemberId }` _(audit log record appended alongside atomic in-place update of affected effective `MOVE` event(s))_
 - `UNDO`: `{ targetSeq, byMemberId }`
 - `PAUSE` / `RESUME`: `{ byMemberId }`
 - `BEGIN_ENDING`: `{ declaredBy?, byMemberId }`
@@ -288,16 +311,19 @@ All state transitions append immutable `GameEvent` records; current `GameState` 
 - `FINALIZE`: `{ byMemberId }`
 
 **Turn rotation & scoreless counter:**
+
 - `MOVE`, `PASS`, `EXCHANGE`, `SKIP_TURN` advance `turnIndex = (turnIndex + 1) % players.length` and increment `turnNumber`.
 - `PASS`, `EXCHANGE`, `SKIP_TURN` increment `consecutiveScoreless`; `MOVE` resets it to `0`. Reaching `scorelessTurnLimit` triggers a banner only (never auto-ends **[D11]**).
 
 **Move Adjustment (`ADJUST_MOVE`) Rules:**
+
 - Host-only during `in_progress`, `paused`, or `ending` in `'off'` (`trackTiles: false` or `true` / `'manual'`) modes; **disabled (`BAD_REQUEST`) in `distributionMode: 'auto'`**.
 - Targets any effective (non-undone) `MOVE` and accepts `0..rackSize` normalized `PlacedTile` entries (`0` tiles clears/voids the move to empty `"nothing"` with `words = []`, `score = 0`, `bingo = false`). Supports repositioning `(r, c)`, swapping non-blank symbols, and toggling `blank: true ↔ false`.
 - **Strict Counting Across All Modes:** Enforces strict `TileSet` inventory limits (`SYMBOL_OVER_COUNT` / `BLANK_OVER_COUNT` are hard errors even when `trackTiles: false`) plus full rack & pool conservation when `trackTiles: true` (`'manual'`).
 - **Atomic Replay & In-Place Update:** Replays deterministically from `START`, re-validating and re-scoring the target `MOVE` and every subsequent effective `MOVE`/`EXCHANGE`/`SET_RACK`/`HOST_SET_RACK`/`SET_LEFTOVERS` (retaining each turn's original `elapsedSeconds` and `penalty`). If any turn or rack check fails, rejects atomically (`INVALID_MOVE` / `BAD_REQUEST`) naming the first failing turn (`Move #<seq> (<Player>)`) and changes nothing. On success, updates affected `MOVE` event(s) in-place and appends the `ADJUST_MOVE` audit log event.
 
 ### 6.4 Undo Rules (Strict LIFO)
+
 - **Undoable events:** `MOVE`, `PASS`, `EXCHANGE`, `SKIP_TURN`, `ADJUST`, and (when `trackTiles: true`) `SET_RACK` and `HOST_SET_RACK` **[D2, RACK-2]**.
 - **Strict LIFO:** `UNDO` always targets the latest effective (non-undone) undoable event; no target sequence picker. Undone events remain in `events` (listed in `undoneSeqs`) and are rendered struck-through with who undid them.
 - **Non-undoable events:** `START`, `PAUSE`, `RESUME`, `ADJUST_TIME`, `ADJUST_MOVE`, `BEGIN_ENDING`, `CANCEL_ENDING`, `SET_LEFTOVERS`, `FINALIZE`, and `UNDO` itself.
@@ -311,21 +337,24 @@ All state transitions append immutable `GameEvent` records; current `GameState` 
 ## 7. Tile Distribution, Racks, Bag & Privacy
 
 > **Status:** 🔧 partial. All rules ✅ except the Single Device pass-and-play cover (§7.5) ⏳.
-> *Updated in v1.4: Rack rules apply when tile tracking is on. Proxy visibility in §7.4. Offline curtain replaced by Pass-and-Play Handoff (§7.5).*
+> _Updated in v1.4: Rack rules apply when tile tracking is on. Proxy visibility in §7.4. Offline curtain replaced by Pass-and-Play Handoff (§7.5)._
 
 ### 7.1 Pool & Accounting (`src/engine/rack.ts`)
+
 - When tile tracking is on, total available pool = `tileSet` multiset minus tiles currently on `board`.
 - `EXCHANGE` rules when tile tracking is on:
   - **`distributionMode: 'off'` with `trackTiles: true`:** `symbols` (`1..rackSize`) MUST exist in `racks[playerId]`, and `symbols.length <= bagTotal` (`sum(tileSet - board - allRacks)`). Consumed symbols return to the unallocated pool; replacement tiles are then entered via `SET_RACK` (allowed on any turn while `in_progress` or `paused`).
   - **`distributionMode: 'auto'`:** `EXCHANGE` is allowed **only when `bag.length >= tileSet.rackSize`** (default 7). Draw `symbols.length` tiles from the front of `bag`, add returned `symbols` to the remaining bag, and Fisher-Yates shuffle into `nextBagOrder` via injected `rng` (`crypto.randomInt` on the Multi Device server; rejection-sampled `crypto.getRandomValues` in Single Device).
 
 ### 7.2 Auto Deal Lifecycle (`distributionMode: 'auto'`)
+
 - **Start / Rematch:** Shuffle full flattened `tileSet` multiset into `START.bagOrder`; deal sequentially `min(rackSize, deck.length)` tiles to each player in `players` order (`0..n-1`); remainder stays in `bag`.
 - **After `MOVE`:** Draw `min(tiles.length, rackSize - rackAfterPlay.length, bag.length)` from the front of `bag` and store in `MOVE.drawn`.
 - **Forbidden in `auto`:** `SET_RACK`, `HOST_SET_RACK`, and `SET_LEFTOVERS` MUST be rejected with `BAD_REQUEST`.
 - **Out of Tiles Auto-Prompt (`manual` / `auto`):** When a `MOVE` in `'manual'` (`trackTiles: true`) or `'auto'` leaves `bagTotal === 0 && racks[lastMove.playerId].length === 0`, auto-open the dismissible **"Out of tiles"** confirmation modal explicitly naming the finishing player (`"<Name> is out of tiles."`, `Cancel` + `Out of tiles` → `BEGIN_ENDING { declaredBy: lastMove.playerId }`), remaining visible even after `turnIndex` advances or a shared-device privacy curtain activates (never transitions automatically).
 
 ### 7.3 Live Rack Reordering & Fixed Draft Slots
+
 - **Display-only state:** When tile tracking is on, a player's visual rack slot order is stored transiently in server memory (`rackOrders`) / client local state. It is **not** persisted to SQLite events, not undoable, lost on server restart, and reset when the player's rack mutates (`MOVE`, `EXCHANGE`, `SET_RACK`, `HOST_SET_RACK`, `SET_LEFTOVERS`, `REMATCH`).
 - **Rate limit:** `REORDER_RACK` enforces exact multiset equality (`validateRackReorder`) and a 5 req/sec per-player sliding-window limit; `rack_order` broadcasts only to that player and spectators.
 - **Fixed Draft Slots & Tap Rules (Rules 1–3):**
@@ -336,23 +365,28 @@ All state transitions append immutable `GameEvent` records; current `GameState` 
   - **Off-turn:** Tapping rack tiles always bounces/swaps so players can organize their rack while waiting.
 
 ### 7.4 Snapshot Projection
+
 - **Multi Device:** Unchanged (`bag`, `START.bagOrder`, and `EXCHANGE.nextBagOrder` stripped from all client snapshots and exports; logged-in players receive only own `myRack`, `rackCounts`, `unseenCounts`, `bagTotal`, and redacted opponent events; spectators receive open `allRacks`, `rackCounts`, `bagCounts`, `bagTotal`, and unredacted events), **except proxy players' racks are visible to the host and spectators**.
 - **Single Device:** No snapshots, so nothing to redact.
 
 ### 7.5 Pass-and-Play Handoff
+
 > **Status:** ⏳ not started (cover). Draft handling ⏳.
 
 A handoff applies whenever the next turn is taken on a shared device **[D24]**:
+
 - **`gameType: 'single'`:** every turn.
 - **`gameType: 'multi'`:** only when the active player is a proxy and the host's device plays that turn. Logged-in players never see a handoff on their own phones.
 
 **Cover & Lock Behavior:**
+
 - Between turns, a full-screen cover hides the whole game: `"Pass to <Name>. Tap when ready."` Nothing from the previous turn is visible, including board, draft, scores, and undo history.
 - The handoff re-locks on any turn change, any undo that changes the active turn, a rematch, and page reload.
 - A **Hide** button lets the current player re-lock mid-turn.
 - On a shared device's Big Screen view, open racks are masked as face-down tile counts.
 
 **Draft Handling:**
+
 - The outgoing player's draft is saved against their name. The incoming player's draft starts empty.
 - A saved draft restores when that player's next turn begins, including fixed rack slots when `trackTiles: true`.
 - A saved draft is discarded silently if the board changed since it was saved (undo, host action, or another player's move). No notice.
@@ -366,7 +400,11 @@ A handoff applies whenever the next turn is taken on a shared device **[D24]**:
 
 ```ts
 type TimerMode = 'none' | 'chess' | 'fixed';
-interface TimerSettings { mode: TimerMode; seconds: number; penaltyPerMinute: number }
+interface TimerSettings {
+  mode: TimerMode;
+  seconds: number;
+  penaltyPerMinute: number;
+}
 interface ClockState {
   banks: Record<PlayerId, number>;
   turnStartedAtMs: number | null;
@@ -374,9 +412,11 @@ interface ClockState {
   cumulativeOvertime: Record<PlayerId, number>;
 }
 ```
+
 Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `penaltyPerMinute` = **10** **[D5]** (`seconds >= 1` for timed modes; `0..7200` allowed).
 
 ### 8.1 Cumulative Overtime Math (Pure, Injected `nowMs`)
+
 - `elapsed(now) = carrySeconds + (turnStartedAtMs !== null ? max(0, (now - turnStartedAtMs) / 1000) : 0)`
 - `allowed = (mode === 'chess') ? banks[active] : (mode === 'fixed') ? seconds : Infinity`
 - `turnOvertime(now) = max(0, elapsed - allowed)`
@@ -384,17 +424,20 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 - `projectedPenalty(active, now) = totalOvertime <= 0 || penaltyPerMinute <= 0 ? 0 : ceil(totalOvertime / 60) * penaltyPerMinute`
 
 **On turn end (`MOVE` / `PASS` / `EXCHANGE` / `SKIP_TURN`):**
+
 1. `newCumulative = prevCumulative + turnOvertime`
-2. `penalty = computePenalty(newCumulative) - computePenalty(prevCumulative)` *(incremental penalty for this turn event, deducted from player's score)*
-3. In `chess` mode: `banks[active] = max(0, banks[active] - elapsed)` *(clamped at 0 so overtime is never penalized twice)*.
+2. `penalty = computePenalty(newCumulative) - computePenalty(prevCumulative)` _(incremental penalty for this turn event, deducted from player's score)_
+3. In `chess` mode: `banks[active] = max(0, banks[active] - elapsed)` _(clamped at 0 so overtime is never penalized twice)_.
 4. Next player begins with `carrySeconds = 0`, `turnStartedAtMs = event.atMs`.
 
 **Required unit tests:**
+
 - **Chess (60 s bank, 10/min):** Turn 1 uses 130 s → overtime 70 s → `ceil(70/60) * 10 = -20`, bank = `0`. Turn 2 uses 45 s → cumulative 115 s → total `ceil(115/60) * 10 = 20`, incremental turn penalty = `0`.
 - **Fixed (120 s, 10/min):** 120 s → `0`; 121 s → `-10`; 241 s → `-30`.
 - **Pause/Resume:** Pausing at 30 s freezes `carrySeconds = 30, turnStartedAtMs = null`; resuming adds post-resume time onto `carrySeconds` and preserves `cumulativeOvertime`.
 
 ### 8.2 Clock Sync, Expiry & Display
+
 - Server broadcasts `serverNowMs` on every `state` snapshot; clients compute `offset = serverNowMs - Date.now()` and tick every **250 ms**. Only the server computes authoritative event penalties.
 - Timer expiry **MUST NOT** auto-skip turns **[D5]**; overtime counts upward in red alongside the player's **total cumulative penalty** `(-N pts)` (shown even when paused in overtime).
 - Optional **10s Cue** audio toggle (`useTenSecondAudioCue`): emits a gentle 660 Hz tone once per turn when remaining time hits `<= 10 s`.
@@ -408,20 +451,23 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 ## 9. Endgame & Final Scoring
 
 > **Status:** ✅ done.
-> *Updated in v1.4: Surrender and leftover controllers unified; leftover rules keyed on `trackTiles`.*
+> _Updated in v1.4: Surrender and leftover controllers unified; leftover rules keyed on `trackTiles`._
 
 ### 9.1 Triggering Ending (`status: 'ending'`)
+
 - **Out of tiles (Finisher):** Consistently labeled **"Out of tiles"** across modals, ending controls, Ending view, and history. Declared via `BEGIN_ENDING { declaredBy }`. Auto-opens on a move that leaves `bagTotal === 0 && rack.length === 0` in `'manual'` (`trackTiles: true`) and `'auto'` (identifying `lastEffectiveMove.playerId` even after turn rotation on shared devices), or via the board's `Flag` / `Crown` action once `bagTotal === 0` (and in untracked `'off'` mode via HUD controls defaulting to the most recent mover on shared devices with an optional player selector).
 - **Early Ending (No Finisher):** Consistently labeled **"Early Ending"**. Declared via `BEGIN_ENDING {}` (`declaredBy` omitted), where every player subtracts their own remaining tiles. Triggered either directly by the Host (Host Controls or Scoreless banner) or via the always-present **Early Ending** (`Flag`) button in the HUD banner across all modes, which runs a unanimous device-level vote (`PROPOSE_EARLY_ENDING` / `VOTE_EARLY_ENDING`) in Multi-Device rooms (or immediate table confirmation when 0 other player devices are connected).
 - **Scoreless Limit Banner:** Reached when `consecutiveScoreless >= scorelessTurnLimit` (`> 0`); informs host without auto-ending **[D11]**.
 - **Clock & Cancel:** Entering `'ending'` pauses the clock (`carrySeconds` preserved); `CANCEL_ENDING` returns to `'in_progress'` and resumes the clock.
 
 ### 9.2 Leftovers & `FINALIZE` (`status: 'finished'`)
+
 - **`distributionMode: 'off'`, `trackTiles: false`:** Leftovers start empty `[]`; each player's controller (logged-in player for self, host for proxy players) may enter `SET_LEFTOVERS` (`0..20` symbols from active set, `?` = 0 pts).
 - **`distributionMode: 'off'`, `trackTiles: true`:** `BEGIN_ENDING` auto-populates `ending.leftovers[playerId]` from `racks[playerId]`. `SET_LEFTOVERS` (controller: logged-in player for self, host for proxy players) and `HOST_SET_RACK` (proxy players only) remain editable (`0..rackSize`), validate against `tileSet - board - otherPlayersRacks`, and keep `racks[playerId]` synced.
 - **`distributionMode: 'auto'`:** `BEGIN_ENDING` auto-populates `ending.leftovers[playerId]` from `racks[playerId]`; `SET_LEFTOVERS` is rejected (`BAD_REQUEST`).
 
 **Final Score Calculation (`FINALIZE`):**
+
 - Let `leftoverPoints(p)` = sum of tile values in `ending.leftovers[p]` (`'?'` = 0). Unfinished active turn is discarded without overtime penalty.
 - If a **finisher `f`** (`declaredBy`) is set:
   - Every `p !== f`: `finalScore(p) = baseScore(p) - leftoverPoints(p)` (`finisherBonus = 0`).
@@ -432,6 +478,7 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 - **Worked Example (required test):** `A: 300, B: 280, C: 250`. `A` declares out; `B` holds `{ Q, I, ? }` (11 pts); `C` holds `{ E }` (1 pt). Result: `A = 312`, `B = 269`, `C = 249`.
 
 ### 9.3 Exports, Rematch & Back to Lobby
+
 - **JSON Export:** Uses `stripBagSecretsFromGame(game)` so `bag`, `START.bagOrder`, and `EXCHANGE.nextBagOrder` are never leaked.
 - **CSV Export:** UTF-8 **with BOM (`\uFEFF`)** for spreadsheet compatibility; outputs Final Rankings table plus full chronological Audit Log (`Seq, Type, Player, ByMember, Details, Score, Penalty, Status`) including `HOST_SET_RACK`, `ADJUST_TIME`, `ADJUST_MOVE`, and `Host override` attributions.
 - **Rematch & Back to Lobby (Host-Only):** On `ResultsView` (`status: 'finished'`), both Single Device and Multi Device expose identical host-only **Rematch (Reset Scores)** (restarts a fresh game immediately with identical settings and turn order, shuffling a new `bagOrder` when `distributionMode: 'auto'`) and **Back to Lobby** (`BACK_TO_LOBBY` in `multi` clears persisted room events and sets `game: null` so all members return to Lobby with `lobbySettings`, `members`, and local/proxy players preserved; `single` clears the active local game to return to its Lobby).
@@ -441,9 +488,10 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 ## 10. UI Architecture & Accessibility
 
 > **Status:** ⏳ not started overall. §10.2 🔧 partial.
-> *Updated in v1.4: `/single` replaces `/local`; dock selection keyed on `trackTiles`/`auto`; `HostBubbles` vs. `HostCtlModal` split clarified.*
+> _Updated in v1.4: `/single` replaces `/local`; dock selection keyed on `trackTiles`/`auto`; `HostBubbles` vs. `HostCtlModal` split clarified._
 
 ### 10.1 Routes & Views
+
 > **Status:** ⏳ not started (`/single` route, dock condition).
 
 - `/` (`HomeScreen`), `/single` (`gameType: 'single'`; `/local` removed), `/r/:code` (`RoomScreen`, `gameType: 'multi'`), `/tilesets` (`TileSetsLibraryScreen`), `/tilesets/new` & `/tilesets/:id` (`TileSetEditorScreen`), `/dictionaries` (`DictionariesScreen`), plus standalone UI fixture preview routes (`/preview`, `/preview2`).
@@ -454,6 +502,7 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
   - **Screen Parity:** All non-lobby screens (`GameWorkspace`, `EndingView`, `ResultsView`) render identical UI across `gameType: 'single'` and `gameType: 'multi'`; Multi-Device-specific room code, connected device list, member IDs, roles, and room-management actions (`Make Host`, `Kick`, `Leave Room`) appear only in `LobbyScreen`.
 
 ### 10.2 Top Sticky Panel & Host Controls
+
 > **Status:** ✅ done.
 
 - **Integrated Status & Turn Banner:** Combines player/turn indicator with active turn/overtime timer (`YOUR TURN` / `Waiting on ...` / `Paused`), `10s Cue` audio toggle, View toggle, and a **collapsible details section** containing turn status, distribution mode, and ending actions (`Out of tiles` in untracked mode, `Early Ending`). Room code, role, member ID, and connected/offline badges are omitted outside the Lobby so Single Device and Multi Device share identical gameplay UI.
@@ -462,6 +511,7 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
   - Modal (`HostCtlModal`) keeps **all accordion sections collapsed by default** when opened generically (`focusSection: 'all'`), opening only the targeted section when launched from a specific bubble (`rack`, `end`). Sections cover: **Edit Rack** (when `trackTiles: true`), **Adjust Score** (`reason` + integer `delta`), **Adjust Time** (`chess` & `fixed` timer modes, using `-1m`, `-10s`, `+10s`, `+1m` steps clamped to `0..7200`), **Adjust Move** (non-`auto` modes, opening the interactive replica-`Board` + `TilePalette` modal editor, also launchable from effective `MOVE` rows in `MoveHistory`), and **End Game**.
 
 ### 10.3 Move Entry & Modals
+
 > **Status:** ⏳ not started (44px removal and Reorder Rack toggle removal in code).
 
 - **Board Cursor & Primary Action Slot:** Tap empty cell → sets cursor (`along` along set direction by default; tapping cursor cell toggles `along` ↔ `down`). Typing (hardware or IME `compositionend`) or tapping tiles places at cursor and advances, skipping occupied cells. `Backspace` removes the last draft tile; tapping a draft tile removes it. Board offers manual **Zoom Board / Fit Board** (`660px` scrollable view) with automatic centering (`useBoardCenter`). Next to **Recall Draft (`Undo2`)**, the board bottom bar's single right-hand primary action slot switches cleanly across 4 alternatives (`flag` = tracked mode with `bagTotal === 0` and held/post-draft rack = `0`, `submit` = valid staged draft): `Pass` (`!flag && !submit`), `Submit` (`!flag && submit`), `Flag` ("Out of tiles", `flag && !submit`), and `Crown` (submits move + auto-opens "Out of tiles", `flag && submit`).
@@ -471,6 +521,7 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 - **Unified Blank Modal (`Popup`):** Across `off` and `auto`, tapping the palette `?` button, pressing `?` on the keyboard, or tapping a rack `?` tile opens a shared `Popup` modal to pick the represented symbol from the active tile set; blank tiles render outlined/distinct with `0` points.
 
 ### 10.4 Accessibility, Typography, Bidi & PWA
+
 > **Status:** ⏳ not started (44px wording removal).
 
 - Centralized English strings in `src/web/strings.ts` **[D9]**.
@@ -483,9 +534,10 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 ## 11. Data Model, Protocol, Persistence & NFRs
 
 > **Status:** ❔ not yet checked. `trackTiles` and `gameType` fields ⏳.
-> *Updated in v1.4: `DistributionMode` is `'off' | 'auto'`; added `trackTiles` and `gameType`; Single Device vs. Multi Device persistence.*
+> _Updated in v1.4: `DistributionMode` is `'off' | 'auto'`; added `trackTiles` and `gameType`; Single Device vs. Multi Device persistence._
 
 ### 11.1 Core Types (`src/engine/types.ts`)
+
 - `GameType = 'single' | 'multi'`
 - `DistributionMode = 'off' | 'auto'`
 - `GameStatus = 'lobby' | 'in_progress' | 'paused' | 'ending' | 'finished'`
@@ -494,12 +546,15 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 - `GameState` includes `{ status, settings, players, board, scores, turnIndex, turnNumber, consecutiveScoreless, clock, lastMoveSeq, events, undoneSeqs, myRack?, allRacks?, racks?, rackCounts?, bag?, bagCounts?, unseenCounts?, bagTotal?, ending?, result? }`.
 
 ### 11.2 Socket.IO Protocol (`src/protocol/`)
+
 All client intents are validated via `zod` (`IntentSchema`) and acknowledged `{ ok: true, data? }` or `{ ok: false, code, message, details? }`:
+
 - **Intents:** `CREATE_ROOM`, `JOIN_ROOM`, `RESUME_SESSION`, `UPDATE_SETTINGS`, `SET_MEMBER_ROLE`, `SET_TURN_ORDER`, `ADD_PROXY` `{ name }`, `REMOVE_PROXY` `{ proxyId }`, `START_GAME`, `PLAY_MOVE`, `PASS`, `EXCHANGE`, `SET_RACK`, `HOST_SET_RACK`, `REORDER_RACK`, `PAUSE`, `RESUME`, `UNDO`, `SKIP_TURN`, `ADJUST_SCORE`, `ADJUST_TIME`, `ADJUST_MOVE`, `RAISE_CHALLENGE` `{ targetSeq, challengerId? }`, `RESOLVE_MANUAL_CHALLENGE` `{ valid }`, `BEGIN_ENDING`, `PROPOSE_EARLY_ENDING`, `VOTE_EARLY_ENDING` `{ accept }`, `CANCEL_ENDING`, `FINALIZE`, `SET_LEFTOVERS`, `KICK`, `TRANSFER_HOST`, `REMATCH`, `BACK_TO_LOBBY`.
 - **Error codes:** `BAD_REQUEST`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_TAKEN`, `FORBIDDEN`, `WRONG_PHASE`, `NOT_YOUR_TURN`, `INVALID_MOVE`, `RATE_LIMITED`, `NOT_ENOUGH_PLAYERS`.
 - **Server pushes:** `state` (`RoomStateSnapshot` with `version, serverNowMs, roomCode, me, members, game, lobbySettings, earlyEndingVote?`), `rack_order` (`{ playerId, symbols }`), `kicked`, `room_closed`.
 
 ### 11.3 REST API (`/api/tilesets`, `/api/dictionaries`)
+
 - `GET /api/tilesets?locale=&q=` (summaries with `canEdit`)
 - `GET /api/tilesets/:id`
 - `POST /api/tilesets` (requires `X-Owner-Key`, optional non-built-in UUID)
@@ -512,6 +567,7 @@ All client intents are validated via `zod` (`IntentSchema`) and acknowledged `{ 
 - Status codes: `400`, `403`, `404`, `409`, `413`, `429`.
 
 ### 11.4 Persistence, Limits & Architecture
+
 - **Persistence:**
   - **`gameType: 'single'`:** browser storage (`localStorage` for game/lobby autosave; IndexedDB for offline custom/built-in dictionaries), with JSON export/import for backup.
   - **`gameType: 'multi'`:** SQLite WAL (`better-sqlite3`) on the server.
@@ -529,18 +585,19 @@ All client intents are validated via `zod` (`IntentSchema`) and acknowledged `{ 
 ## 12. Naming Convention
 
 > **Status:** ⏳ not started (§12.1 labels not yet matched in `strings.ts`).
-> *Updated in v1.4: Added §12.1 display-label table. Rules everywhere use identifiers; labels appear only here.*
+> _Updated in v1.4: Added §12.1 display-label table. Rules everywhere use identifiers; labels appear only here._
 
 ### 12.1 Display Labels (Display Only)
+
 Rules in this spec use code identifiers only. UI text comes from this table, and `src/web/strings.ts` must match it. Display labels carry no rule meaning.
 
-| Identifier | UI label | Meaning |
-|---|---|---|
-| `gameType: 'single'` | Single Device | No server, one browser |
-| `gameType: 'multi'` | Multi Device | Server, room code |
-| `distributionMode: 'off'`, `trackTiles: false` | Manual | Physical board, no tile tracking |
-| `distributionMode: 'off'`, `trackTiles: true` | Manual with rack | Physical board, tile tracking |
-| `distributionMode: 'auto'` | Auto | Digital bag |
+| Identifier                                     | UI label         | Meaning                          |
+| ---------------------------------------------- | ---------------- | -------------------------------- |
+| `gameType: 'single'`                           | Single Device    | No server, one browser           |
+| `gameType: 'multi'`                            | Multi Device     | Server, room code                |
+| `distributionMode: 'off'`, `trackTiles: false` | Manual           | Physical board, no tile tracking |
+| `distributionMode: 'off'`, `trackTiles: true`  | Manual with rack | Physical board, tile tracking    |
+| `distributionMode: 'auto'`                     | Auto             | Digital bag                      |
 
 Scoring-mode wording in the UI follows the same table: "Manual" and "Auto" appear under the label "scoring mode", and "Manual with rack" is offered only when "Manual" is chosen.
 
@@ -548,52 +605,53 @@ Scoring-mode wording in the UI follows the same table: "Manual" and "Auto" appea
 
 ## 13. Approved Decisions Ledger
 
-> *Updated in v1.4: D7 updated; D20–D24 added; M4 Offline superseded by D23 and D24; D1 superseded by D20.*
+> _Updated in v1.4: D7 updated; D20–D24 added; M4 Offline superseded by D23 and D24; D1 superseded by D20._
 
 ### 13.1 Core Specification Decisions (`D1`–`D24`)
 
-| ID | Topic | Approved Decision | Notes / Cross-Ref |
-|---|---|---|---|
-| **D1** | Move entry authority | *(Superseded by D20)* Mover enters on own device; host acts only for proxy players | See §3 and D20. |
-| **D2** | Undo authority | Host only | Strict LIFO (§6.4). |
-| **D3** | Word validation | None (honor system + host Undo) | — |
-| **D4** | Tile set storage | Server-side shared SQLite library + JSON import/export + game-start snapshot | Client also caches custom sets locally (§5.4). |
-| **D5** | Overtime penalty | Per started minute × rate (default 10/min), cumulative across turns; never auto-skips | Defaults: chess 1500 s, fixed 120 s (§8.1). |
-| **D6** | Over-count tiles | Soft warning in `off` mode when `trackTiles` is `false` | Hard block against tracked rack when `trackTiles: true` or `auto` (§6.1). |
-| **D7** | Room size | **2 to 4 players total, counting logged-in and proxy players. Up to 20 spectators.** | Updated in v1.4. |
-| **D8** | Accounts | None | Anonymous session tokens & owner keys. |
-| **D9** | UI language | English UI chrome centralized in `strings.ts`; game content supports any Unicode script & RTL | Display naming convention in §12.1. |
-| **D10** | Exchange detail | Optional `tileCount` when `trackTiles` is `false` | Required `symbols` array when `trackTiles: true` or `auto` (§7.1). |
-| **D11** | Scoreless limit | Banner only; host decides whether to end | — |
-| **D12** | Turn order | Join order; host can reorder or randomize in lobby | — |
-| **D13** | Room expiry | 24 h with no connected members | — |
-| **D14** | Confirmations | Pass and Exchange confirm; Submit has no confirm (Host Undo covers errors) | Host `Skip Turn` bubble acts immediately. |
-| **D15** | Hosting | Single Node process (Express + Socket.IO + SQLite) | `OPS-1` |
-| **D16** | RTL semantics | Mirrors board, sets reading order & entry direction; scores unchanged | — |
-| **D17** | Library access | Public read; edit/delete via hashed browser `ownerKey` | — |
-| **D18** | Symbol rules | Active-set symbols only, exact NFC string match, 1–3 graphemes, Unicode L/M/N only, marks preserved | Changed from v1.0 draft default. |
-| **D19** | Built-in sets | Only English (100) built in; other languages user-created | **Conflict:** `BUILTIN_ARABIC_SET` (`builtin-ar-100`) is also seeded in code (`UNSPEC-1`). |
-| **D20** | Proxy players | **Proxy players are named players with no device, created and acted for by the host. Supersedes the old D1 entry rule.** | §3.1, §3.2 |
-| **D21** | Permission invariance | **Mode never changes permissions.** | §3 |
-| **D22** | Removal of `manual` | **`manual` removed as a `distributionMode`. Tile tracking is the `trackTiles` option on `'off'`.** | §1.1 (`trackTiles`, default `false`). |
-| **D23** | Two game types | **Two game types (`gameType`). Single Device is serverless, one browser, proxy players only. Multi Device requires the server. Game type is fixed at creation.** | §1.1, §1.3 |
-| **D24** | Pass-and-play handoff | **Pass-and-play handoff. Applies on shared devices (every `single` turn, and proxy turns on the host's device in `multi`). Logged-in players on their own phones have none.** | §7.5 |
+| ID      | Topic                 | Approved Decision                                                                                                                                                             | Notes / Cross-Ref                                                                          |
+| ------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| **D1**  | Move entry authority  | _(Superseded by D20)_ Mover enters on own device; host acts only for proxy players                                                                                            | See §3 and D20.                                                                            |
+| **D2**  | Undo authority        | Host only                                                                                                                                                                     | Strict LIFO (§6.4).                                                                        |
+| **D3**  | Word validation       | None (honor system + host Undo)                                                                                                                                               | —                                                                                          |
+| **D4**  | Tile set storage      | Server-side shared SQLite library + JSON import/export + game-start snapshot                                                                                                  | Client also caches custom sets locally (§5.4).                                             |
+| **D5**  | Overtime penalty      | Per started minute × rate (default 10/min), cumulative across turns; never auto-skips                                                                                         | Defaults: chess 1500 s, fixed 120 s (§8.1).                                                |
+| **D6**  | Over-count tiles      | Soft warning in `off` mode when `trackTiles` is `false`                                                                                                                       | Hard block against tracked rack when `trackTiles: true` or `auto` (§6.1).                  |
+| **D7**  | Room size             | **2 to 4 players total, counting logged-in and proxy players. Up to 20 spectators.**                                                                                          | Updated in v1.4.                                                                           |
+| **D8**  | Accounts              | None                                                                                                                                                                          | Anonymous session tokens & owner keys.                                                     |
+| **D9**  | UI language           | English UI chrome centralized in `strings.ts`; game content supports any Unicode script & RTL                                                                                 | Display naming convention in §12.1.                                                        |
+| **D10** | Exchange detail       | Optional `tileCount` when `trackTiles` is `false`                                                                                                                             | Required `symbols` array when `trackTiles: true` or `auto` (§7.1).                         |
+| **D11** | Scoreless limit       | Banner only; host decides whether to end                                                                                                                                      | —                                                                                          |
+| **D12** | Turn order            | Join order; host can reorder or randomize in lobby                                                                                                                            | —                                                                                          |
+| **D13** | Room expiry           | 24 h with no connected members                                                                                                                                                | —                                                                                          |
+| **D14** | Confirmations         | Pass and Exchange confirm; Submit has no confirm (Host Undo covers errors)                                                                                                    | Host `Skip Turn` bubble acts immediately.                                                  |
+| **D15** | Hosting               | Single Node process (Express + Socket.IO + SQLite)                                                                                                                            | `OPS-1`                                                                                    |
+| **D16** | RTL semantics         | Mirrors board, sets reading order & entry direction; scores unchanged                                                                                                         | —                                                                                          |
+| **D17** | Library access        | Public read; edit/delete via hashed browser `ownerKey`                                                                                                                        | —                                                                                          |
+| **D18** | Symbol rules          | Active-set symbols only, exact NFC string match, 1–3 graphemes, Unicode L/M/N only, marks preserved                                                                           | Changed from v1.0 draft default.                                                           |
+| **D19** | Built-in sets         | Only English (100) built in; other languages user-created                                                                                                                     | **Conflict:** `BUILTIN_ARABIC_SET` (`builtin-ar-100`) is also seeded in code (`UNSPEC-1`). |
+| **D20** | Proxy players         | **Proxy players are named players with no device, created and acted for by the host. Supersedes the old D1 entry rule.**                                                      | §3.1, §3.2                                                                                 |
+| **D21** | Permission invariance | **Mode never changes permissions.**                                                                                                                                           | §3                                                                                         |
+| **D22** | Removal of `manual`   | **`manual` removed as a `distributionMode`. Tile tracking is the `trackTiles` option on `'off'`.**                                                                            | §1.1 (`trackTiles`, default `false`).                                                      |
+| **D23** | Two game types        | **Two game types (`gameType`). Single Device is serverless, one browser, proxy players only. Multi Device requires the server. Game type is fixed at creation.**              | §1.1, §1.3                                                                                 |
+| **D24** | Pass-and-play handoff | **Pass-and-play handoff. Applies on shared devices (every `single` turn, and proxy turns on the host's device in `multi`). Logged-in players on their own phones have none.** | §7.5                                                                                       |
 
 ### 13.2 Architecture, Rack Distribution & UI Decisions
 
-| ID | Decision Summary | Reference |
-|---|---|---|
-| **ENV-1** | Single-workspace module layout (`src/engine`, `src/protocol`, `src/server`, `src/web`) in one root package on port `3000`. | `DECISIONS.md` |
-| **PWA-1** | Static Web App Manifest, icons, and Service Worker in `public/` (avoiding `vite-plugin-pwa` / Vite 8 peer conflict). | `DECISIONS.md` |
-| **QA-1** | ESLint 10 (`esbuild` + `espree` parser), Prettier, and Testing Library + `jsdom`. | `DECISIONS.md` |
-| **OPS-1** | Single-process Node deployment with Express 4, Socket.IO, and SQLite WAL. | `DECISIONS.md` |
-| **RACK-1 / RACK-2** | `distributionMode: 'off'` (default) with tile tracking via `trackTiles: true` (formerly `manual`, per D22); strict LIFO Undo includes `SET_RACK`/`HOST_SET_RACK` with multiset-delta replay; `BEGIN_ENDING` allowed with non-empty racks; `SET_LEFTOVERS` synced to `racks`. | `SPEC.v1.0.md` §14, `DECISIONS.md` |
-| **RACK-3** | `distributionMode: 'auto'` digital bag using injected `crypto.randomInt` / `crypto.getRandomValues`, `START.bagOrder`, `EXCHANGE` `bag.length >= rackSize` reshuffle, empty-bag/rack prompt, strict bag-order stripping, and player event redaction. | `SPEC.v1.0.md` §15, `DECISIONS.md` |
-| **M4 Offline** | **Superseded by D23 and D24.** *(Previously: Offline Quick Play with privacy curtain and masked Big Screen.)* | §1.1, §7.5 |
-| **M5 Reorder** | Live display-only rack reordering (`REORDER_RACK`, 5/sec limit, in-memory only) + fixed draft slots & tap-to-bounce/swap Rules 1–3. | `SPEC.v1.0.md` §18, `PROGRESS.md` |
-| **UNSPEC-1 & UI Updates** | `RackDock`, `HostBubbles`, `HostCtlModal`, `LogDrawer`, unified `Popup` blank modal, collapsible banner `Leave Room`, `"Duplicate & Edit"`, `BUILTIN_ARABIC_SET`, and `/preview` routes. | `DECISIONS.md`, `PROGRESS.md` |
+| ID                        | Decision Summary                                                                                                                                                                                                                                                             | Reference                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| **ENV-1**                 | Single-workspace module layout (`src/engine`, `src/protocol`, `src/server`, `src/web`) in one root package on port `3000`.                                                                                                                                                   | `DECISIONS.md`                     |
+| **PWA-1**                 | Static Web App Manifest, icons, and Service Worker in `public/` (avoiding `vite-plugin-pwa` / Vite 8 peer conflict).                                                                                                                                                         | `DECISIONS.md`                     |
+| **QA-1**                  | ESLint 10 (`esbuild` + `espree` parser), Prettier, and Testing Library + `jsdom`.                                                                                                                                                                                            | `DECISIONS.md`                     |
+| **OPS-1**                 | Single-process Node deployment with Express 4, Socket.IO, and SQLite WAL.                                                                                                                                                                                                    | `DECISIONS.md`                     |
+| **RACK-1 / RACK-2**       | `distributionMode: 'off'` (default) with tile tracking via `trackTiles: true` (formerly `manual`, per D22); strict LIFO Undo includes `SET_RACK`/`HOST_SET_RACK` with multiset-delta replay; `BEGIN_ENDING` allowed with non-empty racks; `SET_LEFTOVERS` synced to `racks`. | `SPEC.v1.0.md` §14, `DECISIONS.md` |
+| **RACK-3**                | `distributionMode: 'auto'` digital bag using injected `crypto.randomInt` / `crypto.getRandomValues`, `START.bagOrder`, `EXCHANGE` `bag.length >= rackSize` reshuffle, empty-bag/rack prompt, strict bag-order stripping, and player event redaction.                         | `SPEC.v1.0.md` §15, `DECISIONS.md` |
+| **M4 Offline**            | **Superseded by D23 and D24.** _(Previously: Offline Quick Play with privacy curtain and masked Big Screen.)_                                                                                                                                                                | §1.1, §7.5                         |
+| **M5 Reorder**            | Live display-only rack reordering (`REORDER_RACK`, 5/sec limit, in-memory only) + fixed draft slots & tap-to-bounce/swap Rules 1–3.                                                                                                                                          | `SPEC.v1.0.md` §18, `PROGRESS.md`  |
+| **UNSPEC-1 & UI Updates** | `RackDock`, `HostBubbles`, `HostCtlModal`, `LogDrawer`, unified `Popup` blank modal, collapsible banner `Leave Room`, `"Duplicate & Edit"`, `BUILTIN_ARABIC_SET`, and `/preview` routes.                                                                                     | `DECISIONS.md`, `PROGRESS.md`      |
 
 ### 14. Deferred Features
+
 > **Status:** Small Patch v1.3 (`ADJUST_TIME` & `ADJUST_MOVE`) promoted to active spec **`ADJ-1`**; stretch items below remain deferred.
 
 ### 14.1 Small Patch v1.3 (`ADJUST_TIME` & `ADJUST_MOVE` — Active `ADJ-1`)
@@ -602,6 +660,7 @@ Scoring-mode wording in the UI follows the same table: "Manual" and "Auto" appea
 - **`ADJUST_MOVE`:** Host only, active phases (`in_progress`, `paused`, `ending`), **`off` and `manual`** modes (**disabled/`BAD_REQUEST` in `auto` mode**). Edits any effective `MOVE` (tile positions, non-blank symbols, blank ↔ non-blank toggles, or clearing to `0` tiles) under strict `TileSet` counting (`SYMBOL_OVER_COUNT`/`BLANK_OVER_COUNT` are hard rejections) and rack conservation in `manual`. Atomically validates and re-scores from `START` via dry-run; rejects naming the first failing turn if invalid. Mutates modified effective `MOVE` row(s) in place and appends a non-undoable `ADJUST_MOVE` audit log event.
 
 ### 14.2 Stretch Backlog
+
 - Host recovery PIN (if host loses browser `sessionToken`), Playwright E2E suite across 3 browser contexts (including RTL fixture).
 
 ---
@@ -609,6 +668,7 @@ Scoring-mode wording in the UI follows the same table: "Manual" and "Auto" appea
 ## 15. Challenge System & Language-Tagged Dictionaries (v1.5 — Active `CHAL-1`)
 
 ### 15.1 Lobby Preset, Dictionary & Challenge Configuration (`LobbySettings`, `ChallengeSettings`)
+
 - **`lobbyPreset?: 'tournament' | 'custom'`:** Header-level preset affecting all Lobby settings sections at once (new rooms and Single-Device lobbies default to `'tournament'`):
   - **`tournament` (`Official Tournament`):** Built-in English (`builtin-en-100`) tile set, 15-minute Chess Clock (`mode: 'chess', seconds: 900, penaltyPerMinute: 0`), `scorelessTurnLimit: 6`, `distributionMode: 'off'`, Dictionary Judge On (`judgeMode: 'dictionary'`, `dictionaryId: 'builtin-en-wespa'`), `strictReject: false`, and Challenges On (`challengerScope: 'any_opponent'`, `windowMode: 'action'`, `rules: { validChallengerPts: 0, validChallengerBurn: true, validChallengedPts: 0, invalidChallengerPts: 0, invalidChallengedPts: 0 }`).
   - **`custom` (`Custom`):** Switched automatically whenever any Lobby setting across any section is modified, or selected directly. Legacy challenge-only ruling presets are omitted from the Lobby Challenge UI; all outcome matrix values remain directly editable.
@@ -626,13 +686,15 @@ Scoring-mode wording in the UI follows the same table: "Manual" and "Auto" appea
     - **Invalid Word (Challenge Succeeds):** Challenger `{ invalidChallengerPts: -99..99 }`; Challenged Mover `{ invalidChallengedPts: -99..99, uneditable Void Move & Lose Turn }`.
 
 ### 15.2 Pause Overlay & Adjudication Rules
+
 - **Pause Behavior (All Modes & Game Types):** Whenever `game.status === 'paused'` across all modes (`off`, `manual`, `auto`, Single-Device, Multi-Device), gameplay dims the entire interactive board/entry area and blocks all moves/turn actions, keeping only Host Pause/Resume controls and (if `pendingChallenge` is active) Host-only manual adjudication interactive above the overlay.
-- **`dictionary` Mode (`Judge On`):** Raises and resolves instantaneously via `CHALLENGE_RESOLVED` without pausing clocks. Checks every word in `targetMove.words` using locale-normalized uppercase matching; succeeds if *any* word is invalid, fails if *all* words are valid.
+- **`dictionary` Mode (`Judge On`):** Raises and resolves instantaneously via `CHALLENGE_RESOLVED` without pausing clocks. Checks every word in `targetMove.words` using locale-normalized uppercase matching; succeeds if _any_ word is invalid, fails if _all_ words are valid.
 - **`manual` Mode (`Judge Off`):** Emits `CHALLENGE_RAISED` which pauses the game using the exact Host Pause mechanism (`preChallengeStatus` preserved for `'in_progress'` or `'ending'`, clocks paused, countdown frozen). Only the Host sees the adjudication modal (`Words Valid — Challenge Fails` / `Word Invalid — Retract Move`). Submitting `RESOLVE_MANUAL_CHALLENGE` emits `CHALLENGE_RESOLVED` and automatically resumes the game (returning to `'ending'` if raised during `'ending'` and the move stood, or `'in_progress'` otherwise). While `pendingChallenge` is active, moves/passes/exchanges/finalize remain blocked.
 - **Final ("Out of Tiles") Move:** Opponents may challenge the final move on the `Out of tiles` modal or `EndingView` banner prior to `FINALIZE`. If Invalid, `'ending'` exits back to `'in_progress'` with the move retracted.
 - **`ADJUST_MOVE` Isolation:** `ADJUST_MOVE` is strictly an audit correction tool and neither opens, closes, nor interacts with challenge windows.
 
 ### 15.3 Retraction, Turn Burn & Undo Semantics
+
 - **Invalid Word (`succeeded: true`):** Marks `targetSeq` retracted (`retractedMoveSeqs`), removes its tiles from `board`, subtracts `targetMove.score` (retaining spent clock time & overtime `penalty`), increments `consecutiveScoreless` by `+1`, restores racks (`manual`: restores `tiles` symbols; `auto`: removes available `drawn` symbols, restores `tiles`, and applies reshuffled `nextBagOrder`), exits `'ending'` if applicable, and applies `invalidChallengerPts` / `invalidChallengedPts`.
 - **Valid Words (`succeeded: false`):** `targetMove` stands; applies `validChallengerPts` / `validChallengedPts`. If `validChallengerBurn` is `true`, burns challenger's current turn immediately (closing their turn clock at `atMs`) if they are active in `'in_progress'`, or increments `queuedTurnBurns[challengerId]` so their upcoming turn skips automatically (displaying a non-hue `Burn Next Turn` cue on `Scoreboard`). Auto-burned skips increment `consecutiveScoreless` and deduct `0` clock time.
 - **Strict LIFO `UNDO`:** `CHALLENGE_RAISED` and `CHALLENGE_RESOLVED` are undoable via Host LIFO `UNDO` (deterministically restoring board, scores, racks, bag, turn pointer, pause/ending status, and queued burns from event replay).

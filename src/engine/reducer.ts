@@ -70,10 +70,7 @@ export interface CoreMutableState {
   result?: GameState['result'];
 }
 
-const replayMovesByState = new WeakMap<
-  CoreMutableState,
-  Extract<GameEvent, {type: 'MOVE'}>[]
->();
+const replayMovesByState = new WeakMap<CoreMutableState, Extract<GameEvent, {type: 'MOVE'}>[]>();
 
 function getMovesList(state: CoreMutableState): Extract<GameEvent, {type: 'MOVE'}>[] {
   let list = replayMovesByState.get(state);
@@ -705,7 +702,10 @@ export function foldEvents(events: GameEvent[]): GameState | null {
           turnStartedAtMs:
             rebuilt.settings.timer.mode === 'none' || rebuilt.status === 'paused' ? null : ev.atMs,
         });
-      } else if (target && (target.type === 'CHALLENGE_RAISED' || target.type === 'CHALLENGE_RESOLVED')) {
+      } else if (
+        target &&
+        (target.type === 'CHALLENGE_RAISED' || target.type === 'CHALLENGE_RESOLVED')
+      ) {
         if (rebuilt.challengeWindow && rebuilt.challengeWindow.expiresAtMs !== null) {
           const remaining = Math.max(0, rebuilt.challengeWindow.expiresAtMs - target.atMs);
           rebuilt.challengeWindow = {

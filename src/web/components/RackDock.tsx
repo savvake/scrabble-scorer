@@ -361,10 +361,7 @@ export function RackDock({
         </div>
 
         {/* The rack slots */}
-        <div
-          data-testid="rack-slots"
-          className={`grid ${gridColsClass} gap-1.5`}
-        >
+        <div data-testid="rack-slots" className={`grid ${gridColsClass} gap-1.5`}>
           {Array.from({length: totalSlots}, (_, idx) => {
             if (idx >= rack.length) {
               return (
@@ -619,7 +616,6 @@ export function RackDock({
           </button>
         </Popup>
       )}
-
     </>
   );
 }

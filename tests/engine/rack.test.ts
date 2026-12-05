@@ -1124,9 +1124,9 @@ describe('Milestone 1: Rack Ledger, Manual Pool Accounting & Privacy Projection'
     const guest2RackEv = creatorView.events.find(
       (e) => e.type === 'SET_RACK' && e.playerId === 'local-2',
     );
-    expect(guest2RackEv && guest2RackEv.type === 'SET_RACK' ? guest2RackEv.symbols : null).toEqual(
-      ['J', 'K'],
-    );
+    expect(guest2RackEv && guest2RackEv.type === 'SET_RACK' ? guest2RackEv.symbols : null).toEqual([
+      'J',
+      'K',
+    ]);
   });
 });
-

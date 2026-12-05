@@ -43,7 +43,7 @@ const PREMIUM_STYLES: Record<Premium, string> = {
 };
 
 const BOARD_CONTROL_BTN =
-'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 shadow-xl hover:bg-slate-100 disabled:opacity-45 cursor-pointer';
+  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 shadow-xl hover:bg-slate-100 disabled:opacity-45 cursor-pointer';
 export const Board: React.FC<BoardProps> = ({
   game,
   draftTiles,
@@ -260,9 +260,9 @@ export const Board: React.FC<BoardProps> = ({
   const cursorArrow = cursor?.dir === 'down' ? '↓' : isRtl ? '←' : '→';
 
   const squareStyle =
-  fitStage && fittedSize !== null
-    ? {width: `${fittedSize}px`, height: `${fittedSize}px`}
-    : {width: '100%', aspectRatio: '1 / 1'};
+    fitStage && fittedSize !== null
+      ? {width: `${fittedSize}px`, height: `${fittedSize}px`}
+      : {width: '100%', aspectRatio: '1 / 1'};
 
   const baseZoomSize =
     fittedSize ??
@@ -421,7 +421,9 @@ export const Board: React.FC<BoardProps> = ({
                       <>
                         <span
                           className={`font-bold leading-none ${
-                            zoomed ? 'text-[25px]' : 'text-[10px] sm:text-sm md:text-base lg:text-xl xl:text-2xl'
+                            zoomed
+                              ? 'text-[25px]'
+                              : 'text-[10px] sm:text-sm md:text-base lg:text-xl xl:text-2xl'
                           } ${
                             cellTile.blank
                               ? 'underline decoration-dashed decoration-slate-400 text-slate-700 italic'
@@ -510,7 +512,9 @@ export const Board: React.FC<BoardProps> = ({
                   onClick={onSubmitIfValid}
                   aria-label={STRINGS.play.submit}
                   title={
-                    scored && scored.ok ? `${STRINGS.play.submit} +${scored.move.total}` : STRINGS.play.submit
+                    scored && scored.ok
+                      ? `${STRINGS.play.submit} +${scored.move.total}`
+                      : STRINGS.play.submit
                   }
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
                 >
@@ -548,4 +552,3 @@ export const Board: React.FC<BoardProps> = ({
     </div>
   );
 };
-

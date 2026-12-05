@@ -197,7 +197,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
   // Live 250ms tick for overtime banner transitions and challenge countdown
   useEffect(() => {
-    if ((game.settings.timer.mode === 'none' && !hasChallengeCountdown) || game.status !== 'in_progress') {
+    if (
+      (game.settings.timer.mode === 'none' && !hasChallengeCountdown) ||
+      game.status !== 'in_progress'
+    ) {
       return;
     }
     const id = setInterval(() => setNowBaseMs(Date.now()), 250);
@@ -349,8 +352,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const lastEffectiveMove = [...game.events]
     .reverse()
     .find((e) => e.type === 'MOVE' && !undoneSet.has(e.seq)) as
-    | Extract<(typeof game.events)[number], {type: 'MOVE'}>
-    | undefined;
+    Extract<(typeof game.events)[number], {type: 'MOVE'}> | undefined;
   const lastMovePlayer = lastEffectiveMove
     ? game.players.find((p) => p.id === lastEffectiveMove.playerId)
     : undefined;
@@ -406,15 +408,15 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       : undefined;
   const canConfirmAutoOut = Boolean(
     emptiedByLastMove &&
-      (localMode ||
-        emptiedByLastMove.memberId === myMemberId ||
-        (isHost && Boolean(emptiedByLastMove.isLocal))),
+    (localMode ||
+      emptiedByLastMove.memberId === myMemberId ||
+      (isHost && Boolean(emptiedByLastMove.isLocal))),
   );
   const showAutoOutModal = Boolean(
     emptiedByLastMove &&
-      lastEffectiveMove &&
-      dismissedOutModalSeq !== lastEffectiveMove.seq &&
-      (canConfirmAutoOut || isHost),
+    lastEffectiveMove &&
+    dismissedOutModalSeq !== lastEffectiveMove.seq &&
+    (canConfirmAutoOut || isHost),
   );
 
   const connectedPlayerDevices = useMemo(() => {
@@ -436,9 +438,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const challengeRemainingSec = getChallengeRemainingSeconds(game, effectiveNowMs);
   const isChallengeWindowOpen = Boolean(
     challengeWindow &&
-      !game.pendingChallenge &&
-      game.status === 'in_progress' &&
-      (challengeRemainingSec === null || challengeRemainingSec > 0),
+    !game.pendingChallenge &&
+    game.status === 'in_progress' &&
+    (challengeRemainingSec === null || challengeRemainingSec > 0),
   );
   const controllableChallengers = useControllableEligibleChallengers(game, effectiveNowMs, {
     localMode,
@@ -492,7 +494,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
   // Pinned Top HUD
   const scored =
-    draftTiles.length > 0 ? scoreMove(game.board, STANDARD_LAYOUT, game.settings.tileSet, draftTiles) : null;
+    draftTiles.length > 0
+      ? scoreMove(game.board, STANDARD_LAYOUT, game.settings.tileSet, draftTiles)
+      : null;
   const canSubmit = Boolean(scored && scored.ok && canAct);
   const isBagEmptyStrict = isStrictRack && game.bagTotal === 0;
   const remainingRackAfterDraft = isStrictRack
@@ -503,11 +507,11 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   );
   const showOutOfTilesFlag = Boolean(
     canAct &&
-      !rackLocked &&
-      !canSubmit &&
-      isBagEmptyStrict &&
-      myRack.length === 0 &&
-      draftTiles.length === 0,
+    !rackLocked &&
+    !canSubmit &&
+    isBagEmptyStrict &&
+    myRack.length === 0 &&
+    draftTiles.length === 0,
   );
 
   const hud = (
@@ -617,7 +621,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               }}
             />
           )}
-
         </div>
       </div>
 
@@ -838,7 +841,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           className="shrink-0 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-900"
         >
           <div className="min-w-0 flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold text-slate-600">{STRINGS.play.challengeWindowLabel}:</span>
+            <span className="font-semibold text-slate-600">
+              {STRINGS.play.challengeWindowLabel}:
+            </span>
             <strong className="font-semibold text-slate-950">
               <bdi>
                 {game.players.find((p) => p.id === challengeWindow.playerId)?.name ?? 'Player'}
@@ -879,41 +884,38 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
       {(!isDesktop || showRemoteWaitingScreen) && hud}
       <aside className="contents lg:fixed lg:bottom-4 lg:left-4 lg:top-4 lg:flex lg:w-80 lg:flex-col lg:gap-3 lg:overflow-y-auto">
+        {activeView === 'play' && !showRemoteWaitingScreen && (
+          <>
+            <div className="hidden lg:block shrink-0">
+              <Scoreboard
+                game={game}
+                members={members}
+                myMemberId={myMemberId}
+                clockOffsetMs={clockOffsetMs}
+              />
+            </div>
+            <div className="hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col overflow-hidden">
+              <MoveHistory
+                game={game}
+                members={members}
+                maxHeightClass="max-h-full"
+                onEditMove={canHostEditMove ? (seq) => setAdjustMoveSeq(seq) : undefined}
+              />
+            </div>
+          </>
+        )}
 
-      {activeView === 'play' && !showRemoteWaitingScreen && (
-        <>
-        <div className="hidden lg:block shrink-0">
-        <Scoreboard
-        game={game}
-        members={members}
-        myMemberId={myMemberId}
-        clockOffsetMs={clockOffsetMs}
+        <ConfirmDialog
+          open={passOpen}
+          title="Pass turn?"
+          description="This logs a scoreless pass and advances to the next player."
+          confirmLabel="Confirm Pass"
+          onCancel={() => setPassOpen(false)}
+          onConfirm={() => {
+            setPassOpen(false);
+            onPass();
+          }}
         />
-        </div>
-        <div className="hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col overflow-hidden">
-        <MoveHistory
-          game={game}
-          members={members}
-          maxHeightClass="max-h-full"
-          onEditMove={canHostEditMove ? (seq) => setAdjustMoveSeq(seq) : undefined}
-        />
-        </div>
-        </>
-      )}
-
-
-
-      <ConfirmDialog
-        open={passOpen}
-        title="Pass turn?"
-        description="This logs a scoreless pass and advances to the next player."
-        confirmLabel="Confirm Pass"
-        onCancel={() => setPassOpen(false)}
-        onConfirm={() => {
-          setPassOpen(false);
-          onPass();
-        }}
-      />
       </aside>
 
       {/* BOARD VIEW (Big Screen) */}
@@ -1095,11 +1097,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             <div className="shrink-0 lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-3 lg:overflow-visible overflow-hidden">
               {isDesktop && hud}
               <div className="shrink-0 p-1 rounded-xl">
-                <MovePreview
-                  game={game}
-                  draftTiles={draftTiles}
-                  entryError={entryError}
-                />
+                <MovePreview game={game} draftTiles={draftTiles} entryError={entryError} />
               </div>
 
               {isStrictRack &&
@@ -1216,15 +1214,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
       {manualOutModalOpen &&
         (() => {
-          const selectablePlayers = !isStrictRack
-            ? localMode
-              ? game.players
-              : myPlayers
-            : [];
-          const resolvedId =
-            selectablePlayers.some((p) => p.id === manualOutFinisherId)
-              ? manualOutFinisherId
-              : (currentPlayingPlayer?.id ?? activePlayer?.id ?? game.players[0]?.id ?? '');
+          const selectablePlayers = !isStrictRack ? (localMode ? game.players : myPlayers) : [];
+          const resolvedId = selectablePlayers.some((p) => p.id === manualOutFinisherId)
+            ? manualOutFinisherId
+            : (currentPlayingPlayer?.id ?? activePlayer?.id ?? game.players[0]?.id ?? '');
           const finisherObj = game.players.find((p) => p.id === resolvedId);
           return (
             <div
@@ -1238,9 +1231,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"
               >
-                <h2 className="text-lg font-bold text-slate-900">
-                  {STRINGS.play.outOfTilesTitle}
-                </h2>
+                <h2 className="text-lg font-bold text-slate-900">{STRINGS.play.outOfTilesTitle}</h2>
                 <p className="mt-2 text-sm text-slate-700">
                   {finisherObj ? (
                     <>
@@ -1402,7 +1393,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         isOpen={adjustMoveSeq !== null}
         onClose={() => setAdjustMoveSeq(null)}
         onApply={(seq, tiles) =>
-          onAdjustMove ? onAdjustMove(seq, tiles) : {ok: false, message: 'Move adjustment unavailable.'}
+          onAdjustMove
+            ? onAdjustMove(seq, tiles)
+            : {ok: false, message: 'Move adjustment unavailable.'}
         }
       />
 

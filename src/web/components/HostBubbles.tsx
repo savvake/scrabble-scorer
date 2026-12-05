@@ -78,8 +78,9 @@ export function HostBubbles({
         aria-label={open ? 'Hide host controls' : 'Show host controls'}
         title="Host controls"
         className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl cursor-pointer shadow-lg ${
-          open ? 'bg-white text-blue-600 hover:bg-blue-100'
-          : 'bg-blue-600 text-white hover:bg-blue-400'
+          open
+            ? 'bg-white text-blue-600 hover:bg-blue-100'
+            : 'bg-blue-600 text-white hover:bg-blue-400'
         }`}
       >
         <Shield className="h-4 w-4" aria-hidden="true" />

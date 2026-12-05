@@ -167,7 +167,11 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
 
     // 1. Rejected in 'none' mode
     const noneStart = createStartEvent(
-      {tileSet: BUILTIN_ENGLISH_SET, timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0}, scorelessTurnLimit: 6},
+      {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+      },
       PLAYERS,
       0,
       t0,
@@ -298,7 +302,9 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
     expect(edit1.nextState.scores.p1).toBe(20);
     expect(edit1.nextState.scores.p2).toBe(11);
     expect(isUndoableEvent(edit1.auditEvent)).toBe(false);
-    expect(edit1.auditEvent.type === 'ADJUST_MOVE' && edit1.auditEvent.previousWords).toEqual(['AT']);
+    expect(edit1.auditEvent.type === 'ADJUST_MOVE' && edit1.auditEvent.previousWords).toEqual([
+      'AT',
+    ]);
     expect(edit1.auditEvent.type === 'ADJUST_MOVE' && edit1.auditEvent.newWords).toEqual(['ZT']);
 
     const committedEvents = [...edit1.updatedEvents, edit1.auditEvent];
@@ -314,11 +320,9 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
     expect(overCount).toMatchObject({ok: false, code: 'INVALID_MOVE'});
 
     // Making that second Z a blank ('?' representing Z) succeeds (blanks count 1 <= 2)
-    const blankAllowed = previewAdjustMove(
-      committedEvents,
-      3,
-      [{r: 7, c: 8, symbol: 'Z', blank: true}],
-    );
+    const blankAllowed = previewAdjustMove(committedEvents, 3, [
+      {r: 7, c: 8, symbol: 'Z', blank: true},
+    ]);
     expect(blankAllowed.ok).toBe(true);
 
     // 3. Repositioning move #2 to (7,7)-(7,8) collides with #3 (7,8) -> rejects atomically naming Move #3 (Bob)
@@ -343,7 +347,9 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
     if (!clearedEdit.ok) return;
     expect(clearedEdit.nextState.scores.p2).toBe(0);
     expect(clearedEdit.nextState.board[7][8]).toBeNull();
-    expect(clearedEdit.auditEvent.type === 'ADJUST_MOVE' && clearedEdit.auditEvent.cleared).toBe(true);
+    expect(clearedEdit.auditEvent.type === 'ADJUST_MOVE' && clearedEdit.auditEvent.cleared).toBe(
+      true,
+    );
 
     // 5. Rejected in 'auto' mode
     const autoEvents: GameEvent[] = [
@@ -384,7 +390,13 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
       ),
     ];
 
-    const r1 = setRackCommand(foldEvents(events)!, 'p1', ['H', 'E', 'L', 'L', 'O', '?'], 'm1', t0 + 100);
+    const r1 = setRackCommand(
+      foldEvents(events)!,
+      'p1',
+      ['H', 'E', 'L', 'L', 'O', '?'],
+      'm1',
+      t0 + 100,
+    );
     if (!r1.ok) throw new Error(r1.message);
     events.push(r1.event);
 

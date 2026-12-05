@@ -83,9 +83,7 @@ export function SpectatorRackPanel({
                     </strong>
                   </span>
                   <span className="shrink-0 text-[10px] font-medium text-slate-500 tabular-nums">
-                    {isActive && (
-                      <span className="font-semibold text-emerald-800">Turn · </span>
-                    )}
+                    {isActive && <span className="font-semibold text-emerald-800">Turn · </span>}
                     {count} {count === 1 ? 'tile' : 'tiles'}
                   </span>
                 </div>
@@ -185,10 +183,7 @@ export function SpectatorRackPanel({
                   <span className="text-[10px] text-slate-400 italic">Empty rack</span>
                 </div>
               ) : (
-                <div
-                  dir={tileSet.direction}
-                  className={`grid ${gridColsClass} gap-1 items-center`}
-                >
+                <div dir={tileSet.direction} className={`grid ${gridColsClass} gap-1 items-center`}>
                   {Array.from({length: totalSlots}, (_, idx) => {
                     if (idx >= rack.length) {
                       return (

@@ -111,19 +111,28 @@ const RACK_LABEL: Record<DistributionMode, string> = {
   auto: STRINGS.lobby.distributionAuto,
 };
 
-const POINT_ROWS: {label: string; challenger: ChallengePointKey; challenged: ChallengePointKey}[] = [
-  {label: STRINGS.lobby.matrixValidRow, challenger: 'validChallengerPts', challenged: 'validChallengedPts'},
-{label: STRINGS.lobby.matrixInvalidRow, challenger: 'invalidChallengerPts', challenged: 'invalidChallengedPts'},
-];
+const POINT_ROWS: {label: string; challenger: ChallengePointKey; challenged: ChallengePointKey}[] =
+  [
+    {
+      label: STRINGS.lobby.matrixValidRow,
+      challenger: 'validChallengerPts',
+      challenged: 'validChallengedPts',
+    },
+    {
+      label: STRINGS.lobby.matrixInvalidRow,
+      challenger: 'invalidChallengerPts',
+      challenged: 'invalidChallengedPts',
+    },
+  ];
 
 const FIELD =
-'w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 ' +
-'focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:bg-slate-100 disabled:text-slate-500';
+  'w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 ' +
+  'focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:bg-slate-100 disabled:text-slate-500';
 
 const BUTTON =
-'inline-flex items-center gap-1.5 rounded-lg border border-emerald-900 bg-emerald-800 px-3 py-1.5 ' +
-'text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 cursor-pointer ' +
-'disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex items-center gap-1.5 rounded-lg border border-emerald-900 bg-emerald-800 px-3 py-1.5 ' +
+  'text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 cursor-pointer ' +
+  'disabled:cursor-not-allowed disabled:opacity-40';
 
 // Returns the matching allowed value, or undefined. No casts needed.
 function pick<T extends string>(raw: string, allowed: readonly T[]): T | undefined {
@@ -166,27 +175,30 @@ function DraftInput({
   value,
   onCommit,
   ...rest
-}: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onFocus' | 'onKeyDown'> & {
+}: Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'onChange' | 'onBlur' | 'onFocus' | 'onKeyDown'
+> & {
   value: string;
   onCommit: (draft: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <input
-    {...rest}
-    value={draft ?? value}
-    onFocus={() => setDraft(value)}
-    onChange={(e) => setDraft(e.target.value)}
-    onBlur={() => {
-      if (draft !== null && draft !== value) onCommit(draft);
-      setDraft(null);
-    }}
-    onKeyDown={(e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        e.currentTarget.blur();
-      }
-    }}
+      {...rest}
+      value={draft ?? value}
+      onFocus={() => setDraft(value)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft !== null && draft !== value) onCommit(draft);
+        setDraft(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
     />
   );
 }
@@ -206,28 +218,28 @@ function Segmented<T extends string>({
 }) {
   return (
     <div
-    role="radiogroup"
-    aria-label={label}
-    className="inline-flex w-fit flex-wrap gap-1 rounded-lg border border-emerald-900 bg-emerald-950/10 p-0.5"
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex w-fit flex-wrap gap-1 rounded-lg border border-emerald-900 bg-emerald-950/10 p-0.5"
     >
-    {options.map((o) => {
-      const on = o.value === value;
-      return (
-        <button
-        key={o.value}
-        type="button"
-        role="radio"
-        aria-checked={on}
-        disabled={disabled || o.disabled}
-        onClick={() => onChange(o.value)}
-        className={`min-h-[32px] rounded-md px-3 text-xs font-bold cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-          on ? 'bg-emerald-800 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-        }`}
-        >
-        {o.label}
-        </button>
-      );
-    })}
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={disabled || o.disabled}
+            onClick={() => onChange(o.value)}
+            className={`min-h-[32px] rounded-md px-3 text-xs font-bold cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              on ? 'bg-emerald-800 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -235,8 +247,8 @@ function Segmented<T extends string>({
 function Field({label, children}: {label: string; children: React.ReactNode}) {
   return (
     <div className="flex flex-col gap-1">
-    <span className="text-xs font-bold text-slate-700">{label}</span>
-    {children}
+      <span className="text-xs font-bold text-slate-700">{label}</span>
+      {children}
     </div>
   );
 }
@@ -251,11 +263,14 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <details open={defaultOpen} className="rounded-xl border border-emerald-200/70 bg-white p-4 shadow-2xs">
-    <summary className="cursor-pointer list-none font-display text-sm font-bold text-slate-900">
-    {title}
-    </summary>
-    <div className="mt-4 flex flex-col gap-4">{children}</div>
+    <details
+      open={defaultOpen}
+      className="rounded-xl border border-emerald-200/70 bg-white p-4 shadow-2xs"
+    >
+      <summary className="cursor-pointer list-none font-display text-sm font-bold text-slate-900">
+        {title}
+      </summary>
+      <div className="mt-4 flex flex-col gap-4">{children}</div>
     </details>
   );
 }
@@ -289,16 +304,16 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         });
       },
       onSetMemberRole: (memberId, role) => sendIntent({type: 'SET_MEMBER_ROLE', memberId, role}),
-                                                       onKickMember: (memberId) => sendIntent({type: 'KICK', memberId}),
-                                                       onTransferHost: (memberId) => sendIntent({type: 'TRANSFER_HOST', memberId}),
-                                                       onAddLocalPlayer: async (name) => {
-                                                         const res = await sendIntent({type: 'ADD_LOCAL_PLAYER', name});
-                                                         return res ?? {ok: true};
-                                                       },
-                                                       onRemoveLocalPlayer: (playerId) => sendIntent({type: 'REMOVE_LOCAL_PLAYER', playerId}),
-                                                       onSetTurnOrder: (playerIds) => sendIntent({type: 'SET_TURN_ORDER', playerIds}),
-                                                       onStartGame: () => sendIntent({type: 'START_GAME'}),
-                                                       onExitLobby: () => leaveRoom(),
+      onKickMember: (memberId) => sendIntent({type: 'KICK', memberId}),
+      onTransferHost: (memberId) => sendIntent({type: 'TRANSFER_HOST', memberId}),
+      onAddLocalPlayer: async (name) => {
+        const res = await sendIntent({type: 'ADD_LOCAL_PLAYER', name});
+        return res ?? {ok: true};
+      },
+      onRemoveLocalPlayer: (playerId) => sendIntent({type: 'REMOVE_LOCAL_PLAYER', playerId}),
+      onSetTurnOrder: (playerIds) => sendIntent({type: 'SET_TURN_ORDER', playerIds}),
+      onStartGame: () => sendIntent({type: 'START_GAME'}),
+      onExitLobby: () => leaveRoom(),
     };
   }, [adapter, snapshot, storeError, clearActionError, sendIntent, leaveRoom]);
 
@@ -315,19 +330,19 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   useEffect(() => {
     let cancelled = false;
     listTileSets()
-    .then(async (data) => {
-      if (cancelled) return;
-      setServerTileSets(data);
-      const synced = await restoreMissingTileSets(data);
-      if (cancelled) return;
-      setServerTileSets(synced.sets);
-      if (synced.restoredCount > 0) {
-        setSyncNotice(STRINGS.tileSets.restoredNotice(synced.restoredCount));
-      } else if (synced.syncWarning) {
-        setSyncNotice(synced.syncWarning);
-      }
-    })
-    .catch(() => {});
+      .then(async (data) => {
+        if (cancelled) return;
+        setServerTileSets(data);
+        const synced = await restoreMissingTileSets(data);
+        if (cancelled) return;
+        setServerTileSets(synced.sets);
+        if (synced.restoredCount > 0) {
+          setSyncNotice(STRINGS.tileSets.restoredNotice(synced.restoredCount));
+        } else if (synced.syncWarning) {
+          setSyncNotice(synced.syncWarning);
+        }
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -337,7 +352,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     let cancelled = false;
     Promise.all([
       listOfflineDictionaries().catch(() => [] as DictionarySummary[]),
-                listServerDictionaries().catch(() => [] as DictionarySummary[]),
+      listServerDictionaries().catch(() => [] as DictionarySummary[]),
     ]).then(([offlineList, serverList]) => {
       if (cancelled) return;
       const byId = new Map<string, DictionarySummary>();
@@ -352,7 +367,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
   const tileSetOptions = useMemo(() => {
     const byId = new Map<string, TileSetSummary>();
-    for (const builtin of [BUILTIN_ENGLISH_SET, BUILTIN_ARABIC_SET]) byId.set(builtin.id, toSummary(builtin));
+    for (const builtin of [BUILTIN_ENGLISH_SET, BUILTIN_ARABIC_SET])
+      byId.set(builtin.id, toSummary(builtin));
     for (const cached of cachedTileSets) byId.set(cached.id, toSummary(cached));
     for (const srv of serverTileSets) byId.set(srv.id, srv);
     return Array.from(byId.values());
@@ -396,8 +412,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     ...localPlayers.map((lp) => ({id: lp.id, name: lp.name, isLocal: true})),
   ];
   const orderedPlayers: CombinedPlayer[] = lobbySettings.turnOrder
-  .map((id) => allPlayers.find((p) => p.id === id))
-  .filter((p): p is CombinedPlayer => Boolean(p));
+    .map((id) => allPlayers.find((p) => p.id === id))
+    .filter((p): p is CombinedPlayer => Boolean(p));
   for (const p of allPlayers) {
     if (!orderedPlayers.some((op) => op.id === p.id)) orderedPlayers.push(p);
   }
@@ -405,34 +421,41 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   const canStart = orderedPlayers.length >= 2 && orderedPlayers.length <= LIMITS.maxPlayers;
   const canRemoveLocal = (): boolean => mode === 'multi' || localPlayers.length > 1;
 
-  const currentChallenge = normalizeChallengeSettings(lobbySettings.challenge ?? DEFAULT_CHALLENGE_SETTINGS);
+  const currentChallenge = normalizeChallengeSettings(
+    lobbySettings.challenge ?? DEFAULT_CHALLENGE_SETTINGS,
+  );
   const locale = lobbySettings.tileSet.locale;
   const dictMatches = dictionariesForLocale(dictionaryOptions, locale);
   const rulesMode = rulesModeOf(currentChallenge);
   const canReject = canRejectInvalid(currentChallenge, dictionaryOptions, locale);
   const activePreset: LobbyPresetId = detectLobbyPreset(lobbySettings);
   const presetDescription =
-  LOBBY_PRESETS.find((p) => p.id === activePreset)?.description ?? 'Changed from a preset.';
+    LOBBY_PRESETS.find((p) => p.id === activePreset)?.description ?? 'Changed from a preset.';
   const chosenTotals = getTileSetTotals(lobbySettings.tileSet);
   const joinUrl = roomCode ? `${window.location.origin}/r/${roomCode}` : '';
 
   const findLocalTileSet = (id: string): TileSet | undefined =>
-  [BUILTIN_ENGLISH_SET, BUILTIN_ARABIC_SET, ...cachedTileSets, lobbySettings.tileSet].find((t) => t.id === id);
+    [BUILTIN_ENGLISH_SET, BUILTIN_ARABIC_SET, ...cachedTileSets, lobbySettings.tileSet].find(
+      (t) => t.id === id,
+    );
 
   // ---------- Commits: every settings change goes through these ----------
 
   const commit = (p: Patch) =>
-  onUpdateSettings({
-    ...(p.tileSet ? {tileSet: p.tileSet} : {}),
-                   tileSetId: p.tileSetId ?? p.tileSet?.id ?? lobbySettings.tileSet.id,
-                   timer: p.timer ?? lobbySettings.timer,
-                   scorelessTurnLimit: p.scorelessTurnLimit ?? lobbySettings.scorelessTurnLimit,
-                   distributionMode: p.distributionMode ?? lobbySettings.distributionMode ?? 'off',
-                   challenge: p.challenge ?? currentChallenge,
-  });
+    onUpdateSettings({
+      ...(p.tileSet ? {tileSet: p.tileSet} : {}),
+      tileSetId: p.tileSetId ?? p.tileSet?.id ?? lobbySettings.tileSet.id,
+      timer: p.timer ?? lobbySettings.timer,
+      scorelessTurnLimit: p.scorelessTurnLimit ?? lobbySettings.scorelessTurnLimit,
+      distributionMode: p.distributionMode ?? lobbySettings.distributionMode ?? 'off',
+      challenge: p.challenge ?? currentChallenge,
+    });
 
   const commitTileSet = (ts: TileSet) =>
-  commit({tileSet: ts, challenge: reconcileDictionary(currentChallenge, dictionaryOptions, ts.locale)});
+    commit({
+      tileSet: ts,
+      challenge: reconcileDictionary(currentChallenge, dictionaryOptions, ts.locale),
+    });
 
   const selectTileSet = async (id: string) => {
     setTileSetError(null);
@@ -446,7 +469,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       const meta = tileSetOptions.find((t) => t.id === id);
       commit({
         tileSetId: id,
-        challenge: meta ? reconcileDictionary(currentChallenge, dictionaryOptions, meta.locale) : currentChallenge,
+        challenge: meta
+          ? reconcileDictionary(currentChallenge, dictionaryOptions, meta.locale)
+          : currentChallenge,
       });
       return;
     }
@@ -462,23 +487,23 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     commit({
       tileSetId: patch.tileSetId,
       tileSet: patch.tileSetId ? findLocalTileSet(patch.tileSetId) : undefined,
-           timer: patch.timer,
-           scorelessTurnLimit: patch.scorelessTurnLimit,
-           distributionMode: patch.distributionMode,
-           challenge: patch.challenge,
+      timer: patch.timer,
+      scorelessTurnLimit: patch.scorelessTurnLimit,
+      distributionMode: patch.distributionMode,
+      challenge: patch.challenge,
     });
   };
 
   const pointInput = (key: ChallengePointKey, label: string) => (
     <DraftInput
-    type="number"
-    min={LIMITS.challengePoints.min}
-    max={LIMITS.challengePoints.max}
-    aria-label={label}
-    disabled={readOnly}
-    className="w-20 min-h-[32px] rounded border border-slate-300 bg-white px-2 text-xs font-mono tabular-nums text-slate-900 disabled:bg-slate-100"
-    value={String(currentChallenge.rules[key])}
-    onCommit={(d) => commit({challenge: setRulePoints(currentChallenge, key, d)})}
+      type="number"
+      min={LIMITS.challengePoints.min}
+      max={LIMITS.challengePoints.max}
+      aria-label={label}
+      disabled={readOnly}
+      className="w-20 min-h-[32px] rounded border border-slate-300 bg-white px-2 text-xs font-mono tabular-nums text-slate-900 disabled:bg-slate-100"
+      value={String(currentChallenge.rules[key])}
+      onCommit={(d) => commit({challenge: setRulePoints(currentChallenge, key, d)})}
     />
   );
 
@@ -523,645 +548,706 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
   const startButton = (
     <button
-    type="button"
-    disabled={!canStart || readOnly}
-    onClick={onStartGame}
-    className="w-full min-h-[48px] rounded-lg border border-emerald-950 bg-emerald-900 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+      type="button"
+      disabled={!canStart || readOnly}
+      onClick={onStartGame}
+      className="w-full min-h-[48px] rounded-lg border border-emerald-950 bg-emerald-900 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
     >
-    {STRINGS.lobby.startGame}
+      {STRINGS.lobby.startGame}
     </button>
   );
 
   // ---------- Summary ----------
 
   const timerText =
-  lobbySettings.timer.mode === 'none'
-  ? 'No timer'
-  : `${lobbySettings.timer.mode === 'chess' ? 'Chess' : 'Fixed'} ${lobbySettings.timer.seconds}s`;
-  const judgeText = currentChallenge.judgeMode === 'dictionary' ? 'Dictionary judge' : 'Host ruling';
+    lobbySettings.timer.mode === 'none'
+      ? 'No timer'
+      : `${lobbySettings.timer.mode === 'chess' ? 'Chess' : 'Fixed'} ${lobbySettings.timer.seconds}s`;
+  const judgeText =
+    currentChallenge.judgeMode === 'dictionary' ? 'Dictionary judge' : 'Host ruling';
   const summary = [
     lobbySettings.tileSet.name,
     timerText,
     RULE_LABEL[rulesMode],
     rulesMode !== 'free' ? judgeText : null,
   ]
-  .filter(Boolean)
-  .join(' · ');
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 pb-28 sm:px-6 lg:pb-8">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-    <div className="flex flex-wrap items-center gap-2.5">
-    <h1 className="font-display text-2xl font-bold text-slate-950">{STRINGS.lobby.title}</h1>
-    <span
-    className={`rounded-md border px-2.5 py-0.5 text-xs font-bold ${
-      mode === 'single'
-      ? 'border-amber-400 bg-amber-50 text-amber-950'
-      : 'border-emerald-700 bg-emerald-50 text-emerald-950'
-    }`}
-    >
-    {mode === 'single' ? STRINGS.lobby.singleDeviceBadge : STRINGS.lobby.multiDeviceBadge}
-    </span>
-    </div>
-    <div className="flex flex-wrap gap-2">
-    {mode === 'single' && onResetLobby && (
-      <button type="button" onClick={onResetLobby} className={BUTTON}>
-      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-      Reset setup
-      </button>
-    )}
-    <button
-    type="button"
-    onClick={() => (mode === 'multi' ? setConfirmLeave(true) : onExitLobby())}
-    className={BUTTON}
-    >
-    {mode === 'multi' ? STRINGS.lobby.leaveRoom : STRINGS.lobby.backToHome}
-    </button>
-    </div>
-    </header>
-
-    <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-950">
-    {summary}
-    </p>
-
-    {actionError && (
-      <div
-      role="alert"
-      className="flex items-center justify-between rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900"
-      >
-      <span>{actionError}</span>
-      <button type="button" onClick={onClearError} className={BUTTON}>
-      Dismiss
-      </button>
-      </div>
-    )}
-
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200/70 bg-white p-3">
-    <span className="text-xs font-bold text-slate-700">{STRINGS.lobby.lobbyPresetLabel}</span>
-    <select
-    aria-label={STRINGS.lobby.lobbyPresetLabel}
-    value={activePreset}
-    disabled={readOnly}
-    onChange={(e) => {
-      const p = LOBBY_PRESETS.find((x) => x.id === e.target.value);
-      if (p) applyLobbyPreset(p);
-    }}
-    className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 disabled:bg-slate-100"
-    >
-    {LOBBY_PRESETS.map((p) => (
-      <option key={p.id} value={p.id}>
-      {p.label}
-      </option>
-    ))}
-    {activePreset === 'custom' && (
-      <option value="custom" disabled>
-      {STRINGS.lobby.presetCustom}
-      </option>
-    )}
-    </select>
-    <span className="text-xs text-slate-600">{presetDescription}</span>
-    {readOnly && <span className="text-xs text-slate-500">Only the host can change these settings.</span>}
-    </div>
-
-    <div className="grid items-start gap-5 lg:grid-cols-12">
-    {/* Left: room, members, players, start */}
-    <aside className="flex flex-col gap-4 lg:col-span-5">
-    {mode === 'multi' && roomCode && (
-      <div className="flex flex-col gap-4 rounded-xl border border-emerald-200/70 bg-white p-4 shadow-2xs sm:flex-row sm:items-center">
-      <div className="shrink-0 rounded-lg border border-emerald-100 p-2">
-      <QRCodeSVG value={joinUrl} size={112} />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-      <span className="text-xs font-semibold text-slate-500">{STRINGS.lobby.roomCodeLabel}</span>
-      <span className="font-mono text-3xl font-bold tracking-[0.2em] text-emerald-950">{roomCode}</span>
-      <button type="button" onClick={copyJoinLink} className={`${BUTTON} w-fit`}>
-      {copied ? (
-        <>
-        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-        {STRINGS.lobby.copied}
-        </>
-      ) : (
-        <>
-        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-        {STRINGS.lobby.copyLink}
-        </>
-      )}
-      </button>
-      </div>
-      </div>
-    )}
-
-    <Section title={`${STRINGS.lobby.localPlayersTitle} · ${totalPlayers} / ${LIMITS.maxPlayers}`}>
-    {orderedPlayers.length === 0 ? (
-      <p className="text-sm text-slate-500">No players yet.</p>
-    ) : (
-      <ol className="flex flex-col gap-2">
-      {orderedPlayers.map((p, idx) => {
-        const local = localPlayers.find((lp) => lp.id === p.id);
-        return (
-          <li
-          key={p.id}
-          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="font-display text-2xl font-bold text-slate-950">{STRINGS.lobby.title}</h1>
+          <span
+            className={`rounded-md border px-2.5 py-0.5 text-xs font-bold ${
+              mode === 'single'
+                ? 'border-amber-400 bg-amber-50 text-amber-950'
+                : 'border-emerald-700 bg-emerald-50 text-emerald-950'
+            }`}
           >
-          <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-900">
-          <span className="font-mono text-xs text-slate-500">{idx + 1}.</span>
-          {local && isHost && onRenameLocalPlayer ? (
-            <DraftInput
-            type="text"
-            maxLength={24}
-            aria-label={`Player ${idx + 1} name`}
-            className="min-h-[32px] w-36 rounded border border-slate-300 bg-white px-2 text-sm"
-            value={local.name}
-            onCommit={(d) => renameLocal(local.id, local.name, d)}
-            />
-          ) : (
-            <bdi className="truncate">{p.name}</bdi>
-          )}
-          {mode === 'multi' && p.isLocal && (
-            <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-            Local
-            </span>
-          )}
+            {mode === 'single' ? STRINGS.lobby.singleDeviceBadge : STRINGS.lobby.multiDeviceBadge}
           </span>
-
-          {isHost && (
-            <span className="flex shrink-0 items-center gap-1">
-            <button
-            type="button"
-            disabled={idx === 0}
-            onClick={() => moveOrder(idx, -1)}
-            aria-label={`Move ${p.name} up`}
-            className="rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white disabled:opacity-40"
-            >
-            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {mode === 'single' && onResetLobby && (
+            <button type="button" onClick={onResetLobby} className={BUTTON}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset setup
             </button>
-            <button
-            type="button"
-            disabled={idx === orderedPlayers.length - 1}
-            onClick={() => moveOrder(idx, 1)}
-            aria-label={`Move ${p.name} down`}
-            className="rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white disabled:opacity-40"
-            >
-            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            {local && canRemoveLocal() && (
-              <button
-              type="button"
-              onClick={() => onRemoveLocalPlayer(local.id)}
-              aria-label={`Remove ${local.name}`}
-              className="rounded-md border border-slate-400 bg-white p-1.5 text-slate-700 hover:border-red-500 hover:text-red-700"
-              >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-            </span>
           )}
-          </li>
-        );
-      })}
-      </ol>
-    )}
-
-    {isHost && (
-      <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-      <input
-      type="text"
-      maxLength={24}
-      value={newPlayerName}
-      disabled={totalPlayers >= LIMITS.maxPlayers}
-      onChange={(e) => setNewPlayerName(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          void addLocal();
-        }
-      }}
-      placeholder={
-        totalPlayers >= LIMITS.maxPlayers
-        ? `${LIMITS.maxPlayers} / ${LIMITS.maxPlayers} players maximum reached`
-        : STRINGS.lobby.localPlayerPlaceholder
-      }
-      aria-label="New player name"
-      className={`${FIELD} min-h-[40px]`}
-      />
-      <button
-      type="button"
-      disabled={totalPlayers >= LIMITS.maxPlayers || !newPlayerName.trim() || addingLocal}
-      onClick={() => void addLocal()}
-      className={`${BUTTON} shrink-0 whitespace-nowrap`}
-      >
-      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-      {STRINGS.lobby.addLocalPlayer}
-      </button>
-      </div>
-      {orderedPlayers.length >= 2 && isHost && (
-        <button
-        type="button"
-        onClick={() => onSetTurnOrder(shuffleIds(orderedPlayers.map((p) => p.id)))}
-        className={`${BUTTON} w-fit`}
-        >
-        <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-        {STRINGS.lobby.randomizeOrder}
-        </button>
-      )}
-      </div>
-    )}
-
-    <div className="hidden flex-col gap-2 lg:flex">
-    {isHost && orderedPlayers.length < 2 && (
-      <p className="text-xs font-medium text-amber-800">{STRINGS.lobby.needPlayers}</p>
-    )}
-    {isHost ? startButton : <p className="text-sm text-slate-600">{STRINGS.lobby.waitingForHost}</p>}
-    </div>
-    </Section>
-
-    {mode === 'multi' && (
-      <div className="overflow-hidden rounded-xl border border-emerald-200/70 bg-white shadow-2xs">
-      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-      <h2 className="font-display text-sm font-bold text-slate-900">{STRINGS.lobby.membersTitle}</h2>
-      <span className="text-xs tabular-nums text-slate-500">
-      {members.length}
-      {spectatorsCount > 0 ? ` · ${spectatorsCount} spectators` : ''}
-      </span>
-      </div>
-      <ul className="divide-y divide-slate-100">
-      {members.map((m) => (
-        <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-        <div className="min-w-0">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <bdi className="truncate">{m.name}</bdi>
-        {m.id === me.memberId && <span className="text-xs font-normal text-slate-500">(you)</span>}
-        </div>
-        <div className="text-xs text-slate-500">
-        {m.isHost ? 'Creator · ' : ''}
-        {m.role === 'player' ? 'Player' : 'Spectator'}
-        {!m.connected ? ' · Offline' : ''}
-        </div>
-        </div>
-        {isHost && (Boolean(onSetMemberRole) || m.id !== me.memberId) && (
-          <div className="flex flex-wrap gap-1.5">
-          {onSetMemberRole && (
-            <button
+          <button
             type="button"
-            onClick={() => onSetMemberRole(m.id, m.role === 'player' ? 'spectator' : 'player')}
+            onClick={() => (mode === 'multi' ? setConfirmLeave(true) : onExitLobby())}
             className={BUTTON}
-            >
-            Make {m.role === 'player' ? 'Spectator' : 'Player'}
-            </button>
-          )}
-          {m.id !== me.memberId && onTransferHost && (
-            <button type="button" onClick={() => onTransferHost(m.id)} className={BUTTON}>
-            Make Host
-            </button>
-          )}
-          {m.id !== me.memberId && onKickMember && (
-            <button
-            type="button"
-            onClick={() => onKickMember(m.id)}
-            className="rounded-lg border border-red-600 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
-            >
-            Kick
-            </button>
-          )}
-          </div>
-        )}
-        </li>
-      ))}
-      </ul>
-      {isHost && (
-        <div className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-[11px] text-slate-500">
-        {STRINGS.host.tokenLossNote}
+          >
+            {mode === 'multi' ? STRINGS.lobby.leaveRoom : STRINGS.lobby.backToHome}
+          </button>
+        </div>
+      </header>
+
+      <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-950">
+        {summary}
+      </p>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900"
+        >
+          <span>{actionError}</span>
+          <button type="button" onClick={onClearError} className={BUTTON}>
+            Dismiss
+          </button>
         </div>
       )}
-      </div>
-    )}
-    </aside>
 
-    {/* Right: settings */}
-    <section className="flex flex-col gap-4 lg:col-span-7">
-    <Section title={STRINGS.lobby.gameBasicsTitle}>
-    <Field label={STRINGS.lobby.tileSetLabel}>
-    <div className="flex flex-wrap items-center gap-2">
-    <select
-    aria-label={STRINGS.lobby.tileSetLabel}
-    value={lobbySettings.tileSet.id}
-    disabled={readOnly}
-    onChange={(e) => void selectTileSet(e.target.value)}
-    className={`${FIELD} min-h-[42px] flex-1`}
-    >
-    {!tileSetOptions.some((t) => t.id === lobbySettings.tileSet.id) && (
-      <option value={lobbySettings.tileSet.id}>{lobbySettings.tileSet.name}</option>
-    )}
-    {tileSetOptions.map((ts) => (
-      <option key={ts.id} value={ts.id}>
-      {ts.name} ({ts.locale} · {ts.direction.toUpperCase()} · {ts.tileCount} tiles)
-      </option>
-    ))}
-    </select>
-    {inRouter ? (
-      <Link to="/tilesets" className={BUTTON}>
-      Manage tile sets
-      </Link>
-    ) : (
-      <a href="/tilesets" className={BUTTON}>
-      Manage tile sets
-      </a>
-    )}
-    </div>
-    <span className="text-[11px] text-slate-500">
-    {chosenTotals.tileCount} tiles · {chosenTotals.totalPoints} pts
-    </span>
-    </Field>
-    {tileSetError && <p className="text-xs font-medium text-red-700">{tileSetError}</p>}
-    {syncNotice && (
-      <div role="status" className="flex items-center justify-between gap-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
-      <span>{syncNotice}</span>
-      <button type="button" onClick={() => setSyncNotice(null)} className={BUTTON}>
-      Dismiss
-      </button>
-      </div>
-    )}
-
-    <Field label={STRINGS.lobby.timerLabel}>
-    <Segmented
-    label={STRINGS.lobby.timerLabel}
-    value={lobbySettings.timer.mode}
-    disabled={readOnly}
-    options={TIMER_MODES.map((m) => ({
-      value: m,
-      label: m === 'none' ? STRINGS.lobby.timerNone : m === 'chess' ? STRINGS.lobby.timerChess : STRINGS.lobby.timerFixed,
-    }))}
-    onChange={(m) => commit({timer: setTimerMode(lobbySettings.timer, m)})}
-    />
-    </Field>
-
-    {lobbySettings.timer.mode !== 'none' && (
-      <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={STRINGS.lobby.secondsLabel}>
-      <DraftInput
-      type="number"
-      min={LIMITS.seconds.min}
-      max={LIMITS.seconds.max}
-      aria-label={STRINGS.lobby.secondsLabel}
-      className={`${FIELD} tabular-nums`}
-      value={String(lobbySettings.timer.seconds)}
-      disabled={readOnly}
-      onCommit={(d) => commit({timer: setTimerSeconds(lobbySettings.timer, d)})}
-      />
-      </Field>
-      <Field label={STRINGS.lobby.penaltyLabel}>
-      <DraftInput
-      type="number"
-      min={LIMITS.penaltyPerMinute.min}
-      max={LIMITS.penaltyPerMinute.max}
-      aria-label={STRINGS.lobby.penaltyLabel}
-      className={`${FIELD} tabular-nums`}
-      value={String(lobbySettings.timer.penaltyPerMinute)}
-      disabled={readOnly}
-      onCommit={(d) => commit({timer: setPenalty(lobbySettings.timer, d)})}
-      />
-      </Field>
-      </div>
-    )}
-
-    <div className="grid gap-3 sm:grid-cols-2">
-    <Field label={STRINGS.lobby.distributionLabel}>
-    <select
-    aria-label={STRINGS.lobby.distributionLabel}
-    value={lobbySettings.distributionMode ?? 'off'}
-    disabled={readOnly}
-    onChange={(e) => {
-      const m = pick(e.target.value, DISTRIBUTION_MODES);
-      if (m) commit({distributionMode: m});
-    }}
-    className={FIELD}
-    >
-    {DISTRIBUTION_MODES.map((m) => (
-      <option key={m} value={m}>
-      {RACK_LABEL[m]}
-      </option>
-    ))}
-    </select>
-    </Field>
-    <Field label={STRINGS.lobby.scorelessLabel}>
-    <DraftInput
-    type="number"
-    min={LIMITS.scorelessTurnLimit.min}
-    max={LIMITS.scorelessTurnLimit.max}
-    aria-label={STRINGS.lobby.scorelessLabel}
-    className={`${FIELD} tabular-nums`}
-    value={String(lobbySettings.scorelessTurnLimit)}
-    disabled={readOnly}
-    onCommit={(d) => commit({scorelessTurnLimit: setScoreless(lobbySettings.scorelessTurnLimit, d)})}
-    />
-    </Field>
-    </div>
-    </Section>
-
-    <Section title={STRINGS.lobby.challengeSectionTitle}>
-    <Field label={STRINGS.lobby.rulesModeLabel}>
-    <Segmented
-    label={STRINGS.lobby.rulesModeLabel}
-    value={rulesMode}
-    disabled={readOnly}
-    options={[
-      {value: 'free', label: RULE_LABEL.free},
-      {value: 'valid_only', label: RULE_LABEL.valid_only, disabled: !canReject},
-      {value: 'challenge', label: RULE_LABEL.challenge},
-    ]}
-    onChange={(m: RulesMode) =>
-      commit({challenge: setRulesMode(currentChallenge, m, dictionaryOptions, locale)})
-    }
-    />
-    </Field>
-    {rulesMode === 'valid_only' && (
-      <>
-        <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectHelp}</p>
-        <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectActiveNote}</p>
-      </>
-    )}
-
-    {rulesMode !== 'free' && (
-      <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={STRINGS.lobby.judgeModeLabel}>
-      <Segmented
-      label={STRINGS.lobby.judgeModeLabel}
-      value={currentChallenge.judgeMode}
-      disabled={readOnly}
-      options={[
-        {value: 'dictionary', label: STRINGS.lobby.judgeOn, disabled: dictMatches.length === 0},
-        {value: 'manual', label: STRINGS.lobby.judgeOff},
-      ]}
-      onChange={(j) => commit({challenge: setJudgeMode(currentChallenge, j, dictionaryOptions, locale)})}
-      />
-      </Field>
-
-      {currentChallenge.judgeMode === 'dictionary' && rulesMode !== 'valid_only' && (
-        <Field label={STRINGS.lobby.dictionaryLabel}>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200/70 bg-white p-3">
+        <span className="text-xs font-bold text-slate-700">{STRINGS.lobby.lobbyPresetLabel}</span>
         <select
-        aria-label={STRINGS.lobby.dictionaryLabel}
-        value={currentChallenge.dictionaryId ?? dictMatches[0]?.id ?? ''}
-        disabled={readOnly}
-        onChange={(e) => {
-          const d = dictionaryOptions.find((x) => x.id === e.target.value);
-          if (d) commit({challenge: withDictionary(currentChallenge, d)});
-        }}
-        className={FIELD}
-        >
-        {dictMatches.map((d) => (
-          <option key={d.id} value={d.id}>
-          {d.name} ({d.wordCount.toLocaleString()} words)
-          </option>
-        ))}
-        </select>
-        </Field>
-      )}
-      </div>
-    )}
-
-    {dictMatches.length === 0 && (
-      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-950">
-      {STRINGS.lobby.noMatchingDictWarning}
-      </p>
-    )}
-
-    {rulesMode === 'challenge' && (
-      <>
-      <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={STRINGS.lobby.challengerScopeLabel}>
-      <select
-      aria-label={STRINGS.lobby.challengerScopeLabel}
-      value={currentChallenge.challengerScope}
-      disabled={readOnly}
-      onChange={(e) => {
-        const s = pick(e.target.value, SCOPES);
-        if (s) commit({challenge: patchChallenge(currentChallenge, {challengerScope: s})});
-      }}
-      className={FIELD}
-      >
-      <option value="next_player">{STRINGS.lobby.challengerNextPlayer}</option>
-      <option value="any_opponent">{STRINGS.lobby.challengerAnyOpponent}</option>
-      </select>
-      </Field>
-
-      <Field label={STRINGS.lobby.windowModeLabel}>
-      <Segmented
-      label={STRINGS.lobby.windowModeLabel}
-      value={currentChallenge.windowMode}
-      disabled={readOnly}
-      options={[
-        {value: 'action', label: STRINGS.lobby.windowAction},
-        {value: 'countdown', label: STRINGS.lobby.windowCountdown},
-      ]}
-      onChange={(w) => commit({challenge: patchChallenge(currentChallenge, {windowMode: w})})}
-      />
-      </Field>
-      </div>
-
-      <p className="text-xs text-slate-600">
-      {currentChallenge.windowMode === 'action'
-        ? STRINGS.lobby.windowActionHelp
-        : STRINGS.lobby.windowCountdownHelp}
-        </p>
-
-        {currentChallenge.windowMode === 'countdown' && (
-          <Field label={STRINGS.lobby.windowSecondsLabel}>
-          <DraftInput
-          type="number"
-          min={LIMITS.windowSeconds.min}
-          max={LIMITS.windowSeconds.max}
-          aria-label={STRINGS.lobby.windowSecondsLabel}
-          className={`${FIELD} tabular-nums`}
-          value={String(currentChallenge.windowSeconds)}
+          aria-label={STRINGS.lobby.lobbyPresetLabel}
+          value={activePreset}
           disabled={readOnly}
-          onCommit={(d) => commit({challenge: setWindowSeconds(currentChallenge, d)})}
-          />
-          </Field>
+          onChange={(e) => {
+            const p = LOBBY_PRESETS.find((x) => x.id === e.target.value);
+            if (p) applyLobbyPreset(p);
+          }}
+          className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 disabled:bg-slate-100"
+        >
+          {LOBBY_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+          {activePreset === 'custom' && (
+            <option value="custom" disabled>
+              {STRINGS.lobby.presetCustom}
+            </option>
+          )}
+        </select>
+        <span className="text-xs text-slate-600">{presetDescription}</span>
+        {readOnly && (
+          <span className="text-xs text-slate-500">Only the host can change these settings.</span>
         )}
-        </>
-    )}
-    </Section>
-
-    {rulesMode === 'challenge' && (
-      <Section title={STRINGS.lobby.rulesMatrixTitle} defaultOpen={true}>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-      <table className="w-full border-collapse text-xs">
-      <thead className="bg-slate-100 text-slate-700">
-      <tr>
-      <th className="px-2.5 py-2 text-start font-bold">{STRINGS.lobby.matrixSideHeader}</th>
-      <th className="px-2.5 py-2 text-start font-bold">{STRINGS.lobby.matrixChallengerHeader}</th>
-      <th className="px-2.5 py-2 text-start font-bold">{STRINGS.lobby.matrixChallengedHeader}</th>
-      </tr>
-      </thead>
-      <tbody className="divide-y divide-slate-200">
-      {POINT_ROWS.map((row) => (
-        <tr key={row.label}>
-        <th scope="row" className="px-2.5 py-2.5 text-start font-semibold text-slate-900">
-        {row.label}
-        </th>
-        <td className="px-2.5 py-2.5">
-        <span className="flex items-center gap-1.5">
-        {pointInput(row.challenger, `${row.label}, challenger points`)}
-        <span className="text-slate-500">pts</span>
-        </span>
-        </td>
-        <td className="px-2.5 py-2.5">
-        <span className="flex items-center gap-1.5">
-        {pointInput(row.challenged, `${row.label}, challenged points`)}
-        <span className="text-slate-500">pts</span>
-        </span>
-        </td>
-        </tr>
-      ))}
-      </tbody>
-      </table>
       </div>
-      <label className="flex items-center gap-2 text-xs font-medium text-slate-800">
-      <input
-      type="checkbox"
-      disabled={readOnly}
-      checked={currentChallenge.rules.validChallengerBurn}
-      onChange={(e) =>
-        commit({
-          challenge: patchChallenge(currentChallenge, {
-            rules: {...currentChallenge.rules, validChallengerBurn: e.target.checked},
-          }),
-        })
-      }
-      className="h-4 w-4 accent-emerald-800"
-      />
-      {STRINGS.lobby.matrixTurnBurnLabel}
-      </label>
-      </Section>
-    )}
-    </section>
-    </div>
 
-    {/* Phone: start bar stays in reach */}
-    {isHost && (
-      <div className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
-      <span className="text-xs text-slate-600">
-      {totalPlayers} players · {LOBBY_PRESETS.find((p) => p.id === activePreset)?.label ?? STRINGS.lobby.presetCustom}
-      </span>
-      <div className="w-44">{startButton}</div>
+      <div className="grid items-start gap-5 lg:grid-cols-12">
+        {/* Left: room, members, players, start */}
+        <aside className="flex flex-col gap-4 lg:col-span-5">
+          {mode === 'multi' && roomCode && (
+            <div className="flex flex-col gap-4 rounded-xl border border-emerald-200/70 bg-white p-4 shadow-2xs sm:flex-row sm:items-center">
+              <div className="shrink-0 rounded-lg border border-emerald-100 p-2">
+                <QRCodeSVG value={joinUrl} size={112} />
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <span className="text-xs font-semibold text-slate-500">
+                  {STRINGS.lobby.roomCodeLabel}
+                </span>
+                <span className="font-mono text-3xl font-bold tracking-[0.2em] text-emerald-950">
+                  {roomCode}
+                </span>
+                <button type="button" onClick={copyJoinLink} className={`${BUTTON} w-fit`}>
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      {STRINGS.lobby.copied}
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      {STRINGS.lobby.copyLink}
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <Section
+            title={`${STRINGS.lobby.localPlayersTitle} · ${totalPlayers} / ${LIMITS.maxPlayers}`}
+          >
+            {orderedPlayers.length === 0 ? (
+              <p className="text-sm text-slate-500">No players yet.</p>
+            ) : (
+              <ol className="flex flex-col gap-2">
+                {orderedPlayers.map((p, idx) => {
+                  const local = localPlayers.find((lp) => lp.id === p.id);
+                  return (
+                    <li
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-900">
+                        <span className="font-mono text-xs text-slate-500">{idx + 1}.</span>
+                        {local && isHost && onRenameLocalPlayer ? (
+                          <DraftInput
+                            type="text"
+                            maxLength={24}
+                            aria-label={`Player ${idx + 1} name`}
+                            className="min-h-[32px] w-36 rounded border border-slate-300 bg-white px-2 text-sm"
+                            value={local.name}
+                            onCommit={(d) => renameLocal(local.id, local.name, d)}
+                          />
+                        ) : (
+                          <bdi className="truncate">{p.name}</bdi>
+                        )}
+                        {mode === 'multi' && p.isLocal && (
+                          <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                            Local
+                          </span>
+                        )}
+                      </span>
+
+                      {isHost && (
+                        <span className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveOrder(idx, -1)}
+                            aria-label={`Move ${p.name} up`}
+                            className="rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white disabled:opacity-40"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === orderedPlayers.length - 1}
+                            onClick={() => moveOrder(idx, 1)}
+                            aria-label={`Move ${p.name} down`}
+                            className="rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white disabled:opacity-40"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          {local && canRemoveLocal() && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveLocalPlayer(local.id)}
+                              aria-label={`Remove ${local.name}`}
+                              className="rounded-md border border-slate-400 bg-white p-1.5 text-slate-700 hover:border-red-500 hover:text-red-700"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+
+            {isHost && (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={newPlayerName}
+                    disabled={totalPlayers >= LIMITS.maxPlayers}
+                    onChange={(e) => setNewPlayerName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void addLocal();
+                      }
+                    }}
+                    placeholder={
+                      totalPlayers >= LIMITS.maxPlayers
+                        ? `${LIMITS.maxPlayers} / ${LIMITS.maxPlayers} players maximum reached`
+                        : STRINGS.lobby.localPlayerPlaceholder
+                    }
+                    aria-label="New player name"
+                    className={`${FIELD} min-h-[40px]`}
+                  />
+                  <button
+                    type="button"
+                    disabled={
+                      totalPlayers >= LIMITS.maxPlayers || !newPlayerName.trim() || addingLocal
+                    }
+                    onClick={() => void addLocal()}
+                    className={`${BUTTON} shrink-0 whitespace-nowrap`}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {STRINGS.lobby.addLocalPlayer}
+                  </button>
+                </div>
+                {orderedPlayers.length >= 2 && isHost && (
+                  <button
+                    type="button"
+                    onClick={() => onSetTurnOrder(shuffleIds(orderedPlayers.map((p) => p.id)))}
+                    className={`${BUTTON} w-fit`}
+                  >
+                    <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                    {STRINGS.lobby.randomizeOrder}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="hidden flex-col gap-2 lg:flex">
+              {isHost && orderedPlayers.length < 2 && (
+                <p className="text-xs font-medium text-amber-800">{STRINGS.lobby.needPlayers}</p>
+              )}
+              {isHost ? (
+                startButton
+              ) : (
+                <p className="text-sm text-slate-600">{STRINGS.lobby.waitingForHost}</p>
+              )}
+            </div>
+          </Section>
+
+          {mode === 'multi' && (
+            <div className="overflow-hidden rounded-xl border border-emerald-200/70 bg-white shadow-2xs">
+              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                <h2 className="font-display text-sm font-bold text-slate-900">
+                  {STRINGS.lobby.membersTitle}
+                </h2>
+                <span className="text-xs tabular-nums text-slate-500">
+                  {members.length}
+                  {spectatorsCount > 0 ? ` · ${spectatorsCount} spectators` : ''}
+                </span>
+              </div>
+              <ul className="divide-y divide-slate-100">
+                {members.map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                        <bdi className="truncate">{m.name}</bdi>
+                        {m.id === me.memberId && (
+                          <span className="text-xs font-normal text-slate-500">(you)</span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {m.isHost ? 'Creator · ' : ''}
+                        {m.role === 'player' ? 'Player' : 'Spectator'}
+                        {!m.connected ? ' · Offline' : ''}
+                      </div>
+                    </div>
+                    {isHost && (Boolean(onSetMemberRole) || m.id !== me.memberId) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {onSetMemberRole && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSetMemberRole(m.id, m.role === 'player' ? 'spectator' : 'player')
+                            }
+                            className={BUTTON}
+                          >
+                            Make {m.role === 'player' ? 'Spectator' : 'Player'}
+                          </button>
+                        )}
+                        {m.id !== me.memberId && onTransferHost && (
+                          <button
+                            type="button"
+                            onClick={() => onTransferHost(m.id)}
+                            className={BUTTON}
+                          >
+                            Make Host
+                          </button>
+                        )}
+                        {m.id !== me.memberId && onKickMember && (
+                          <button
+                            type="button"
+                            onClick={() => onKickMember(m.id)}
+                            className="rounded-lg border border-red-600 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                          >
+                            Kick
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {isHost && (
+                <div className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-[11px] text-slate-500">
+                  {STRINGS.host.tokenLossNote}
+                </div>
+              )}
+            </div>
+          )}
+        </aside>
+
+        {/* Right: settings */}
+        <section className="flex flex-col gap-4 lg:col-span-7">
+          <Section title={STRINGS.lobby.gameBasicsTitle}>
+            <Field label={STRINGS.lobby.tileSetLabel}>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={STRINGS.lobby.tileSetLabel}
+                  value={lobbySettings.tileSet.id}
+                  disabled={readOnly}
+                  onChange={(e) => void selectTileSet(e.target.value)}
+                  className={`${FIELD} min-h-[42px] flex-1`}
+                >
+                  {!tileSetOptions.some((t) => t.id === lobbySettings.tileSet.id) && (
+                    <option value={lobbySettings.tileSet.id}>{lobbySettings.tileSet.name}</option>
+                  )}
+                  {tileSetOptions.map((ts) => (
+                    <option key={ts.id} value={ts.id}>
+                      {ts.name} ({ts.locale} · {ts.direction.toUpperCase()} · {ts.tileCount} tiles)
+                    </option>
+                  ))}
+                </select>
+                {inRouter ? (
+                  <Link to="/tilesets" className={BUTTON}>
+                    Manage tile sets
+                  </Link>
+                ) : (
+                  <a href="/tilesets" className={BUTTON}>
+                    Manage tile sets
+                  </a>
+                )}
+              </div>
+              <span className="text-[11px] text-slate-500">
+                {chosenTotals.tileCount} tiles · {chosenTotals.totalPoints} pts
+              </span>
+            </Field>
+            {tileSetError && <p className="text-xs font-medium text-red-700">{tileSetError}</p>}
+            {syncNotice && (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-950"
+              >
+                <span>{syncNotice}</span>
+                <button type="button" onClick={() => setSyncNotice(null)} className={BUTTON}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            <Field label={STRINGS.lobby.timerLabel}>
+              <Segmented
+                label={STRINGS.lobby.timerLabel}
+                value={lobbySettings.timer.mode}
+                disabled={readOnly}
+                options={TIMER_MODES.map((m) => ({
+                  value: m,
+                  label:
+                    m === 'none'
+                      ? STRINGS.lobby.timerNone
+                      : m === 'chess'
+                        ? STRINGS.lobby.timerChess
+                        : STRINGS.lobby.timerFixed,
+                }))}
+                onChange={(m) => commit({timer: setTimerMode(lobbySettings.timer, m)})}
+              />
+            </Field>
+
+            {lobbySettings.timer.mode !== 'none' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={STRINGS.lobby.secondsLabel}>
+                  <DraftInput
+                    type="number"
+                    min={LIMITS.seconds.min}
+                    max={LIMITS.seconds.max}
+                    aria-label={STRINGS.lobby.secondsLabel}
+                    className={`${FIELD} tabular-nums`}
+                    value={String(lobbySettings.timer.seconds)}
+                    disabled={readOnly}
+                    onCommit={(d) => commit({timer: setTimerSeconds(lobbySettings.timer, d)})}
+                  />
+                </Field>
+                <Field label={STRINGS.lobby.penaltyLabel}>
+                  <DraftInput
+                    type="number"
+                    min={LIMITS.penaltyPerMinute.min}
+                    max={LIMITS.penaltyPerMinute.max}
+                    aria-label={STRINGS.lobby.penaltyLabel}
+                    className={`${FIELD} tabular-nums`}
+                    value={String(lobbySettings.timer.penaltyPerMinute)}
+                    disabled={readOnly}
+                    onCommit={(d) => commit({timer: setPenalty(lobbySettings.timer, d)})}
+                  />
+                </Field>
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={STRINGS.lobby.distributionLabel}>
+                <select
+                  aria-label={STRINGS.lobby.distributionLabel}
+                  value={lobbySettings.distributionMode ?? 'off'}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    const m = pick(e.target.value, DISTRIBUTION_MODES);
+                    if (m) commit({distributionMode: m});
+                  }}
+                  className={FIELD}
+                >
+                  {DISTRIBUTION_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {RACK_LABEL[m]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={STRINGS.lobby.scorelessLabel}>
+                <DraftInput
+                  type="number"
+                  min={LIMITS.scorelessTurnLimit.min}
+                  max={LIMITS.scorelessTurnLimit.max}
+                  aria-label={STRINGS.lobby.scorelessLabel}
+                  className={`${FIELD} tabular-nums`}
+                  value={String(lobbySettings.scorelessTurnLimit)}
+                  disabled={readOnly}
+                  onCommit={(d) =>
+                    commit({scorelessTurnLimit: setScoreless(lobbySettings.scorelessTurnLimit, d)})
+                  }
+                />
+              </Field>
+            </div>
+          </Section>
+
+          <Section title={STRINGS.lobby.challengeSectionTitle}>
+            <Field label={STRINGS.lobby.rulesModeLabel}>
+              <Segmented
+                label={STRINGS.lobby.rulesModeLabel}
+                value={rulesMode}
+                disabled={readOnly}
+                options={[
+                  {value: 'free', label: RULE_LABEL.free},
+                  {value: 'valid_only', label: RULE_LABEL.valid_only, disabled: !canReject},
+                  {value: 'challenge', label: RULE_LABEL.challenge},
+                ]}
+                onChange={(m: RulesMode) =>
+                  commit({challenge: setRulesMode(currentChallenge, m, dictionaryOptions, locale)})
+                }
+              />
+            </Field>
+            {rulesMode === 'valid_only' && (
+              <>
+                <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectHelp}</p>
+                <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectActiveNote}</p>
+              </>
+            )}
+
+            {rulesMode !== 'free' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={STRINGS.lobby.judgeModeLabel}>
+                  <Segmented
+                    label={STRINGS.lobby.judgeModeLabel}
+                    value={currentChallenge.judgeMode}
+                    disabled={readOnly}
+                    options={[
+                      {
+                        value: 'dictionary',
+                        label: STRINGS.lobby.judgeOn,
+                        disabled: dictMatches.length === 0,
+                      },
+                      {value: 'manual', label: STRINGS.lobby.judgeOff},
+                    ]}
+                    onChange={(j) =>
+                      commit({
+                        challenge: setJudgeMode(currentChallenge, j, dictionaryOptions, locale),
+                      })
+                    }
+                  />
+                </Field>
+
+                {currentChallenge.judgeMode === 'dictionary' && rulesMode !== 'valid_only' && (
+                  <Field label={STRINGS.lobby.dictionaryLabel}>
+                    <select
+                      aria-label={STRINGS.lobby.dictionaryLabel}
+                      value={currentChallenge.dictionaryId ?? dictMatches[0]?.id ?? ''}
+                      disabled={readOnly}
+                      onChange={(e) => {
+                        const d = dictionaryOptions.find((x) => x.id === e.target.value);
+                        if (d) commit({challenge: withDictionary(currentChallenge, d)});
+                      }}
+                      className={FIELD}
+                    >
+                      {dictMatches.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({d.wordCount.toLocaleString()} words)
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+              </div>
+            )}
+
+            {dictMatches.length === 0 && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                {STRINGS.lobby.noMatchingDictWarning}
+              </p>
+            )}
+
+            {rulesMode === 'challenge' && (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label={STRINGS.lobby.challengerScopeLabel}>
+                    <select
+                      aria-label={STRINGS.lobby.challengerScopeLabel}
+                      value={currentChallenge.challengerScope}
+                      disabled={readOnly}
+                      onChange={(e) => {
+                        const s = pick(e.target.value, SCOPES);
+                        if (s)
+                          commit({
+                            challenge: patchChallenge(currentChallenge, {challengerScope: s}),
+                          });
+                      }}
+                      className={FIELD}
+                    >
+                      <option value="next_player">{STRINGS.lobby.challengerNextPlayer}</option>
+                      <option value="any_opponent">{STRINGS.lobby.challengerAnyOpponent}</option>
+                    </select>
+                  </Field>
+
+                  <Field label={STRINGS.lobby.windowModeLabel}>
+                    <Segmented
+                      label={STRINGS.lobby.windowModeLabel}
+                      value={currentChallenge.windowMode}
+                      disabled={readOnly}
+                      options={[
+                        {value: 'action', label: STRINGS.lobby.windowAction},
+                        {value: 'countdown', label: STRINGS.lobby.windowCountdown},
+                      ]}
+                      onChange={(w) =>
+                        commit({challenge: patchChallenge(currentChallenge, {windowMode: w})})
+                      }
+                    />
+                  </Field>
+                </div>
+
+                <p className="text-xs text-slate-600">
+                  {currentChallenge.windowMode === 'action'
+                    ? STRINGS.lobby.windowActionHelp
+                    : STRINGS.lobby.windowCountdownHelp}
+                </p>
+
+                {currentChallenge.windowMode === 'countdown' && (
+                  <Field label={STRINGS.lobby.windowSecondsLabel}>
+                    <DraftInput
+                      type="number"
+                      min={LIMITS.windowSeconds.min}
+                      max={LIMITS.windowSeconds.max}
+                      aria-label={STRINGS.lobby.windowSecondsLabel}
+                      className={`${FIELD} tabular-nums`}
+                      value={String(currentChallenge.windowSeconds)}
+                      disabled={readOnly}
+                      onCommit={(d) => commit({challenge: setWindowSeconds(currentChallenge, d)})}
+                    />
+                  </Field>
+                )}
+              </>
+            )}
+          </Section>
+
+          {rulesMode === 'challenge' && (
+            <Section title={STRINGS.lobby.rulesMatrixTitle} defaultOpen={true}>
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full border-collapse text-xs">
+                  <thead className="bg-slate-100 text-slate-700">
+                    <tr>
+                      <th className="px-2.5 py-2 text-start font-bold">
+                        {STRINGS.lobby.matrixSideHeader}
+                      </th>
+                      <th className="px-2.5 py-2 text-start font-bold">
+                        {STRINGS.lobby.matrixChallengerHeader}
+                      </th>
+                      <th className="px-2.5 py-2 text-start font-bold">
+                        {STRINGS.lobby.matrixChallengedHeader}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {POINT_ROWS.map((row) => (
+                      <tr key={row.label}>
+                        <th
+                          scope="row"
+                          className="px-2.5 py-2.5 text-start font-semibold text-slate-900"
+                        >
+                          {row.label}
+                        </th>
+                        <td className="px-2.5 py-2.5">
+                          <span className="flex items-center gap-1.5">
+                            {pointInput(row.challenger, `${row.label}, challenger points`)}
+                            <span className="text-slate-500">pts</span>
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2.5">
+                          <span className="flex items-center gap-1.5">
+                            {pointInput(row.challenged, `${row.label}, challenged points`)}
+                            <span className="text-slate-500">pts</span>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                <input
+                  type="checkbox"
+                  disabled={readOnly}
+                  checked={currentChallenge.rules.validChallengerBurn}
+                  onChange={(e) =>
+                    commit({
+                      challenge: patchChallenge(currentChallenge, {
+                        rules: {...currentChallenge.rules, validChallengerBurn: e.target.checked},
+                      }),
+                    })
+                  }
+                  className="h-4 w-4 accent-emerald-800"
+                />
+                {STRINGS.lobby.matrixTurnBurnLabel}
+              </label>
+            </Section>
+          )}
+        </section>
       </div>
-    )}
 
-    {mode === 'multi' && (
-      <ConfirmDialog
-      open={confirmLeave}
-      title="Leave this room?"
-      description="Your saved session on this browser will be cleared."
-      confirmLabel="Leave Room"
-      destructive
-      onCancel={() => setConfirmLeave(false)}
-      onConfirm={() => {
-        setConfirmLeave(false);
-        onExitLobby();
-      }}
-      />
-    )}
+      {/* Phone: start bar stays in reach */}
+      {isHost && (
+        <div className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+          <span className="text-xs text-slate-600">
+            {totalPlayers} players ·{' '}
+            {LOBBY_PRESETS.find((p) => p.id === activePreset)?.label ?? STRINGS.lobby.presetCustom}
+          </span>
+          <div className="w-44">{startButton}</div>
+        </div>
+      )}
+
+      {mode === 'multi' && (
+        <ConfirmDialog
+          open={confirmLeave}
+          title="Leave this room?"
+          description="Your saved session on this browser will be cleared."
+          confirmLabel="Leave Room"
+          destructive
+          onCancel={() => setConfirmLeave(false)}
+          onConfirm={() => {
+            setConfirmLeave(false);
+            onExitLobby();
+          }}
+        />
+      )}
     </main>
   );
 };

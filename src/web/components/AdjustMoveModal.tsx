@@ -1,10 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {AlertCircle, ArrowUpDown, RotateCcw, Trash2, X} from 'lucide-react';
-import {
-  getPreMoveContext,
-  previewAdjustMove,
-  STANDARD_LAYOUT,
-} from '../../engine/index.ts';
+import {getPreMoveContext, previewAdjustMove, STANDARD_LAYOUT} from '../../engine/index.ts';
 import type {GameState, PlacedTile} from '../../engine/types.ts';
 import type {EntryCursor} from '../entry/moveEntry.ts';
 import {STRINGS} from '../strings.ts';
@@ -106,7 +102,14 @@ const AdjustMoveModalInner: React.FC<{
     return previewAdjustMove(game.events, targetSeq, sortedEditedTiles, {
       skipRackValidation,
     });
-  }, [game.events, game.settings.distributionMode, game.racks, game.allRacks, targetSeq, sortedEditedTiles]);
+  }, [
+    game.events,
+    game.settings.distributionMode,
+    game.racks,
+    game.allRacks,
+    targetSeq,
+    sortedEditedTiles,
+  ]);
 
   if (!ctx.ok) {
     return (
@@ -196,7 +199,9 @@ const AdjustMoveModalInner: React.FC<{
 
     const anchor =
       selectedCell ??
-      (sortedEditedTiles[0] ? {r: sortedEditedTiles[0].r, c: sortedEditedTiles[0].c} : {r: 7, c: 7});
+      (sortedEditedTiles[0]
+        ? {r: sortedEditedTiles[0].r, c: sortedEditedTiles[0].c}
+        : {r: 7, c: 7});
 
     if (isLockedCell(anchor.r, anchor.c)) {
       setSquareHint('Select an unlocked board square first.');
@@ -212,10 +217,7 @@ const AdjustMoveModalInner: React.FC<{
       return;
     }
 
-    setEditedTiles((prev) => [
-      ...prev,
-      {r: anchor.r, c: anchor.c, symbol, blank: blankPending},
-    ]);
+    setEditedTiles((prev) => [...prev, {r: anchor.r, c: anchor.c, symbol, blank: blankPending}]);
     setBlankPending(false);
     const next = findNextEditableCell(anchor.r, anchor.c);
     if (next) {
@@ -271,9 +273,7 @@ const AdjustMoveModalInner: React.FC<{
     setSquareHint(null);
     setRelocatingKey(null);
     setEditedTiles(initialTiles);
-    setSelectedCell(
-      initialTiles[0] ? {r: initialTiles[0].r, c: initialTiles[0].c} : {r: 7, c: 7},
-    );
+    setSelectedCell(initialTiles[0] ? {r: initialTiles[0].r, c: initialTiles[0].c} : {r: 7, c: 7});
     setBlankPending(false);
   };
 
@@ -323,7 +323,8 @@ const AdjustMoveModalInner: React.FC<{
               ) : null}
             </h2>
             <p className="text-xs text-slate-600">
-              Tap a square to select, replace letters or blank status, relocate tiles, or clear to 0 tiles.
+              Tap a square to select, replace letters or blank status, relocate tiles, or clear to 0
+              tiles.
             </p>
           </div>
           <button
@@ -499,8 +500,7 @@ const AdjustMoveModalInner: React.FC<{
                     </strong>
                   </span>
                   <span className="font-mono tabular-nums font-bold text-emerald-900">
-                    +{preview.newScore} (
-                    {preview.newScore - preview.previousScore >= 0 ? '+' : ''}
+                    +{preview.newScore} ({preview.newScore - preview.previousScore >= 0 ? '+' : ''}
                     {preview.newScore - preview.previousScore})
                   </span>
                 </div>

@@ -545,8 +545,8 @@ export const DictionariesScreen: React.FC = () => {
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 flex flex-col gap-1.5">
                 <div className="font-semibold text-slate-900 tabular-nums">
                   Parsed {parsedPreview.words.length.toLocaleString()} valid words (
-                  {parsedPreview.duplicatesRemoved} duplicates removed,{' '}
-                  {parsedPreview.ignoredLines} ignored).
+                  {parsedPreview.duplicatesRemoved} duplicates removed, {parsedPreview.ignoredLines}{' '}
+                  ignored).
                 </div>
                 {parsedPreview.unknownCharExamples.length > 0 && (
                   <div className="flex items-start gap-1.5 text-amber-900">

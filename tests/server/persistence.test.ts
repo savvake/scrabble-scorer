@@ -339,5 +339,4 @@ describe('SPEC 9.5 Server Restart Event-Log Recovery', () => {
     expect(p1Snap.game?.allRacks).toBeUndefined();
     expect(p1Snap.game?.bagCounts).toBeUndefined();
   });
-
 });

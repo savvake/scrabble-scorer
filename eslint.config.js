@@ -40,7 +40,13 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ['src/**/*.{ts,tsx}', 'server.ts', 'vite.config.ts', 'vitest.config.ts', 'tests/**/*.{ts,tsx}'],
+    files: [
+      'src/**/*.{ts,tsx}',
+      'server.ts',
+      'vite.config.ts',
+      'vitest.config.ts',
+      'tests/**/*.{ts,tsx}',
+    ],
     languageOptions: {
       parser: tsEsbuildParser,
       ecmaVersion: 'latest',
