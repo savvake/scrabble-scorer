@@ -172,9 +172,10 @@ export function setRule<K extends keyof ChallengeRules>(
     return coherent({...c, rules: {...c.rules, [key]: value} as ChallengeRules});
 }
 
-export function setRulePoints(c: Challenge, key: keyof ChallengeRules, draft: string): Challenge {
-    const current = c.rules[key] as number;
-    return setRule(c, key, parseDraftNumber(draft, LIMITS.challengePoints, current, 'trunc') as never);
+export type ChallengePointKey = Exclude<keyof ChallengeRules, 'validChallengerBurn'>;
+
+export function setRulePoints(c: Challenge, key: ChallengePointKey, draft: string): Challenge {
+    return setRule(c, key, parseDraftNumber(draft, LIMITS.challengePoints, c.rules[key], 'trunc'));
 }
 
 export function setWindowSeconds(c: Challenge, draft: string): Challenge {
