@@ -81,7 +81,6 @@ export const LocalGameScreen: React.FC = () => {
           scorelessTurnLimit: patch.scorelessTurnLimit,
           distributionMode: patch.distributionMode,
           ...(patch.trackTiles !== undefined ? {trackTiles: patch.trackTiles} : {}),
-          ...(patch.lobbyPreset !== undefined ? {lobbyPreset: patch.lobbyPreset} : {}),
           ...(patch.challenge !== undefined ? {challenge: patch.challenge} : {}),
         }),
       onAddLocalPlayer: (name) => addLocalLobbyPlayer(name),
