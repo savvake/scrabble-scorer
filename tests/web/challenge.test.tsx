@@ -259,6 +259,140 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(screen.queryByLabelText(STRINGS.lobby.presetLabel)).not.toBeInTheDocument();
   });
 
+  it('LobbyScreen: enables Valid-only after switching from a language without dictionaries to one with dictionaries and auto-enables dictionary judge', async () => {
+    vi.spyOn(dictionaryStore, 'listOfflineDictionaries').mockResolvedValue([
+      {
+        id: 'builtin-en-wespa',
+        name: 'English WESPA (CSW21)',
+        locale: 'en',
+        wordCount: 279076,
+        builtIn: true,
+        createdAt: 0,
+        updatedAt: 0,
+        canDelete: false,
+        cachedLocally: false,
+      },
+    ]);
+    vi.spyOn(dictionaryStore, 'listServerDictionaries').mockResolvedValue([]);
+
+    let lobbySettings: LobbySettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+      turnOrder: ['m1', 'm2'],
+      challenge: normalizeChallengeSettings({
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: false,
+      }),
+    };
+
+    const makeAdapter = (): LobbyAdapter => ({
+      mode: 'single',
+      me: {memberId: 'm1', role: 'player', isHost: true},
+      members: [
+        {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      localPlayers: [],
+      lobbySettings,
+      actionError: null,
+      onClearError: vi.fn(),
+      onUpdateSettings: (patch) => {
+        lobbySettings = {
+          ...lobbySettings,
+          ...patch,
+          challenge: patch.challenge
+            ? normalizeChallengeSettings(patch.challenge)
+            : lobbySettings.challenge,
+        };
+      },
+      onSetMemberRole: vi.fn(),
+      onKickMember: vi.fn(),
+      onTransferHost: vi.fn(),
+      onAddLocalPlayer: vi.fn(),
+      onRemoveLocalPlayer: vi.fn(),
+      onSetTurnOrder: vi.fn(),
+      onStartGame: vi.fn(),
+      onExitLobby: vi.fn(),
+    });
+
+    const {rerender} = render(<LobbyScreen adapter={makeAdapter()} />);
+    await waitFor(() => expect(dictionaryStore.listOfflineDictionaries).toHaveBeenCalled());
+
+    // 1. Switch to Arabic (no dictionaries): judgeMode falls back to manual and Valid-only is disabled
+    fireEvent.change(screen.getByLabelText(STRINGS.lobby.tileSetLabel), {
+      target: {value: BUILTIN_ARABIC_SET.id},
+    });
+    expect(lobbySettings.challenge?.judgeMode).toBe('manual');
+    expect(lobbySettings.challenge?.dictionaryId).toBeUndefined();
+
+    rerender(<LobbyScreen adapter={makeAdapter()} />);
+    expect(screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly})).toBeDisabled();
+
+    // 2. Switch back to English (has WESPA): judgeMode stays manual, Challenge preserves manual judging, Valid-only is enabled
+    fireEvent.change(screen.getByLabelText(STRINGS.lobby.tileSetLabel), {
+      target: {value: BUILTIN_ENGLISH_SET.id},
+    });
+    expect(lobbySettings.challenge?.judgeMode).toBe('manual');
+
+    rerender(<LobbyScreen adapter={makeAdapter()} />);
+    const validOnlyRadio = screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly});
+    expect(validOnlyRadio).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('radio', {name: STRINGS.lobby.rulesChallenge}));
+    expect(lobbySettings.challenge?.enabled).toBe(true);
+    expect(lobbySettings.challenge?.judgeMode).toBe('manual');
+
+    // 3. Selecting Valid-only switches judgeMode to dictionary, selects matching dictionary, and enables strictReject
+    rerender(<LobbyScreen adapter={makeAdapter()} />);
+    fireEvent.click(screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly}));
+    expect(lobbySettings.challenge?.strictReject).toBe(true);
+    expect(lobbySettings.challenge?.enabled).toBe(false);
+    expect(lobbySettings.challenge?.judgeMode).toBe('dictionary');
+    expect(lobbySettings.challenge?.dictionaryId).toBe('builtin-en-wespa');
+  });
+
+  it('LobbyScreen: allows Multi-Device host to toggle their own Player/Spectator role without showing Make Host or Kick on self', () => {
+    const onSetMemberRole = vi.fn();
+    const adapter: LobbyAdapter = {
+      mode: 'multi',
+      roomCode: 'ABCDE',
+      me: {memberId: 'm1', role: 'spectator', isHost: true},
+      members: [
+        {id: 'm1', name: 'HostLaptop', role: 'spectator', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      localPlayers: [],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+        turnOrder: ['m2'],
+        challenge: normalizeChallengeSettings(DEFAULT_CHALLENGE_SETTINGS),
+      },
+      actionError: null,
+      onClearError: vi.fn(),
+      onUpdateSettings: vi.fn(),
+      onSetMemberRole,
+      onKickMember: vi.fn(),
+      onTransferHost: vi.fn(),
+      onAddLocalPlayer: vi.fn(),
+      onRemoveLocalPlayer: vi.fn(),
+      onSetTurnOrder: vi.fn(),
+      onStartGame: vi.fn(),
+      onExitLobby: vi.fn(),
+    };
+
+    render(<LobbyScreen adapter={adapter} />);
+    const makePlayerBtn = screen.getByRole('button', {name: 'Make Player'});
+    fireEvent.click(makePlayerBtn);
+    expect(onSetMemberRole).toHaveBeenCalledWith('m1', 'player');
+    expect(screen.getAllByRole('button', {name: 'Make Host'})).toHaveLength(1);
+    expect(screen.getAllByRole('button', {name: 'Kick'})).toHaveLength(1);
+  });
+
   it('DictionariesScreen: displays built-in WESPA, uploads custom .txt with unknown letter warning, and runs standalone Test Word', async () => {
     const builtInSummary = {
       id: 'builtin-en-wespa',

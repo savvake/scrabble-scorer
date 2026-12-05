@@ -4,6 +4,14 @@
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
 ## Session log
+### 2026-12-05  Multi-Device Host Role Switch & Valid-Only (`strictReject`) Fixes
+- Done:
+  - `src/web/screens/LobbyScreen.tsx`: allowed `onSetMemberRole` (`Make Player` / `Make Spectator`) on the host's own member row in Multi-Device Lobby while keeping `Make Host` and `Kick` restricted to other members.
+  - `src/protocol/intents.ts`: added `strictReject: z.boolean().optional()` to `ChallengeSettingsSchema` so `UPDATE_SETTINGS` does not strip Valid-only mode on the server.
+  - `src/server/rooms.ts`: updated `UPDATE_SETTINGS` and `START_GAME` dictionary checks to cover `strictReject` as well as `enabled`, and updated `PLAY_MOVE` to pass server `dictionaryWords` into `playMoveCommand` when `strictReject` is active.
+- Tests: Added Multi-Device host self-role toggle test in `tests/web/challenge.test.tsx` and Multi-Device `strictReject` protocol/gameplay integration test in `tests/server/challenge.test.ts`; verified `npm run lint`, `npm test`, and `npm run build`.
+- Deviations: None.
+
 ### 2026-12-05  Surgical Bug Fixes — LobbyScreen & Pure Lobby Rules Engine
 - Done:
   - Extracted pure lobby rules and calculations into `src/engine/lobbyRules.ts` with comprehensive unit test suite in `tests/engine/lobbyRules.test.ts` (21 tests).

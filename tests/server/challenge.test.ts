@@ -320,4 +320,80 @@ describe('SPEC 15 Dictionaries REST API & Server Challenge Flow', () => {
     expect(resumedSnap.game!.retractedMoveSeqs).toContain(2);
     expect(resumedSnap.game!.board[7]![7]).toBeNull();
   });
+
+  it('preserves strictReject (Valid-only) in Multi-Device UPDATE_SETTINGS and enforces it on PLAY_MOVE', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'scrabble-strict-srv-'));
+    const dbFile = path.join(tmpDir, 'db.sqlite');
+    const inst = await bootServer(dbFile);
+    cleanups.push(async () => {
+      await inst.server.close();
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+    });
+
+    const hostSock = await connectClient(inst.url);
+    const p2Sock = await connectClient(inst.url);
+
+    const createRes = await emitIntent<{roomCode: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    expect(createRes.ok).toBe(true);
+    const roomCode = createRes.ok ? createRes.data!.roomCode : '';
+    await emitIntent(p2Sock, {type: 'JOIN_ROOM', code: roomCode, name: 'Bob', role: 'player'});
+
+    const waitStrict = waitForState(
+      hostSock,
+      (s) => s.lobbySettings.challenge?.strictReject === true,
+    );
+    const updRes = await emitIntent(hostSock, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: false,
+        judgeMode: 'dictionary',
+        dictionaryId: 'builtin-en-wespa',
+        strictReject: true,
+      },
+    });
+    expect(updRes.ok).toBe(true);
+    const strictSnap = await waitStrict;
+    expect(strictSnap.lobbySettings.challenge?.strictReject).toBe(true);
+    expect(strictSnap.lobbySettings.challenge?.enabled).toBe(false);
+
+    const waitStarted = waitForState(hostSock, (s) => s.game?.status === 'in_progress');
+    expect((await emitIntent(hostSock, {type: 'START_GAME', firstPlayerIndex: 0})).ok).toBe(true);
+    await waitStarted;
+
+    // Invalid word is rejected on submit
+    const badMove = await emitIntent(hostSock, {
+      type: 'PLAY_MOVE',
+      tiles: [
+        {r: 7, c: 7, symbol: 'Q', blank: false},
+        {r: 7, c: 8, symbol: 'X', blank: false},
+      ],
+    });
+    expect(badMove.ok).toBe(false);
+    if (!badMove.ok) {
+      expect(badMove.code).toBe('INVALID_MOVE');
+      expect(badMove.details).toBe('INVALID_WORD');
+    }
+
+    // Valid word is accepted with no challenge window opened
+    const waitValidMove = waitForState(hostSock, (s) => (s.game?.turnNumber ?? 1) === 2);
+    const goodMove = await emitIntent(hostSock, {
+      type: 'PLAY_MOVE',
+      tiles: [
+        {r: 7, c: 7, symbol: 'Q', blank: false},
+        {r: 7, c: 8, symbol: 'I', blank: false},
+      ],
+    });
+    expect(goodMove.ok).toBe(true);
+    const afterGood = await waitValidMove;
+    expect(afterGood.game?.challengeWindow).toBeNull();
+  });
 });

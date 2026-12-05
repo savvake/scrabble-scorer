@@ -758,16 +758,19 @@ export class RoomManager {
         let nextChallenge = room.lobbySettings.challenge;
         if (intent.challenge !== undefined) {
           const normalizedChallenge = normalizeChallengeSettings(intent.challenge);
+          const requiresDict =
+            (normalizedChallenge.enabled || Boolean(normalizedChallenge.strictReject)) &&
+            normalizedChallenge.judgeMode === 'dictionary';
           if (normalizedChallenge.dictionaryId) {
             const dictMeta = this.dictionaryService.getMeta(normalizedChallenge.dictionaryId);
             if (!dictMeta) {
-              if (normalizedChallenge.enabled && normalizedChallenge.judgeMode === 'dictionary') {
+              if (requiresDict) {
                 return {ack: err('BAD_REQUEST', 'Selected dictionary not found in library.')};
               }
             } else {
               normalizedChallenge.dictionaryMeta = dictMeta;
             }
-          } else if (normalizedChallenge.enabled && normalizedChallenge.judgeMode === 'dictionary') {
+          } else if (requiresDict) {
             return {
               ack: err(
                 'BAD_REQUEST',
@@ -980,7 +983,10 @@ export class RoomManager {
         const challenge = room.lobbySettings.challenge
           ? normalizeChallengeSettings(room.lobbySettings.challenge)
           : undefined;
-        if (challenge?.enabled && challenge.judgeMode === 'dictionary') {
+        if (
+          (challenge?.enabled || Boolean(challenge?.strictReject)) &&
+          challenge?.judgeMode === 'dictionary'
+        ) {
           const dictWords = challenge.dictionaryId
             ? this.dictionaryService.getWordsSet(challenge.dictionaryId)
             : null;
@@ -1036,7 +1042,31 @@ export class RoomManager {
           }
           return {ack: err('FORBIDDEN', 'Spectators cannot submit moves.')};
         }
-        const outcome = playMoveCommand(room.game, activePlayer.id, intent.tiles, actor.id, nowMs);
+        const activeChallenge = room.game.settings.challenge
+          ? normalizeChallengeSettings(room.game.settings.challenge)
+          : null;
+        let dictionaryWords: ReadonlySet<string> | undefined;
+        if (activeChallenge?.judgeMode === 'dictionary' && activeChallenge.strictReject) {
+          dictionaryWords = activeChallenge.dictionaryId
+            ? (this.dictionaryService.getWordsSet(activeChallenge.dictionaryId) ?? undefined)
+            : undefined;
+          if (!dictionaryWords) {
+            return {
+              ack: err(
+                'BAD_REQUEST',
+                'Selected dictionary is unavailable on the server for strict move validation.',
+              ),
+            };
+          }
+        }
+        const outcome = playMoveCommand(
+          room.game,
+          activePlayer.id,
+          intent.tiles,
+          actor.id,
+          nowMs,
+          dictionaryWords ? {dictionaryWords} : undefined,
+        );
         if (!outcome.ok) {
           return {ack: err(outcome.code, outcome.message, outcome.details)};
         }

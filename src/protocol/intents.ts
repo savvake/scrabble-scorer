@@ -47,6 +47,7 @@ const ChallengeSettingsSchema = z.object({
   judgeMode: z.enum(['dictionary', 'manual']),
   dictionaryId: z.string().min(1).max(128).optional(),
   dictionaryMeta: DictionaryMetaSchema.optional(),
+  strictReject: z.boolean().optional(),
   preset: z.enum(['double', 'single', 'penalty_5', 'custom']),
   rules: ChallengeRulesSchema,
 });

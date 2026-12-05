@@ -154,11 +154,11 @@ export function setJudgeMode(
 }
 
 export function canRejectInvalid(
-    c: Challenge,
+    _c: Challenge,
     dicts: readonly DictionaryMeta[],
     locale: string,
 ): boolean {
-    return c.judgeMode === 'dictionary' && dictionariesForLocale(dicts, locale).length > 0;
+    return dictionariesForLocale(dicts, locale).length > 0;
 }
 
 export function setRule<K extends keyof ChallengeRules>(
@@ -190,7 +190,27 @@ export function rulesModeOf(c: Challenge): RulesMode {
     return c.enabled ? 'challenge' : 'free';
 }
 
-export function setRulesMode(c: Challenge, mode: RulesMode): Challenge {
+export function setRulesMode(
+    c: Challenge,
+    mode: RulesMode,
+    dicts?: readonly DictionaryMeta[],
+    locale?: string,
+): Challenge {
+    if (mode === 'valid_only' && dicts && locale !== undefined) {
+        const matches = dictionariesForLocale(dicts, locale);
+        if (matches.length === 0) {
+            return coherent({...c, strictReject: false, enabled: false});
+        }
+        const pick = (c.dictionaryId && matches.find((d) => d.id === c.dictionaryId)) || matches[0]!;
+        return coherent({
+            ...c,
+            judgeMode: 'dictionary',
+            dictionaryId: pick.id,
+            dictionaryMeta: toDictionaryMeta(pick),
+            strictReject: true,
+            enabled: false,
+        });
+    }
     return coherent({
         ...c,
         strictReject: mode === 'valid_only',

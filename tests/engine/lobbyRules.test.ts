@@ -106,6 +106,44 @@ describe('rules mode', () => {
         const manual = {...DEFAULT_CHALLENGE_SETTINGS, judgeMode: 'manual' as const};
         expect(R.rulesModeOf(R.setRulesMode(manual, 'valid_only'))).toBe('free');
     });
+
+    it('allows valid only whenever a dictionary matches locale regardless of judgeMode', () => {
+        const manualNoDict = {
+            ...DEFAULT_CHALLENGE_SETTINGS,
+            judgeMode: 'manual' as const,
+            dictionaryId: undefined,
+            dictionaryMeta: undefined,
+        };
+        expect(R.canRejectInvalid(manualNoDict, DICTS, 'en')).toBe(true);
+        expect(R.canRejectInvalid(manualNoDict, DICTS, 'ja')).toBe(false);
+    });
+
+    it('selecting valid only from manual with no dictionary picks first match, sets dictionary judge, and enables strictReject', () => {
+        const manualNoDict = {
+            ...DEFAULT_CHALLENGE_SETTINGS,
+            judgeMode: 'manual' as const,
+            dictionaryId: undefined,
+            dictionaryMeta: undefined,
+        };
+        const next = R.setRulesMode(manualNoDict, 'valid_only', DICTS, 'de');
+        expect(next.judgeMode).toBe('dictionary');
+        expect(next.dictionaryId).toBe('user-de');
+        expect(next.strictReject).toBe(true);
+        expect(next.enabled).toBe(false);
+    });
+
+    it('preserves manual judging when selecting challenge mode', () => {
+        const manual = {
+            ...DEFAULT_CHALLENGE_SETTINGS,
+            judgeMode: 'manual' as const,
+            dictionaryId: undefined,
+            dictionaryMeta: undefined,
+        };
+        const next = R.setRulesMode(manual, 'challenge', DICTS, 'en');
+        expect(next.judgeMode).toBe('manual');
+        expect(next.enabled).toBe(true);
+        expect(next.strictReject).toBeFalsy();
+    });
 });
 
 describe('presets', () => {

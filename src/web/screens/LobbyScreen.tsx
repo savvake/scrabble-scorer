@@ -799,7 +799,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         {!m.connected ? ' · Offline' : ''}
         </div>
         </div>
-        {isHost && m.id !== me.memberId && (
+        {isHost && (Boolean(onSetMemberRole) || m.id !== me.memberId) && (
           <div className="flex flex-wrap gap-1.5">
           {onSetMemberRole && (
             <button
@@ -810,12 +810,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             Make {m.role === 'player' ? 'Spectator' : 'Player'}
             </button>
           )}
-          {onTransferHost && (
+          {m.id !== me.memberId && onTransferHost && (
             <button type="button" onClick={() => onTransferHost(m.id)} className={BUTTON}>
             Make Host
             </button>
           )}
-          {onKickMember && (
+          {m.id !== me.memberId && onKickMember && (
             <button
             type="button"
             onClick={() => onKickMember(m.id)}
@@ -970,7 +970,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       {value: 'valid_only', label: RULE_LABEL.valid_only, disabled: !canReject},
       {value: 'challenge', label: RULE_LABEL.challenge},
     ]}
-    onChange={(m: RulesMode) => commit({challenge: setRulesMode(currentChallenge, m)})}
+    onChange={(m: RulesMode) =>
+      commit({challenge: setRulesMode(currentChallenge, m, dictionaryOptions, locale)})
+    }
     />
     </Field>
     {rulesMode === 'valid_only' && (
