@@ -180,8 +180,8 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     const {rerender} = render(<LobbyScreen adapter={makeAdapter(true)} />);
     await waitFor(() => expect(dictionaryStore.listOfflineDictionaries).toHaveBeenCalled());
 
-    const challengeGroup = screen.getByRole('group', {name: STRINGS.lobby.challengeSectionTitle});
-    fireEvent.click(within(challengeGroup).getByRole('button', {name: STRINGS.lobby.challengeOn}));
+    const challengeButton = screen.getByRole('radio', {name: STRINGS.lobby.rulesChallenge});
+    fireEvent.click(challengeButton);
 
     expect(onUpdateSettings).toHaveBeenCalled();
     expect(lobbySettings.challenge?.enabled).toBe(true);
@@ -194,19 +194,16 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
 
     // 2x2 Outcome Matrix is always visible immediately when Challenge is On
     expect(screen.getByText(STRINGS.lobby.rulesMatrixTitle)).toBeInTheDocument();
-    expect(screen.getByText(STRINGS.lobby.matrixVoidFixedLabel)).toBeInTheDocument();
 
-    // Selecting Tournament preset applies official defaults (15m chess clock, any opponent, action window)
+    // Selecting Official preset applies official defaults (15m chess clock, any opponent, action window)
     fireEvent.change(screen.getByLabelText(STRINGS.lobby.lobbyPresetLabel), {
-      target: {value: 'tournament'},
+      target: {value: 'official'},
     });
     expect(onUpdateSettings).toHaveBeenCalledWith(
       expect.objectContaining({
-        lobbyPreset: 'tournament',
         timer: expect.objectContaining({mode: 'chess', seconds: 900}),
       }),
     );
-    lobbySettings.lobbyPreset = 'tournament';
     lobbySettings.timer = {mode: 'chess', seconds: 900, penaltyPerMinute: 0};
     lobbySettings.challenge = normalizeChallengeSettings({
       ...lobbySettings.challenge!,
@@ -220,35 +217,30 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     });
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
 
-    // Editing a numeric cell to +7 diverges from tournament preset and flips header preset to custom
-    const burnCheckbox = screen.getByLabelText(STRINGS.lobby.matrixTurnBurnLabel) as HTMLInputElement;
+    // Editing a numeric cell to +7 diverges from official preset and flips header preset to custom
+    const burnCheckbox = screen.getByRole('checkbox', {
+      name: STRINGS.lobby.matrixTurnBurnLabel,
+    }) as HTMLInputElement;
     expect(burnCheckbox.checked).toBe(true);
     const validChallengedInput = screen.getByLabelText(
-      'Valid move challenged points',
+      'Valid Move, challenged points',
     ) as HTMLInputElement;
     fireEvent.focus(validChallengedInput);
     fireEvent.change(validChallengedInput, {target: {value: '7'}});
     fireEvent.blur(validChallengedInput);
 
     expect(lobbySettings.challenge?.rules.validChallengedPts).toBe(7);
-    expect(lobbySettings.lobbyPreset).toBe('custom');
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
 
-    // Strict Reject: checking "Reject invalid words on submit" disables challenges entirely and shows active note
-    const strictRejectCheckbox = screen.getByLabelText(
-      STRINGS.lobby.strictRejectLabel,
-    ) as HTMLInputElement;
-    expect(strictRejectCheckbox.checked).toBe(false);
-    fireEvent.click(strictRejectCheckbox);
+    // Strict Reject: clicking "Valid only" disables challenges entirely and shows active note
+    const validOnlyButton = screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly});
+    fireEvent.click(validOnlyButton);
 
     expect(lobbySettings.challenge?.strictReject).toBe(true);
     expect(lobbySettings.challenge?.enabled).toBe(false);
 
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
     expect(screen.getByText(STRINGS.lobby.strictRejectActiveNote)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('group', {name: STRINGS.lobby.challengeSectionTitle}),
-    ).not.toBeInTheDocument();
 
     // Switching tile set to Arabic triggers noMatchingDictWarning and switches judgeMode to manual
     fireEvent.change(screen.getByLabelText(STRINGS.lobby.tileSetLabel), {

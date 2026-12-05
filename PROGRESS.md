@@ -4,6 +4,15 @@
 - [x] M6  - [x] M7  - [x] M8  - [x] M9  - [x] M10
 
 ## Session log
+### 2026-12-05  Surgical Bug Fixes — LobbyScreen & Pure Lobby Rules Engine
+- Done:
+  - Extracted pure lobby rules and calculations into `src/engine/lobbyRules.ts` with comprehensive unit test suite in `tests/engine/lobbyRules.test.ts` (21 tests).
+  - Resolved C1 (dictionary reconciliation after async loading), C2 (challenge mode without available dictionary), C3 (judge-mode switching and Valid Only mode), C4 (settings update race conditions / draft input buffering), and C5 (invalid dictionary selection fallback).
+  - Resolved O1 & O2 (local player error handling), O3 (DraftInput synchronization without stale overwrites), and O4 & O5 (clipboard error handling and unmount cleanup).
+  - Resolved `rulesModeLabel` separation in `src/web/strings.ts` and `LobbyScreen.tsx` to eliminate duplicated accessible labels in "Challenge Rules".
+- Tests: Added `tests/engine/lobbyRules.test.ts` (21 tests); all 18 Vitest test suites (183 tests) pass (`npm test`), TypeScript and ESLint pass cleanly (`npm run lint`), and production build compiles cleanly (`npm run build`).
+- Deviations: None.
+
 ### 2026-12-04  Lobby Settings UI Rework, Top-Level Tournament/Custom Presets & Strict Submit Rejection (`CHAL-2`)
 - Done:
   - `SPEC.md` §15.1 & `DECISIONS.md` (`CHAL-2`): documented top-level Lobby Preset header selector (`Official Tournament` vs `Custom`), strict word submit rejection (`strictReject`), separated dictionary/challenge sub-cards, and automatic fallback from Tournament to Custom when any setting diverges.

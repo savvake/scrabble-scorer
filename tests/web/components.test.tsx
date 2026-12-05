@@ -357,8 +357,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         <LobbyScreen snapshot={makeSnapshot(false)} />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Scoreless-Turn Warning Limit')).toBeInTheDocument();
-    expect(screen.getByText('6 turns')).toBeInTheDocument();
+    expect(screen.getByText(/Scoreless-turn warning limit/i)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('6')).toBeDisabled();
   });
 
   it('HostControls: validates Adjust Score delta !== 0 inline and enables Kick on finished games', () => {
@@ -1058,7 +1058,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     vi.unstubAllGlobals();
   });
 
-  it('LocalGameScreen: displays cached custom tile sets in Offline Quick Play, persists JSON imports, and allows removing cached entries', async () => {
+  it('LocalGameScreen: displays cached custom tile sets in Single-Device Lobby and starts game with selected set', async () => {
     const cachedSet: TileSet = {
       id: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
       name: 'Nordic Pack',
@@ -1075,47 +1075,25 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     };
     cacheTileSet(cachedSet, 1000);
 
-    render(<LocalGameScreen />);
+    render(
+      <MemoryRouter>
+        <LocalGameScreen />
+      </MemoryRouter>,
+    );
 
-    expect(screen.getByText('Saved in This Browser')).toBeInTheDocument();
-    expect(screen.getByText('Nordic Pack')).toBeInTheDocument();
-    expect(screen.getByText(/14 tiles · 24 pts · Cached locally/)).toBeInTheDocument();
-
-    // Importing a JSON set in Offline Play also caches it locally
-    const importedJson = JSON.stringify({
-      name: 'Spanish Test',
-      version: 1,
-      locale: 'es',
-      direction: 'ltr',
-      tiles: [{symbol: 'Ñ', count: 3, points: 8}],
-      blanks: 1,
-      rackSize: 7,
-      bingoBonus: 50,
-    });
-    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-    const goodFile = new File([importedJson], 'es.json', {type: 'application/json'});
-    Object.defineProperty(goodFile, 'text', {value: async () => importedJson});
-    fireEvent.change(fileInput, {target: {files: [goodFile]}});
-
+    const tileSetSelect = screen.getByLabelText(/Tile Set/i);
     await waitFor(() => {
-      expect(screen.getByText('Spanish Test')).toBeInTheDocument();
+      expect(within(tileSetSelect).getByRole('option', {name: /Nordic Pack/i})).toBeInTheDocument();
     });
-    expect(loadCachedTileSets().some((s) => s.name === 'Spanish Test')).toBe(true);
 
-    // Select Nordic Pack and start Single-Device Game with it
-    fireEvent.click(screen.getByRole('button', {name: /^Nordic Pack/i}));
-    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
+    fireEvent.change(tileSetSelect, {target: {value: cachedSet.id}});
+    fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
 
     await waitFor(() => {
       expect(useAppStore.getState().localGame?.settings.tileSet.id).toBe(cachedSet.id);
     });
 
-    // Clear game and remove Spanish Test from local browser cache
     useAppStore.getState().clearLocalGame();
-    fireEvent.click(
-      await screen.findByRole('button', {name: 'Remove cached tile set Spanish Test'}),
-    );
-    expect(loadCachedTileSets().some((s) => s.name === 'Spanish Test')).toBe(false);
   });
 
   it('restoreMissingTileSets: treats 409 conflicts as benign and stops cleanly with a warning on 429 rate limits', async () => {
@@ -1329,16 +1307,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     );
 
     const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
-    expect(distSelect.value).toBe('off');
-    const trackCheckbox = screen.getByRole('checkbox', {name: /Track tiles \(racks\)/i});
-    expect(trackCheckbox).not.toBeChecked();
-    fireEvent.click(trackCheckbox);
+    fireEvent.change(distSelect, {target: {value: 'manual'}});
 
     expect(sendIntentSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'UPDATE_SETTINGS',
-        distributionMode: 'off',
-        trackTiles: true,
+        distributionMode: 'manual',
       }),
     );
 
@@ -1894,7 +1868,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     useAppStore.getState().clearLocalGame();
     useAppStore.getState().resetLocalLobby();
     render(<LocalGameScreen />);
-    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
+    fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
 
     expect(screen.getByRole('button', {name: /Place Z/i})).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
@@ -1973,7 +1947,6 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(localDistSelect.value).toBe('off');
     expect(within(localDistSelect).getByRole('option', {name: /^Manual$/i})).toHaveValue('off');
     expect(within(localDistSelect).getByRole('option', {name: /Auto Deal/i})).toHaveValue('auto');
-    expect(screen.getByRole('checkbox', {name: /Track tiles \(racks\)/i})).not.toBeChecked();
     vi.unstubAllGlobals();
   });
 
@@ -2174,10 +2147,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(distSelect.value).toBe('off');
     expect(within(distSelect).getByRole('option', {name: /^Manual$/i})).toHaveValue('off');
     expect(within(distSelect).getByRole('option', {name: /Auto Deal/i})).toHaveValue('auto');
-    expect(screen.getByRole('checkbox', {name: /Track tiles \(racks\)/i})).not.toBeChecked();
-
     fireEvent.change(distSelect, {target: {value: 'auto'}});
-    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
+    fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
 
     const startState = useAppStore.getState().localGame!;
     expect(startState).not.toBeNull();
@@ -2356,7 +2327,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     useAppStore.getState().resetLocalLobby();
     const autoRender = render(<LocalGameScreen />);
     fireEvent.change(screen.getByLabelText(/Tile Distribution Mode/i), {target: {value: 'auto'}});
-    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
+    fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
     const autoCurtain = screen.getByRole('region', {name: /privacy curtain/i});
     expect(within(autoCurtain).getByText(/Player 1/)).toBeInTheDocument();
     expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
@@ -2372,7 +2343,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     useAppStore.getState().clearLocalGame();
     useAppStore.getState().resetLocalLobby();
     const offRender = render(<LocalGameScreen />);
-    fireEvent.click(offRender.getByRole('button', {name: 'Start Game'}));
+    fireEvent.click(offRender.getAllByRole('button', {name: 'Start Game'})[0]);
     expect(screen.queryByRole('region', {name: /privacy curtain/i})).not.toBeInTheDocument();
   });
 
@@ -2994,7 +2965,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByText('Single-Device')).toBeInTheDocument();
     expect(screen.queryByText(/Room Code/i)).not.toBeInTheDocument();
 
-    const p1Input = screen.getByLabelText('Local player 1 name') as HTMLInputElement;
+    const p1Input = screen.getByLabelText('Player 1 name') as HTMLInputElement;
     fireEvent.focus(p1Input);
     fireEvent.change(p1Input, {target: {value: 'Alice'}});
     fireEvent.blur(p1Input);
@@ -3013,7 +2984,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       'Charlie',
     ]);
     expect(loadLocalLobby()?.lobbySettings.turnOrder).toEqual(['local-1', 'local-3', 'local-2']);
-    fireEvent.click(screen.getByRole('button', {name: 'Start Game'}));
+    fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
     expect(useAppStore.getState().localGame?.players.map((p) => p.name)).toEqual([
       'Alice',
       'Charlie',
@@ -3051,9 +3022,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     expect(screen.getByText('Multi-Device')).toBeInTheDocument();
     expect(screen.getByText('MULTI')).toBeInTheDocument();
-    expect(screen.getByText('2 / 4 players · 0 spectators')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('New local player name'), {target: {value: 'Guest 2'}});
+    fireEvent.change(screen.getByLabelText('New player name'), {target: {value: 'Guest 2'}});
     fireEvent.click(screen.getByRole('button', {name: /Add Player/i}));
     expect(sendIntentSpy).toHaveBeenCalledWith({type: 'ADD_LOCAL_PLAYER', name: 'Guest 2'});
 

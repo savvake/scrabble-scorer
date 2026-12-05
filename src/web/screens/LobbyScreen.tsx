@@ -97,10 +97,7 @@ interface Patch {
 // ---------- Options and labels ----------
 
 const TIMER_MODES = ['none', 'chess', 'fixed'] as const;
-const JUDGE_MODES = ['dictionary', 'manual'] as const;
-const RULES_MODES = ['free', 'valid_only', 'challenge'] as const;
 const SCOPES = ['next_player', 'any_opponent'] as const;
-const WINDOW_MODES = ['action', 'countdown'] as const;
 
 const RULE_LABEL: Record<RulesMode, string> = {
   free: STRINGS.lobby.rulesFree,
@@ -963,9 +960,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     </Section>
 
     <Section title={STRINGS.lobby.challengeSectionTitle}>
-    <Field label={STRINGS.lobby.challengeSectionTitle}>
+    <Field label={STRINGS.lobby.rulesModeLabel}>
     <Segmented
-    label={STRINGS.lobby.challengeSectionTitle}
+    label={STRINGS.lobby.rulesModeLabel}
     value={rulesMode}
     disabled={readOnly}
     options={[
@@ -977,7 +974,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     />
     </Field>
     {rulesMode === 'valid_only' && (
-      <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectHelp}</p>
+      <>
+        <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectHelp}</p>
+        <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectActiveNote}</p>
+      </>
     )}
 
     {rulesMode !== 'free' && (
@@ -1082,7 +1082,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     </Section>
 
     {rulesMode === 'challenge' && (
-      <Section title={STRINGS.lobby.rulesMatrixTitle} defaultOpen={false}>
+      <Section title={STRINGS.lobby.rulesMatrixTitle} defaultOpen={true}>
       <div className="overflow-x-auto rounded-lg border border-slate-200">
       <table className="w-full border-collapse text-xs">
       <thead className="bg-slate-100 text-slate-700">

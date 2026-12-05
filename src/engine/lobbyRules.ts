@@ -20,9 +20,6 @@ import type {
     DictionaryMeta,
     DistributionMode,
     LobbySettings,
-    reconcileDictionary,
-    setJudgeMode,
-    withDictionary,
     TimerMode,
     TimerSettings,
 } from './types.ts';
