@@ -995,7 +995,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       />
       </Field>
 
-      {currentChallenge.judgeMode === 'dictionary' && (
+      {currentChallenge.judgeMode === 'dictionary' && rulesMode !== 'valid_only' && (
         <Field label={STRINGS.lobby.dictionaryLabel}>
         <select
         aria-label={STRINGS.lobby.dictionaryLabel}
