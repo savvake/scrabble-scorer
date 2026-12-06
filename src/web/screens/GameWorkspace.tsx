@@ -234,6 +234,11 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   // The HUD clock belongs to the player shown in the banner. It follows the active player only
   // when that player is one of mine (or on a shared device), so it never jumps to someone else's clock.
   const hudTimerPlayer = isMyTurn ? activePlayer : (myPlayer ?? activePlayer);
+  // Only the active player's clock counts down, and only while the game is running.
+  const hudClockTicking =
+    Boolean(hudTimerPlayer) &&
+    hudTimerPlayer?.id === activePlayer?.id &&
+    game.status === 'in_progress';
   const canAct = game.status === 'in_progress' && isMyTurn;
   const inOvertime =
     Boolean(activePlayer) &&
@@ -571,18 +576,28 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           {hudTimerPlayer && game.settings.timer.mode !== 'none' && (
             <span
               data-testid="hud-active-timer"
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-700 bg-slate-900 text-amber-300 font-mono text-xs sm:text-sm font-bold shadow-xs shrink-0 tabular-nums"
+              data-ticking={hudClockTicking}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono text-xs sm:text-sm shrink-0 tabular-nums transition-colors duration-300 ${
+                hudClockTicking
+                  ? 'border-slate-700 bg-slate-900 text-amber-300 font-bold shadow-xs'
+                  : 'border-slate-300 bg-slate-100 text-slate-600 font-semibold'
+              }`}
             >
-              <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400" aria-hidden="true" />
+              <Clock
+                className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${hudClockTicking ? 'text-amber-400' : 'text-slate-400'}`}
+                aria-hidden="true"
+              />
               <TimerDisplay
                 game={game}
                 playerId={hudTimerPlayer.id}
                 clockOffsetMs={clockOffsetMs}
                 compact
                 className={
-                  inOvertime && hudTimerPlayer.id === activePlayer?.id
-                    ? 'text-red-400'
-                    : 'text-amber-300'
+                  !hudClockTicking
+                    ? 'text-slate-600'
+                    : inOvertime
+                      ? 'text-red-400'
+                      : 'text-amber-300'
                 }
               />
             </span>

@@ -337,11 +337,13 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     renderAs('m2');
     const bobHud = screen.getByTestId('hud-active-timer');
     expect(bobHud).toHaveTextContent('00:10');
+    expect(bobHud).toHaveAttribute('data-ticking', 'false');
     expect(bobHud).not.toHaveTextContent(/00:0[0-9]/);
     cleanup();
 
     renderAs('m1');
     expect(screen.getByTestId('hud-active-timer')).toHaveTextContent(/00:0[45]/);
+    expect(screen.getByTestId('hud-active-timer')).toHaveAttribute('data-ticking', 'true');
   });
   it('LobbyScreen: buffers numeric inputs until blur, exposes Make Host & token-loss note, and shows scoreless limit to non-hosts', () => {
     vi.spyOn(tilesetApi, 'listTileSets').mockResolvedValue([]);
