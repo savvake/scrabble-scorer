@@ -254,11 +254,17 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       name: /Turn, timer, and signed-in player details/i,
     });
     expect(sessionBanner).toHaveTextContent('Not your turn: Alice is playing');
-    expect(sessionBanner).toHaveTextContent('Bob');
+    expect(sessionBanner).toHaveTextContent(/Player:\s*Bob/);
+    expect(sessionBanner).not.toHaveTextContent('Signed in as');
     expect(screen.getByTestId('hud-active-timer')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
     expect(sessionBanner).toHaveTextContent('Status: Waiting');
     expect(sessionBanner).toHaveTextContent('Mode: Manual');
+    const lobbyDetails = screen.getByTestId('hud-lobby-settings');
+    expect(lobbyDetails).toHaveTextContent('English (100)');
+    expect(lobbyDetails).toHaveTextContent('Fixed 00:10/turn (+10 pts/min)');
+    expect(lobbyDetails).toHaveTextContent('6 turns');
+    expect(lobbyDetails).toHaveTextContent('Free');
     expect(sessionBanner).not.toHaveTextContent('ABCDE');
     expect(sessionBanner).not.toHaveTextContent('Role:');
     expect(sessionBanner).not.toHaveTextContent('ID:');
@@ -291,6 +297,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       name: /Turn, timer, and signed-in player details/i,
     });
     expect(boardBanner).toHaveTextContent('Status: Waiting');
+    expect(screen.getByTestId('hud-lobby-settings')).toHaveTextContent('English (100)');
     expect(boardBanner).not.toHaveTextContent('ABCDE');
     expect(boardBanner).not.toHaveTextContent('Role:');
     expect(boardBanner).not.toHaveTextContent('ID:');
@@ -1333,8 +1340,17 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       </MemoryRouter>,
     );
 
-    const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
-    fireEvent.change(distSelect, {target: {value: 'manual'}});
+    const mainEl = document.querySelector('[data-lobby-theme]') as HTMLElement;
+    expect(mainEl).toHaveAttribute('data-lobby-theme', 'score-tracker');
+    expect(screen.getByText(/Score Tracker · Manual \(Rack Off\)/i)).toBeInTheDocument();
+
+    const modeGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
+    expect(within(modeGroup).getByRole('radio', {name: /Score Tracker/i})).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const rackGroup = screen.getByRole('radiogroup', {name: /^Rack$/i});
+    fireEvent.click(within(rackGroup).getByRole('radio', {name: /^On$/i}));
 
     expect(sendIntentSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1348,7 +1364,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         <LobbyScreen snapshot={makeSnapshot(false, 'manual')} />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Manual with rack/i)).toBeInTheDocument();
+    expect(screen.getByText(/Score Tracker · Manual \(Rack On\)/i)).toBeInTheDocument();
+    const roModeGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
+    expect(within(roModeGroup).getByRole('radio', {name: /Score Tracker/i})).toBeDisabled();
+    const roRackGroup = screen.getByRole('radiogroup', {name: /^Rack$/i});
+    expect(within(roRackGroup).getByRole('radio', {name: /^On$/i})).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(roRackGroup).getByRole('radio', {name: /^On$/i})).toBeDisabled();
     vi.unstubAllGlobals();
   });
 
@@ -1940,11 +1964,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       </MemoryRouter>,
     );
 
-    const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
-    const autoOption = within(distSelect).getByRole('option', {name: /Auto Deal/i});
-    expect(autoOption).toHaveValue('auto');
+    expect(document.querySelector('[data-lobby-theme]')).toHaveAttribute(
+      'data-lobby-theme',
+      'score-tracker',
+    );
+    expect(screen.getByRole('radiogroup', {name: /^Rack$/i})).toBeInTheDocument();
 
-    fireEvent.change(distSelect, {target: {value: 'auto'}});
+    const modeGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
+    const fullGameBtn = within(modeGroup).getByRole('radio', {name: /Full Game/i});
+    fireEvent.click(fullGameBtn);
     expect(sendIntentSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'UPDATE_SETTINGS',
@@ -1963,17 +1991,28 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Auto Deal/i)).toBeInTheDocument();
+    expect(document.querySelector('[data-lobby-theme]')).toHaveAttribute(
+      'data-lobby-theme',
+      'full-game',
+    );
+    expect(screen.getByText(/Full Game · Auto Deal/i)).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', {name: /^Rack$/i})).not.toBeInTheDocument();
     unmount();
 
-    // Single-Device uses identical unified LobbyScreen distribution options (Manual + Track tiles + Auto Deal)
+    // Single-Device uses identical unified LobbyScreen distribution toggle (Score Tracker + Rack On/Off + Full Game)
     useAppStore.getState().clearLocalGame();
     useAppStore.getState().resetLocalLobby();
     render(<LocalGameScreen />);
-    const localDistSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
-    expect(localDistSelect.value).toBe('off');
-    expect(within(localDistSelect).getByRole('option', {name: /^Manual$/i})).toHaveValue('off');
-    expect(within(localDistSelect).getByRole('option', {name: /Auto Deal/i})).toHaveValue('auto');
+    const localModeGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
+    expect(within(localModeGroup).getByRole('radio', {name: /Score Tracker/i})).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(localModeGroup).getByRole('radio', {name: /Full Game/i})).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.getByRole('radiogroup', {name: /^Rack$/i})).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -2170,11 +2209,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const getRandomValuesSpy = vi.spyOn(window.crypto, 'getRandomValues');
 
     const {unmount} = render(<LocalGameScreen />);
-    const distSelect = screen.getByLabelText(/Tile Distribution Mode/i) as HTMLSelectElement;
-    expect(distSelect.value).toBe('off');
-    expect(within(distSelect).getByRole('option', {name: /^Manual$/i})).toHaveValue('off');
-    expect(within(distSelect).getByRole('option', {name: /Auto Deal/i})).toHaveValue('auto');
-    fireEvent.change(distSelect, {target: {value: 'auto'}});
+    const distGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
+    expect(within(distGroup).getByRole('radio', {name: /Score Tracker/i})).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    fireEvent.click(within(distGroup).getByRole('radio', {name: /Full Game/i}));
     fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
 
     const startState = useAppStore.getState().localGame!;
@@ -2353,7 +2393,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     useAppStore.getState().clearLocalGame();
     useAppStore.getState().resetLocalLobby();
     const autoRender = render(<LocalGameScreen />);
-    fireEvent.change(screen.getByLabelText(/Tile Distribution Mode/i), {target: {value: 'auto'}});
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i})).getByRole('radio', {
+        name: /Full Game/i,
+      }),
+    );
     fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
     const autoCurtain = screen.getByRole('region', {name: /privacy curtain/i});
     expect(within(autoCurtain).getByText(/Player 1/)).toBeInTheDocument();

@@ -128,6 +128,8 @@ function buildWordsSetFromText(text: string): Set<string> {
   return set;
 }
 
+const seededTestDictionaryIds = new Set<string>();
+
 export function seedOfflineDictionaryWordsForTests(
   meta: DictionaryMeta,
   words: Iterable<string>,
@@ -138,6 +140,7 @@ export function seedOfflineDictionaryWordsForTests(
     if (norm) normalized.push(norm);
   }
   const set = new Set(normalized);
+  seededTestDictionaryIds.add(meta.id);
   parsedWordsMemoryCache.set(meta.id, set);
   memoryFallbackStore.set(meta.id, {
     id: meta.id,
@@ -149,9 +152,25 @@ export function seedOfflineDictionaryWordsForTests(
   });
 }
 
+const MIN_VALID_WESPA_WORDS = 100_000;
+const MIN_VALID_WESPA_TEXT_BYTES = 1_000_000;
+let builtInWespaLoadPromise: Promise<Set<string>> | null = null;
+
+export function clearDictionaryMemoryCacheForTests(): void {
+  seededTestDictionaryIds.clear();
+  parsedWordsMemoryCache.clear();
+  memoryFallbackStore.clear();
+  builtInWespaLoadPromise = null;
+}
+
 export async function listOfflineDictionaries(): Promise<DictionarySummary[]> {
   const entries = await idbList();
-  const hasBuiltInCached = entries.some((e) => e.id === BUILTIN_WESPA_DICTIONARY_ID);
+  const hasBuiltInCached = entries.some(
+    (e) =>
+      e.id === BUILTIN_WESPA_DICTIONARY_ID &&
+      typeof e.wordsText === 'string' &&
+      e.wordsText.length >= MIN_VALID_WESPA_TEXT_BYTES,
+  );
   const out: DictionarySummary[] = [
     {
       ...BUILTIN_WESPA_DICTIONARY_META,
@@ -239,316 +258,130 @@ export async function deleteOfflineDictionary(id: string): Promise<void> {
   await idbDelete(id);
 }
 
-async function gunzipStreamToText(response: Response): Promise<string> {
-  if (!response.body || typeof DecompressionStream === 'undefined') {
-    return response.text();
+async function readBuiltInDictionaryResponse(response: Response): Promise<string> {
+  if (typeof response.arrayBuffer === 'function') {
+    const buffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const hasGzipMagic = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+    if (hasGzipMagic) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('This browser cannot decompress gzipped dictionary assets.');
+      }
+      const decompressed = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(decompressed).text();
+    }
+    return new TextDecoder('utf-8').decode(bytes);
   }
-  const decompressed = response.body.pipeThrough(new DecompressionStream('gzip'));
-  return new Response(decompressed).text();
+  return response.text();
+}
+
+function parseValidatedBuiltInWespaText(text: string): Set<string> | null {
+  const trimmed = text.trimStart();
+  if (!trimmed || trimmed.startsWith('<')) {
+    return null;
+  }
+  const set = buildWordsSetFromText(text);
+  if (set.size < MIN_VALID_WESPA_WORDS) {
+    return null;
+  }
+  return set;
 }
 
 export async function loadBuiltInWespaWords(): Promise<Set<string>> {
   const mem = parsedWordsMemoryCache.get(BUILTIN_WESPA_DICTIONARY_ID);
-  if (mem) return mem;
-
-  const stored = await idbGet(BUILTIN_WESPA_DICTIONARY_ID);
-  if (stored?.wordsText) {
-    const set = buildWordsSetFromText(stored.wordsText);
-    parsedWordsMemoryCache.set(BUILTIN_WESPA_DICTIONARY_ID, set);
-    return set;
+  if (
+    mem &&
+    (mem.size >= MIN_VALID_WESPA_WORDS || seededTestDictionaryIds.has(BUILTIN_WESPA_DICTIONARY_ID))
+  ) {
+    return mem;
   }
 
-  let text = '';
-  try {
-    const res = await fetch('/dictionaries/builtin-en-wespa.txt.gz');
-    if (res.ok) {
-      text = await gunzipStreamToText(res);
-    } else if (typeof caches !== 'undefined') {
-      const match = await caches.match('/dictionaries/builtin-en-wespa.txt.gz');
-      if (match) {
-        text = await gunzipStreamToText(match);
+  if (builtInWespaLoadPromise) {
+    return builtInWespaLoadPromise;
+  }
+
+  builtInWespaLoadPromise = (async () => {
+    const stored = await idbGet(BUILTIN_WESPA_DICTIONARY_ID);
+    if (stored?.wordsText) {
+      const storedSet = buildWordsSetFromText(stored.wordsText);
+      if (storedSet.size >= MIN_VALID_WESPA_WORDS) {
+        parsedWordsMemoryCache.set(BUILTIN_WESPA_DICTIONARY_ID, storedSet);
+        return storedSet;
       }
     }
-  } catch {
-    if (typeof caches !== 'undefined') {
+
+    let text = '';
+    let lastError: unknown = null;
+    try {
+      const res = await fetch('/dictionaries/builtin-en-wespa.txt.gz');
+      if (res.ok) {
+        text = await readBuiltInDictionaryResponse(res);
+      } else {
+        lastError = new Error(`Failed to fetch built-in WESPA dictionary (HTTP ${res.status}).`);
+      }
+    } catch (err) {
+      lastError = err;
+    }
+
+    let validatedSet = text ? parseValidatedBuiltInWespaText(text) : null;
+    if (!validatedSet && typeof caches !== 'undefined') {
       try {
         const match = await caches.match('/dictionaries/builtin-en-wespa.txt.gz');
         if (match) {
-          text = await gunzipStreamToText(match);
+          const cachedText = await readBuiltInDictionaryResponse(match);
+          const cachedSet = parseValidatedBuiltInWespaText(cachedText);
+          if (cachedSet) {
+            text = cachedText;
+            validatedSet = cachedSet;
+          }
         }
-      } catch {
-        // ignore
+      } catch (err) {
+        if (!lastError) lastError = err;
       }
     }
-  }
 
-  if (!text.trim()) {
-    text = [
-      'QI',
-      'ZA',
-      'AX',
-      'EX',
-      'JO',
-      'XI',
-      'KA',
-      'AA',
-      'AB',
-      'AD',
-      'AE',
-      'AG',
-      'AH',
-      'AI',
-      'AL',
-      'AM',
-      'AN',
-      'AR',
-      'AS',
-      'AT',
-      'AW',
-      'AY',
-      'BA',
-      'BE',
-      'BI',
-      'BO',
-      'BY',
-      'DE',
-      'DO',
-      'ED',
-      'EF',
-      'EH',
-      'EL',
-      'EM',
-      'EN',
-      'ER',
-      'ES',
-      'ET',
-      'FA',
-      'FE',
-      'FI',
-      'FO',
-      'GO',
-      'HA',
-      'HE',
-      'HI',
-      'HM',
-      'HO',
-      'ID',
-      'IF',
-      'IN',
-      'IS',
-      'IT',
-      'KA',
-      'LA',
-      'LI',
-      'LO',
-      'MA',
-      'ME',
-      'MI',
-      'MO',
-      'MU',
-      'MY',
-      'NA',
-      'NE',
-      'NO',
-      'NU',
-      'OD',
-      'OE',
-      'OF',
-      'OH',
-      'OI',
-      'OM',
-      'ON',
-      'OP',
-      'OR',
-      'OS',
-      'OU',
-      'OW',
-      'OX',
-      'OY',
-      'PA',
-      'PE',
-      'PI',
-      'PO',
-      'RE',
-      'SH',
-      'SI',
-      'SO',
-      'ST',
-      'TA',
-      'TE',
-      'TI',
-      'TO',
-      'UG',
-      'UM',
-      'UN',
-      'UP',
-      'US',
-      'UT',
-      'WE',
-      'WO',
-      'XU',
-      'YA',
-      'YE',
-      'YO',
-      'YU',
-      'ZE',
-      'ZO',
-      'HELLO',
-      'WORLD',
-      'SCRABBLE',
-      'TEST',
-      'WORD',
-      'CHALLENGE',
-      'VALID',
-    ].join('\n');
-  }
+    if (!validatedSet) {
+      if (lastError instanceof Error) {
+        throw lastError;
+      }
+      throw new Error('Failed to fetch built-in WESPA dictionary.');
+    }
 
-  const set = buildWordsSetFromText(text);
-  const now = Date.now();
-  await idbPut({
-    id: BUILTIN_WESPA_DICTIONARY_ID,
-    meta: BUILTIN_WESPA_DICTIONARY_META,
-    wordsText: text,
-    createdAt: now,
-    updatedAt: now,
-    canDelete: false,
-  }).catch(() => {});
-  return set;
+    parsedWordsMemoryCache.set(BUILTIN_WESPA_DICTIONARY_ID, validatedSet);
+    const now = Date.now();
+    await idbPut({
+      id: BUILTIN_WESPA_DICTIONARY_ID,
+      meta: BUILTIN_WESPA_DICTIONARY_META,
+      wordsText: text,
+      createdAt: now,
+      updatedAt: now,
+      canDelete: false,
+    }).catch(() => {});
+    return validatedSet;
+  })();
+
+  try {
+    return await builtInWespaLoadPromise;
+  } finally {
+    builtInWespaLoadPromise = null;
+  }
 }
 
-const FALLBACK_WESPA_WORDS_TEXT = [
-  'QI',
-  'ZA',
-  'AX',
-  'EX',
-  'JO',
-  'XI',
-  'KA',
-  'AA',
-  'AB',
-  'AD',
-  'AE',
-  'AG',
-  'AH',
-  'AI',
-  'AL',
-  'AM',
-  'AN',
-  'AR',
-  'AS',
-  'AT',
-  'AW',
-  'AY',
-  'BA',
-  'BE',
-  'BI',
-  'BO',
-  'BY',
-  'DE',
-  'DO',
-  'ED',
-  'EF',
-  'EH',
-  'EL',
-  'EM',
-  'EN',
-  'ER',
-  'ES',
-  'ET',
-  'FA',
-  'FE',
-  'FI',
-  'FO',
-  'GO',
-  'HA',
-  'HE',
-  'HI',
-  'HM',
-  'HO',
-  'ID',
-  'IF',
-  'IN',
-  'IS',
-  'IT',
-  'KA',
-  'LA',
-  'LI',
-  'LO',
-  'MA',
-  'ME',
-  'MI',
-  'MO',
-  'MU',
-  'MY',
-  'NA',
-  'NE',
-  'NO',
-  'NU',
-  'OD',
-  'OE',
-  'OF',
-  'OH',
-  'OI',
-  'OM',
-  'ON',
-  'OP',
-  'OR',
-  'OS',
-  'OU',
-  'OW',
-  'OX',
-  'OY',
-  'PA',
-  'PE',
-  'PI',
-  'PO',
-  'RE',
-  'SH',
-  'SI',
-  'SO',
-  'ST',
-  'TA',
-  'TE',
-  'TI',
-  'TO',
-  'UG',
-  'UM',
-  'UN',
-  'UP',
-  'US',
-  'UT',
-  'WE',
-  'WO',
-  'XU',
-  'YA',
-  'YE',
-  'YO',
-  'YU',
-  'ZE',
-  'ZO',
-  'HELLO',
-  'WORLD',
-  'SCRABBLE',
-  'TEST',
-  'WORD',
-  'CHALLENGE',
-  'VALID',
-].join('\n');
-
 export function getCachedDictionaryWords(id: string): Set<string> | undefined {
-  const mem = parsedWordsMemoryCache.get(id);
-  if (mem) return mem;
-  if (id === BUILTIN_WESPA_DICTIONARY_ID) {
-    const fallback = buildWordsSetFromText(FALLBACK_WESPA_WORDS_TEXT);
-    parsedWordsMemoryCache.set(BUILTIN_WESPA_DICTIONARY_ID, fallback);
-    return fallback;
-  }
-  return undefined;
+  return parsedWordsMemoryCache.get(id);
 }
 
 export async function loadDictionaryWordsForLocalJudge(id: string): Promise<Set<string> | null> {
   const mem = parsedWordsMemoryCache.get(id);
-  if (mem) return mem;
+  if (mem) {
+    if (
+      id !== BUILTIN_WESPA_DICTIONARY_ID ||
+      mem.size >= MIN_VALID_WESPA_WORDS ||
+      seededTestDictionaryIds.has(id)
+    ) {
+      return mem;
+    }
+  }
 
   if (id === BUILTIN_WESPA_DICTIONARY_ID) {
     return loadBuiltInWespaWords();

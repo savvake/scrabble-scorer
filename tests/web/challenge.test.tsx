@@ -883,4 +883,159 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     const raiseOutcome = raiseChallengeCommand(nextState, 'p2', 'm2', startMs + 2000);
     expect(raiseOutcome.ok).toBe(false);
   });
+
+  it('dictionaryStore: loads browser-decompressed WESPA without double-gunzip failure, handles raw gzip, and populates Challenge & Valid-only caches', async () => {
+    dictionaryStore.clearDictionaryMemoryCacheForTests();
+
+    // Generate >100k words text including CAT, DOG, HELLO, QI
+    const words: string[] = ['CAT', 'DOG', 'HELLO', 'APPLE', 'QI'];
+    for (let i = 0; i < 100_050; i++) {
+      words.push(`WORD${i}`);
+    }
+    const plainText = words.join('\n');
+    const plainBytes = new TextEncoder().encode(plainText);
+
+    // 1. Browser Fetch already decompressed Content-Encoding: gzip -> plain UTF-8 bytes in response
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => plainBytes.buffer.slice(0),
+      text: async () => plainText,
+    } as unknown as Response);
+
+    const loaded = await dictionaryStore.loadBuiltInWespaWords();
+    expect(fetchSpy).toHaveBeenCalledWith('/dictionaries/builtin-en-wespa.txt.gz');
+    expect(loaded.has('CAT')).toBe(true);
+    expect(loaded.has('APPLE')).toBe(true);
+    // Synchronous cache used by Valid-only localPlayMove is immediately populated
+    expect(dictionaryStore.getCachedDictionaryWords('builtin-en-wespa')?.has('CAT')).toBe(true);
+
+    // Verify Single-Device Valid-only & Challenge both accept CAT after WESPA loads
+    useAppStore.getState().startLocalGame(
+      {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+        challenge: normalizeChallengeSettings({
+          ...DEFAULT_CHALLENGE_SETTINGS,
+          enabled: false,
+          strictReject: true,
+          judgeMode: 'dictionary',
+          dictionaryId: 'builtin-en-wespa',
+        }),
+      },
+      [
+        {id: 'local-1', memberId: 'local-1', name: 'Alice', color: '#0F5132'},
+        {id: 'local-2', memberId: 'local-2', name: 'Bob', color: '#1D4ED8'},
+      ],
+    );
+    const strictValid = useAppStore.getState().localPlayMove([
+      {r: 7, c: 7, symbol: 'C', blank: false},
+      {r: 7, c: 8, symbol: 'A', blank: false},
+      {r: 7, c: 9, symbol: 'T', blank: false},
+    ]);
+    expect(strictValid.ok).toBe(true);
+
+    // Switch to Single-Device Challenge (Judge On) and confirm valid word fails challenge
+    useAppStore.getState().startLocalGame(
+      {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+        challenge: normalizeChallengeSettings({
+          ...DEFAULT_CHALLENGE_SETTINGS,
+          enabled: true,
+          strictReject: false,
+          judgeMode: 'dictionary',
+          dictionaryId: 'builtin-en-wespa',
+        }),
+      },
+      [
+        {id: 'local-1', memberId: 'local-1', name: 'Alice', color: '#0F5132'},
+        {id: 'local-2', memberId: 'local-2', name: 'Bob', color: '#1D4ED8'},
+      ],
+    );
+    const chalMove = useAppStore.getState().localPlayMove([
+      {r: 7, c: 7, symbol: 'C', blank: false},
+      {r: 7, c: 8, symbol: 'A', blank: false},
+      {r: 7, c: 9, symbol: 'T', blank: false},
+    ]);
+    expect(chalMove.ok).toBe(true);
+    const chalRes = await useAppStore.getState().localRaiseChallenge(undefined, 'local-2');
+    expect(chalRes.ok).toBe(true);
+    expect(useAppStore.getState().localGame?.lastChallengeOutcome?.succeeded).toBe(false);
+
+    // 2. When fetch fails cleanly and cache is empty, getCachedDictionaryWords does NOT poison cache with fallback
+    dictionaryStore.clearDictionaryMemoryCacheForTests();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(dictionaryStore.loadBuiltInWespaWords()).rejects.toThrow(/Failed to fetch/i);
+    expect(dictionaryStore.getCachedDictionaryWords('builtin-en-wespa')).toBeUndefined();
+
+    dictionaryStore.clearDictionaryMemoryCacheForTests();
+  });
+
+  it('LobbyScreen: scopes Multi-Device dictionary options to server library rather than offline-only lists', async () => {
+    const offlineOnly = {
+      id: 'dict-offline-only',
+      name: 'Offline Only Custom',
+      locale: 'en',
+      wordCount: 5,
+      builtIn: false,
+      createdAt: 1,
+      updatedAt: 1,
+      canDelete: true,
+      cachedLocally: true,
+    };
+    const serverOnly = {
+      id: 'builtin-en-wespa',
+      name: 'English — WESPA (CSW21)',
+      locale: 'en',
+      wordCount: 279076,
+      builtIn: true,
+      createdAt: 0,
+      updatedAt: 0,
+      canDelete: false,
+    };
+
+    vi.spyOn(dictionaryStore, 'listOfflineDictionaries').mockResolvedValue([offlineOnly]);
+    const srvSpy = vi
+      .spyOn(dictionaryStore, 'listServerDictionaries')
+      .mockResolvedValue([serverOnly]);
+
+    const adapter: LobbyAdapter = {
+      mode: 'multi',
+      roomCode: 'ABCDE',
+      me: {memberId: 'm1', role: 'player', isHost: true},
+      members: [
+        {id: 'm1', name: 'Host', role: 'player', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      localPlayers: [],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+        turnOrder: ['m1', 'm2'],
+        challenge: normalizeChallengeSettings(DEFAULT_CHALLENGE_SETTINGS),
+      },
+      actionError: null,
+      onClearError: vi.fn(),
+      onUpdateSettings: vi.fn(),
+      onSetMemberRole: vi.fn(),
+      onKickMember: vi.fn(),
+      onTransferHost: vi.fn(),
+      onAddLocalPlayer: vi.fn(),
+      onRemoveLocalPlayer: vi.fn(),
+      onSetTurnOrder: vi.fn(),
+      onStartGame: vi.fn(),
+      onExitLobby: vi.fn(),
+    };
+
+    render(<LobbyScreen adapter={adapter} />);
+    await waitFor(() => expect(srvSpy).toHaveBeenCalled());
+    expect(screen.queryByText(/Offline Only Custom/)).not.toBeInTheDocument();
+  });
 });

@@ -7,6 +7,31 @@
 
 ## Session log
 
+### 2026-12-06 Lobby UI Patch: Score Tracker / Full Game Toggle, Rack On/Off & Theme Switching
+
+- Done:
+  - `src/web/strings.ts`: added `modeScoreTracker`, `modeFullGame`, `rackToggleLabel`, `rackOn`, `rackOff`, and summary distribution labels (`summaryScoreTrackerRackOff`, `summaryScoreTrackerRackOn`, `summaryFullGame`).
+  - `src/web/screens/LobbyScreen.tsx`: added active tile distribution summary (`Score Tracker · Manual (Rack Off)` / `Score Tracker · Manual (Rack On)` / `Full Game · Auto Deal`) to the sticky Lobby summary pill; replaced the tile distribution `<select>` with a 2-option `Score Tracker` / `Full Game` toggle switch plus a conditional `Rack` `Off` / `On` toggle rendered only when `Score Tracker` is selected; dynamically switched the whole Lobby color theme (`amber` for Score Tracker vs `emerald` for Full Game) via `LobbyThemeContext` without modifying game logic or refactoring declarations.
+- Tests: Updated `tests/web/components.test.tsx` Lobby distribution mode assertions to verify the 2-option toggle, conditional Rack On/Off toggle, summary distribution text, and `data-lobby-theme` switching.
+- Deviations: None.
+
+### 2026-12-06 Dictionary Fetch, Cache Poisoning & Mode Validation Fixes
+
+- Done:
+  - `src/web/dictionaryStore.ts`: fixed `loadBuiltInWespaWords()` double-decompression crash when Vite/Express serves `/dictionaries/builtin-en-wespa.txt.gz` with `Content-Encoding: gzip` (inspects gzip magic bytes `0x1f 0x8b` before invoking `DecompressionStream`), deduplicated concurrent loads, populated `parsedWordsMemoryCache` on load, removed 114-word fallback stub poisoning from IndexedDB and `getCachedDictionaryWords()`, added HTML/truncated-asset guards and self-healing for previously poisoned IndexedDB entries, and preserved small test-seeded dictionaries via `seededTestDictionaryIds`.
+  - `src/web/store/appStore.ts`, `src/web/screens/LocalGameScreen.tsx`: preloaded active dictionaries (`loadDictionaryWordsForLocalJudge`) on local game/lobby initialization and awaited load before `localPlayMove` when `strictReject` is active.
+  - `src/web/screens/LobbyScreen.tsx`: scoped `dictionaryOptions` to `listOfflineDictionaries()` in Single-Device mode and `listServerDictionaries()` (with built-in WESPA fallback) in Multi-Device mode.
+  - `public/sw.js`: bumped cache to `scrabble-keeper-v4`, pruned older caches on activate, and returned `Response.error()` instead of `undefined` on offline cache misses.
+- Tests: Added `dictionaryStore` + Single-Device Valid-only/Challenge & Multi-Device Lobby scoping regression tests in `tests/web/challenge.test.tsx` (both new tests pass, `tests/server/challenge.test.ts` passes, `tests/engine/` and `tests/web/noticeSlot.test.tsx` pass; pre-existing external `LobbyScreen.tsx` `POINT_ROWS`/`pointInput`/`Segmented` lint/TS errors and `rulesMatrixTitle` test assertion untouched).
+- Deviations: None (`SPEC.md` §11.3 kept intact: `/api/dictionaries` continues to return metadata summaries only).
+
+### 2026-12-05 HUD Player Label & Collapsible Lobby Settings (`SPEC.md` §10.2)
+
+- Done:
+  - `SPEC.md` §10.2, `src/web/strings.ts`, `src/web/screens/GameWorkspace.tsx`: changed the HUD top banner identity label from `"Signed in as:"` to visible `"Player:"` directly before the viewer's name, and restored active lobby setting details (Tile Set, Timer, Scoreless Limit, and Word/Challenge Rules summary) inside the collapsible HUD details section (`hud-lobby-settings`) across Play popover and Board view.
+- Tests: Updated `tests/web/components.test.tsx`; ran targeted Vitest suites, ESLint on modified files, and Vite build (`compile_applet`).
+- Deviations: None.
+
 ### 2026-12-05 Centralized Gameplay Notice Slot (`SPEC.md` §10.2a / `NOTIF-1`)
 
 - Done:

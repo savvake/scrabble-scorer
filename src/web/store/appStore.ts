@@ -970,6 +970,11 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   startLocalGame: (settings, players) => {
+    const challengeCfg = settings.challenge ? normalizeChallengeSettings(settings.challenge) : null;
+    if (challengeCfg?.judgeMode === 'dictionary') {
+      const dictId = challengeCfg.dictionaryId ?? BUILTIN_WESPA_DICTIONARY_ID;
+      void loadDictionaryWordsForLocalJudge(dictId).catch(() => {});
+    }
     const outcome = startGameCommand(settings, players, 0, Date.now(), createCryptoRng());
     if (!outcome.ok) {
       set({actionError: outcome.message});
@@ -1007,6 +1012,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (cfg?.judgeMode === 'dictionary' && cfg.strictReject) {
       const dictId = cfg.dictionaryId ?? BUILTIN_WESPA_DICTIONARY_ID;
       dictionaryWords = getCachedDictionaryWords(dictId);
+      if (!dictionaryWords) {
+        void loadDictionaryWordsForLocalJudge(dictId).catch(() => {});
+      }
     }
     const outcome = playMoveCommand(localGame, active.id, tiles, active.memberId, Date.now(), {
       dictionaryWords,

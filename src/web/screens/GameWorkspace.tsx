@@ -16,7 +16,7 @@ import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
 import {getOvertimeSeconds} from '../../engine/timer.ts';
 import type {GameState, Member, PlacedTile, PlayerId} from '../../engine/types.ts';
-import {isStrictRackMode} from '../../engine/index.ts';
+import {isStrictRackMode, normalizeChallengeSettings} from '../../engine/index.ts';
 import type {EarlyEndingVoteState} from '../../protocol/state.ts';
 import {GameSidePanel} from '../components/GameSidePanel.tsx';
 import {useBoardCenter} from '../hooks/useBoardCenter.ts';
@@ -39,7 +39,7 @@ import {RackDock} from '../components/RackDock.tsx';
 import {Scoreboard} from '../components/Scoreboard.tsx';
 import {SpectatorRackPanel} from '../components/SpectatorRackPanel.tsx';
 import {TilePalette} from '../components/TilePalette.tsx';
-import {TimerDisplay} from '../components/TimerDisplay.tsx';
+import {formatClockSeconds, TimerDisplay} from '../components/TimerDisplay.tsx';
 import {useTenSecondAudioCue} from '../hooks/useAudioCue.ts';
 import {type ConnectionStatus} from '../net/socketClient.ts';
 import {useAppStore, type ViewMode} from '../store/appStore.ts';
@@ -517,6 +517,61 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     draftTiles.length === 0,
   );
 
+  const normalizedChallenge = useMemo(
+    () => normalizeChallengeSettings(game.settings.challenge),
+    [game.settings.challenge],
+  );
+  const sSum = STRINGS.play.settingsSummary;
+  const timerSummaryText = useMemo(() => {
+    const t = game.settings.timer;
+    if (t.mode === 'none') return STRINGS.lobby.timerNone;
+    const base =
+      t.mode === 'chess'
+        ? `${sSum.chessShort} ${formatClockSeconds(t.seconds)}`
+        : `${sSum.fixedShort} ${formatClockSeconds(t.seconds)}${sSum.perTurn}`;
+    const penalty =
+      t.penaltyPerMinute > 0 ? `+${t.penaltyPerMinute} ${sSum.perMinPenalty}` : sSum.noPenalty;
+    return `${base} (${penalty})`;
+  }, [game.settings.timer, sSum]);
+
+  const scorelessSummaryText =
+    game.settings.scorelessTurnLimit > 0
+      ? `${game.settings.scorelessTurnLimit} ${
+          game.settings.scorelessTurnLimit === 1 ? sSum.turnSingular : sSum.turnsSuffix
+        }`
+      : sSum.off;
+
+  const rulesSummaryText = useMemo(() => {
+    const ch = normalizedChallenge;
+    const dictLabel = ch.dictionaryMeta?.name
+      ? `${sSum.dictionaryPrefix} (${ch.dictionaryMeta.name})`
+      : sSum.dictionaryPrefix;
+    if (ch.strictReject) {
+      return ch.dictionaryMeta?.name
+        ? `${STRINGS.lobby.rulesValidOnly} · ${ch.dictionaryMeta.name}`
+        : STRINGS.lobby.rulesValidOnly;
+    }
+    if (!ch.enabled) {
+      return STRINGS.lobby.rulesFree;
+    }
+    const judgeLabel = ch.judgeMode === 'dictionary' ? dictLabel : sSum.manualRuling;
+    const scopeLabel =
+      ch.challengerScope === 'any_opponent' ? sSum.anyOpponent : sSum.nextPlayer;
+    const windowLabel =
+      ch.windowMode === 'countdown'
+        ? `${sSum.countdownWindow} (${ch.windowSeconds}s)`
+        : sSum.actionWindow;
+    const outcomeLabel =
+      ch.preset === 'double'
+        ? sSum.turnBurn
+        : ch.preset === 'single'
+          ? sSum.voidOnly
+          : ch.preset === 'penalty_5'
+            ? sSum.penalty5
+            : sSum.customOutcome;
+    return `${STRINGS.lobby.rulesChallenge} · ${judgeLabel} · ${scopeLabel} · ${windowLabel} · ${outcomeLabel}`;
+  }, [normalizedChallenge, sSum]);
+
   const hud = (
     <section
       aria-label="Turn, timer, and signed-in player details"
@@ -542,12 +597,14 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           )}
         </div>
         <div className="min-w-0 flex flex-1 items-center gap-2 text-xs text-slate-700 truncate">
-          <span className="hidden md:inline font-medium text-slate-500 shrink-0">
-            {STRINGS.play.signedInAs}:{' '}
+          <span className="inline-flex min-w-0 items-baseline gap-1">
+            <span className="font-medium text-slate-500 shrink-0">
+              {STRINGS.play.playerLabel}:
+            </span>
+            <strong className="text-sm sm:text-base font-semibold text-slate-950 truncate">
+              <bdi>{myDisplayName}</bdi>
+            </strong>
           </span>
-          <strong className="text-sm sm:text-base font-semibold text-slate-950 truncate">
-            <bdi>{myDisplayName}</bdi>
-          </strong>
           {activePlayer && (
             <span className="hidden sm:inline font-medium text-slate-500 truncate">
               {isMyTurn ? (
@@ -732,6 +789,43 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               </button>
             )}
           </div>
+
+          <dl
+            data-testid="hud-lobby-settings"
+            className={
+              activeView === 'play'
+                ? 'grid grid-cols-1 gap-x-4 gap-y-1.5 border-t border-slate-200 pt-2 sm:grid-cols-2'
+                : 'flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200/80 pt-1.5'
+            }
+          >
+            <div className="inline-flex flex-wrap items-baseline gap-1">
+              <dt className="font-medium text-slate-500">{sSum.tileSetLabel}:</dt>
+              <dd className="font-semibold text-slate-900">
+                <bdi>{game.settings.tileSet.name}</bdi>{' '}
+                <span className="font-normal text-slate-600">
+                  ({game.settings.tileSet.locale} · {game.settings.tileSet.direction.toUpperCase()})
+                </span>
+              </dd>
+            </div>
+            <div className="inline-flex flex-wrap items-baseline gap-1">
+              <dt className="font-medium text-slate-500">{sSum.timerLabel}:</dt>
+              <dd className="font-semibold text-slate-900 tabular-nums">{timerSummaryText}</dd>
+            </div>
+            <div className="inline-flex flex-wrap items-baseline gap-1">
+              <dt className="font-medium text-slate-500">{sSum.scorelessLimitLabel}:</dt>
+              <dd className="font-semibold text-slate-900 tabular-nums">{scorelessSummaryText}</dd>
+            </div>
+            <div
+              className={`inline-flex flex-wrap items-baseline gap-1 ${
+                activeView === 'play' ? 'sm:col-span-2' : ''
+              }`}
+            >
+              <dt className="font-medium text-slate-500">{sSum.rulesLabel}:</dt>
+              <dd className="font-semibold text-slate-900">
+                <bdi>{rulesSummaryText}</bdi>
+              </dd>
+            </div>
+          </dl>
         </div>
       )}
     </section>

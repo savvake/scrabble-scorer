@@ -1,11 +1,14 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {createContext, useContext, useEffect, useMemo, useState} from 'react';
 import {Link, useInRouterContext} from 'react-router-dom';
 import {ArrowDown, ArrowUp, Check, Copy, Plus, RotateCcw, Shuffle, Trash2, AlarmClockOff, Timer, ChessPawn} from 'lucide-react';
 import {QRCodeSVG} from 'qrcode.react';
-import {DEFAULT_CHALLENGE_SETTINGS, normalizeChallengeSettings} from '../../engine/dictionary.ts';
+import {
+  BUILTIN_WESPA_DICTIONARY_META,
+  DEFAULT_CHALLENGE_SETTINGS,
+  normalizeChallengeSettings,
+} from '../../engine/dictionary.ts';
 import {BUILTIN_ARABIC_SET, BUILTIN_ENGLISH_SET, getTileSetTotals} from '../../engine/tileset.ts';
 import {
-  DISTRIBUTION_MODES,
   LIMITS,
   LOBBY_PRESETS,
   applyPreset,
@@ -105,34 +108,87 @@ const RULE_LABEL: Record<RulesMode, string> = {
   challenge: STRINGS.lobby.rulesChallenge,
 };
 
-const RACK_LABEL: Record<DistributionMode, string> = {
-  off: STRINGS.lobby.distributionOff,
-  manual: STRINGS.lobby.distributionManual,
-  auto: STRINGS.lobby.distributionAuto,
+type LobbyTheme = 'amber' | 'emerald';
+const LobbyThemeContext = createContext<LobbyTheme>('amber');
+
+const LOBBY_THEME_STYLES: Record<
+  LobbyTheme,
+  {
+    main: string;
+    field: string;
+    button: string;
+    startButton: string;
+    moveButton: string;
+    summaryBar: string;
+    summaryPill: string;
+    summaryText: string;
+    summarySubtext: string;
+    section: string;
+    qrCard: string;
+    qrFrame: string;
+    qrCodeText: string;
+    membersCard: string;
+    segmentedGroup: string;
+    segmentedActive: string;
+    syncNotice: string;
+    mobileBar: string;
+  }
+> = {
+  emerald: {
+    main: 'bg-emerald-50/40',
+    field:
+      'w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 ' +
+      'focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:bg-slate-100 disabled:text-slate-500',
+    button:
+      'inline-flex items-center gap-1.5 rounded-lg border border-emerald-900 bg-emerald-800 px-3 py-1.5 ' +
+      'text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 cursor-pointer ' +
+      'disabled:cursor-not-allowed disabled:opacity-40',
+    startButton:
+      'w-full min-h-[48px] rounded-lg border border-emerald-950 bg-emerald-900 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40',
+    moveButton:
+      'rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white disabled:opacity-40',
+    summaryBar: 'bg-emerald-500 border border-emerald-200/70',
+    summaryPill: 'border border-emerald-200 bg-emerald-50 text-emerald-950',
+    summaryText: 'text-emerald-50',
+    summarySubtext: 'text-emerald-100',
+    section: 'border-emerald-200/70 bg-emerald-100',
+    qrCard: 'border-emerald-200/70 bg-emerald-100',
+    qrFrame: 'border-emerald-100',
+    qrCodeText: 'text-emerald-950',
+    membersCard: 'border-emerald-200/70 bg-white',
+    segmentedGroup: 'border-emerald-300 bg-slate-100',
+    segmentedActive: 'bg-emerald-800 text-white shadow-xs',
+    syncNotice: 'bg-emerald-50 text-emerald-950',
+    mobileBar: 'border-emerald-200 bg-emerald-50/95',
+  },
+  amber: {
+    main: 'bg-amber-50/40',
+    field:
+      'w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 ' +
+      'focus:border-amber-600 focus:ring-1 focus:ring-amber-600 disabled:bg-slate-100 disabled:text-slate-500',
+    button:
+      'inline-flex items-center gap-1.5 rounded-lg border border-amber-900 bg-amber-800 px-3 py-1.5 ' +
+      'text-xs font-semibold text-white shadow-xs hover:bg-amber-700 cursor-pointer ' +
+      'disabled:cursor-not-allowed disabled:opacity-40',
+    startButton:
+      'w-full min-h-[48px] rounded-lg border border-amber-950 bg-amber-900 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-40',
+    moveButton:
+      'rounded-md border border-amber-900 bg-amber-800 p-1.5 text-white disabled:opacity-40',
+    summaryBar: 'bg-amber-600 border border-amber-300/70',
+    summaryPill: 'border border-amber-200 bg-amber-50 text-amber-950',
+    summaryText: 'text-amber-50',
+    summarySubtext: 'text-amber-100',
+    section: 'border-amber-200/80 bg-amber-100',
+    qrCard: 'border-amber-200/80 bg-amber-100',
+    qrFrame: 'border-amber-100',
+    qrCodeText: 'text-amber-950',
+    membersCard: 'border-amber-200/80 bg-white',
+    segmentedGroup: 'border-amber-300 bg-slate-100',
+    segmentedActive: 'bg-amber-800 text-white shadow-xs',
+    syncNotice: 'bg-amber-50 text-amber-950',
+    mobileBar: 'border-amber-200 bg-amber-50/95',
+  },
 };
-
-const POINT_ROWS: {label: string; challenger: ChallengePointKey; challenged: ChallengePointKey}[] =
-  [
-    {
-      label: STRINGS.lobby.matrixValidRow,
-      challenger: 'validChallengerPts',
-      challenged: 'validChallengedPts',
-    },
-    {
-      label: STRINGS.lobby.matrixInvalidRow,
-      challenger: 'invalidChallengerPts',
-      challenged: 'invalidChallengedPts',
-    },
-  ];
-
-const FIELD =
-  'w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 ' +
-  'focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:bg-slate-100 disabled:text-slate-500';
-
-const BUTTON =
-  'inline-flex items-center gap-1.5 rounded-lg border border-emerald-900 bg-emerald-800 px-3 py-1.5 ' +
-  'text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 cursor-pointer ' +
-  'disabled:cursor-not-allowed disabled:opacity-40';
 
 // Returns the matching allowed value, or undefined. No casts needed.
 function pick<T extends string>(raw: string, allowed: readonly T[]): T | undefined {
@@ -216,11 +272,12 @@ function Segmented<T extends string>({
   disabled?: boolean;
   onChange: (v: T) => void;
 }) {
+  const themeStyles = LOBBY_THEME_STYLES[useContext(LobbyThemeContext)];
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex w-fit flex-wrap gap-1 rounded-lg border border-emerald-300 bg-slate-100 p-0.5"
+      className={`inline-flex w-fit flex-wrap gap-1 rounded-lg border p-0.5 ${themeStyles.segmentedGroup}`}
     >
       {options.map((o) => {
         const on = o.value === value;
@@ -233,7 +290,7 @@ function Segmented<T extends string>({
             disabled={disabled || o.disabled}
             onClick={() => onChange(o.value)}
             className={`min-h-[32px] rounded-md px-3 text-xs font-bold cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-              on ? 'bg-emerald-800 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              on ? themeStyles.segmentedActive : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             {o.label}
@@ -262,10 +319,11 @@ function Section({
   defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
+  const themeStyles = LOBBY_THEME_STYLES[useContext(LobbyThemeContext)];
   return (
     <details
       open={defaultOpen}
-      className="rounded-xl border border-emerald-200/70 bg-emerald-100 p-4 shadow-2xs"
+      className={`rounded-xl border p-4 shadow-2xs transition-colors ${themeStyles.section}`}
     >
       <summary className="cursor-pointer list-none font-display text-sm font-bold text-slate-900">
         {title}
@@ -348,22 +406,30 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     };
   }, []);
 
+  const resolvedMode = resolvedAdapter?.mode ?? null;
+
   useEffect(() => {
+    if (!resolvedMode) return;
     let cancelled = false;
-    Promise.all([
-      listOfflineDictionaries().catch(() => [] as DictionarySummary[]),
-      listServerDictionaries().catch(() => [] as DictionarySummary[]),
-    ]).then(([offlineList, serverList]) => {
+    const loadDicts =
+      resolvedMode === 'multi'
+        ? listServerDictionaries().catch((): DictionarySummary[] => [
+            {
+              ...BUILTIN_WESPA_DICTIONARY_META,
+              createdAt: 0,
+              updatedAt: 0,
+              canDelete: false,
+            },
+          ])
+        : listOfflineDictionaries().catch(() => [] as DictionarySummary[]);
+    loadDicts.then((list) => {
       if (cancelled) return;
-      const byId = new Map<string, DictionarySummary>();
-      for (const d of offlineList) byId.set(d.id, d);
-      for (const d of serverList) byId.set(d.id, d);
-      setDictionaryOptions(Array.from(byId.values()));
+      setDictionaryOptions(list);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [resolvedMode]);
 
   const tileSetOptions = useMemo(() => {
     const byId = new Map<string, TileSetSummary>();
@@ -546,12 +612,19 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     }
   };
 
+  const distributionMode = lobbySettings.distributionMode ?? 'off';
+  const isFullGame = distributionMode === 'auto';
+  const lobbyTheme: LobbyTheme = isFullGame ? 'emerald' : 'amber';
+  const themeStyles = LOBBY_THEME_STYLES[lobbyTheme];
+  const FIELD = themeStyles.field;
+  const BUTTON = themeStyles.button;
+
   const startButton = (
     <button
       type="button"
       disabled={!canStart || readOnly}
       onClick={onStartGame}
-      className="w-full min-h-[48px] rounded-lg border border-emerald-950 bg-emerald-900 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+      className={themeStyles.startButton}
     >
       {STRINGS.lobby.startGame}
     </button>
@@ -565,17 +638,28 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       : `${lobbySettings.timer.mode === 'chess' ? 'Chess' : 'Fixed'} ${lobbySettings.timer.seconds}s`;
   const judgeText =
     currentChallenge.judgeMode === 'dictionary' ? 'Dictionary judge' : 'Host ruling';
+  const distributionSummaryText =
+    distributionMode === 'auto'
+      ? STRINGS.lobby.summaryFullGame
+      : distributionMode === 'manual'
+        ? STRINGS.lobby.summaryScoreTrackerRackOn
+        : STRINGS.lobby.summaryScoreTrackerRackOff;
   const summary = [
     lobbySettings.tileSet.name,
     timerText,
     RULE_LABEL[rulesMode],
     rulesMode !== 'free' ? judgeText : null,
+    distributionSummaryText,
   ]
     .filter(Boolean)
     .join(' · ');
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 pb-28 sm:px-6 lg:pb-8">
+    <LobbyThemeContext.Provider value={lobbyTheme}>
+    <main
+      data-lobby-theme={isFullGame ? 'full-game' : 'score-tracker'}
+      className={`mx-auto flex max-w-6xl flex-col gap-5 rounded-2xl px-4 py-6 pb-28 transition-colors sm:px-6 lg:pb-8 ${themeStyles.main}`}
+    >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="font-display text-2xl font-bold text-slate-950">{STRINGS.lobby.title}</h1>
@@ -619,11 +703,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         </div>
       )}
 
-      <div className="sticky top-15 lg:top-17 z-20 flex flex-wrap items-center gap-3 rounded-xl bg-emerald-500 border border-emerald-200/70 p-3">
-        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-base text-bold text-emerald-950">
-        {summary}
+      <div
+        className={`sticky top-15 lg:top-17 z-20 flex flex-wrap items-center gap-3 rounded-xl p-3 transition-colors ${themeStyles.summaryBar}`}
+      >
+        <p
+          className={`rounded-xl px-4 py-2.5 text-base font-bold ${themeStyles.summaryPill}`}
+        >
+          {summary}
         </p>
-        <span className="text-xs font-bold text-slate-200">{STRINGS.lobby.lobbyPresetLabel}</span>
+        <span className={`text-xs font-bold ${themeStyles.summaryText}`}>{STRINGS.lobby.lobbyPresetLabel}</span>
         <select
           aria-label={STRINGS.lobby.lobbyPresetLabel}
           value={activePreset}
@@ -645,9 +733,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             </option>
           )}
         </select>
-        <span className="text-xs text-slate-200">{presetDescription}</span>
+        <span className={`text-xs ${themeStyles.summaryText}`}>{presetDescription}</span>
         {readOnly && (
-          <span className="text-xs text-slate-100">Only the host can change these settings.</span>
+          <span className={`text-xs ${themeStyles.summarySubtext}`}>Only the host can change these settings.</span>
         )}
       </div>
 
@@ -655,15 +743,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         {/* Left: room, members, players, start */}
         <aside className="flex flex-col gap-4 lg:col-span-5">
           {mode === 'multi' && roomCode && (
-            <div className="flex flex-col gap-4 items-center rounded-xl border border-emerald-200/70 bg-emerald-100 p-4 shadow-2xs sm:flex-row sm:items-center">
-              <div className="shrink-0 rounded-lg border-emerald-100 bg-white p-2">
+            <div
+              className={`flex flex-col gap-4 items-center rounded-xl border p-4 shadow-2xs transition-colors sm:flex-row sm:items-center ${themeStyles.qrCard}`}
+            >
+              <div className={`shrink-0 rounded-lg bg-white p-2 ${themeStyles.qrFrame}`}>
                 <QRCodeSVG value={joinUrl} size={112} />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <span className="text-xs font-semibold text-slate-500">
                   {STRINGS.lobby.roomCodeLabel}
                 </span>
-                <span className="font-mono text-3xl font-bold tracking-[0.2em] text-emerald-950">
+                <span className={`font-mono text-3xl font-bold tracking-[0.2em] ${themeStyles.qrCodeText}`}>
                   {roomCode}
                 </span>
                 <button type="button" onClick={copyJoinLink} className={`${BUTTON} w-fit`}>
@@ -725,7 +815,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                             disabled={idx === 0}
                             onClick={() => moveOrder(idx, -1)}
                             aria-label={`Move ${p.name} up`}
-                            className="rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white disabled:opacity-40"
+                            className={themeStyles.moveButton}
                           >
                             <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -734,7 +824,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                             disabled={idx === orderedPlayers.length - 1}
                             onClick={() => moveOrder(idx, 1)}
                             aria-label={`Move ${p.name} down`}
-                            className="rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white disabled:opacity-40"
+                            className={themeStyles.moveButton}
                           >
                             <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -817,7 +907,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           </Section>
 
           {mode === 'multi' && (
-            <div className="overflow-hidden rounded-xl border border-emerald-200/70 bg-white shadow-2xs">
+            <div className={`overflow-hidden rounded-xl border shadow-2xs ${themeStyles.membersCard}`}>
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                 <h2 className="font-display text-sm font-bold text-slate-900">
                   {STRINGS.lobby.membersTitle}
@@ -930,7 +1020,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             {syncNotice && (
               <div
                 role="status"
-                className="flex items-center justify-between gap-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-950"
+                className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs ${themeStyles.syncNotice}`}
               >
                 <span>{syncNotice}</span>
                 <button type="button" onClick={() => setSyncNotice(null)} className={BUTTON}>
@@ -997,24 +1087,40 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={STRINGS.lobby.distributionLabel}>
-                <select
-                  aria-label={STRINGS.lobby.distributionLabel}
-                  value={lobbySettings.distributionMode ?? 'off'}
-                  disabled={readOnly}
-                  onChange={(e) => {
-                    const m = pick(e.target.value, DISTRIBUTION_MODES);
-                    if (m) commit({distributionMode: m});
-                  }}
-                  className={FIELD}
-                >
-                  {DISTRIBUTION_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {RACK_LABEL[m]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <div className="flex flex-col gap-2">
+                <Field label={STRINGS.lobby.distributionLabel}>
+                  <Segmented
+                    label={STRINGS.lobby.distributionLabel}
+                    value={isFullGame ? 'full_game' : 'score_tracker'}
+                    disabled={readOnly}
+                    options={[
+                      {value: 'score_tracker', label: STRINGS.lobby.modeScoreTracker},
+                      {value: 'full_game', label: STRINGS.lobby.modeFullGame},
+                    ]}
+                    onChange={(nextMode) => {
+                      if (nextMode === 'full_game') {
+                        if (distributionMode !== 'auto') commit({distributionMode: 'auto'});
+                      } else if (distributionMode === 'auto') {
+                        commit({distributionMode: 'off'});
+                      }
+                    }}
+                  />
+                </Field>
+                {!isFullGame && (
+                  <Field label={STRINGS.lobby.rackToggleLabel}>
+                    <Segmented
+                      label={STRINGS.lobby.rackToggleLabel}
+                      value={distributionMode === 'manual' ? 'manual' : 'off'}
+                      disabled={readOnly}
+                      options={[
+                        {value: 'off', label: STRINGS.lobby.rackOff},
+                        {value: 'manual', label: STRINGS.lobby.rackOn},
+                      ]}
+                      onChange={(nextRack) => commit({distributionMode: nextRack})}
+                    />
+                  </Field>
+                )}
+              </div>
               <Field label={STRINGS.lobby.scorelessLabel}>
                 <DraftInput
                   type="number"
@@ -1189,7 +1295,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
       {/* Phone: start bar stays in reach */}
       {isHost && (
-        <div className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div
+          className={`fixed inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 border-t px-4 py-3 backdrop-blur lg:hidden ${themeStyles.mobileBar}`}
+        >
           <span className="text-xs text-slate-600">
             {totalPlayers} players ·{' '}
             {LOBBY_PRESETS.find((p) => p.id === activePreset)?.label ?? STRINGS.lobby.presetCustom}
@@ -1213,5 +1321,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         />
       )}
     </main>
+    </LobbyThemeContext.Provider>
   );
 };

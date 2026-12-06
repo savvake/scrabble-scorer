@@ -1,6 +1,11 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {useInRouterContext, useNavigate} from 'react-router-dom';
-import {isStrictRackMode} from '../../engine/index.ts';
+import {
+  BUILTIN_WESPA_DICTIONARY_ID,
+  isStrictRackMode,
+  normalizeChallengeSettings,
+} from '../../engine/index.ts';
+import {getCachedDictionaryWords, loadDictionaryWordsForLocalJudge} from '../dictionaryStore.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {EndingView} from './EndingView.tsx';
 import {GameWorkspace} from './GameWorkspace.tsx';
@@ -64,6 +69,19 @@ export const LocalGameScreen: React.FC = () => {
     turnNumber: number;
     turnIndex: number;
   } | null>(null);
+
+  const activeDictId = useMemo(() => {
+    const rawChallenge = localGame?.settings.challenge ?? localLobby.lobbySettings.challenge;
+    if (!rawChallenge) return null;
+    const cfg = normalizeChallengeSettings(rawChallenge);
+    if (cfg.judgeMode !== 'dictionary') return null;
+    return cfg.dictionaryId ?? BUILTIN_WESPA_DICTIONARY_ID;
+  }, [localGame?.settings.challenge, localLobby.lobbySettings.challenge]);
+
+  useEffect(() => {
+    if (!activeDictId) return;
+    void loadDictionaryWordsForLocalJudge(activeDictId).catch(() => {});
+  }, [activeDictId]);
 
   const singleAdapter: LobbyAdapter = useMemo(
     () => ({
@@ -175,7 +193,22 @@ export const LocalGameScreen: React.FC = () => {
           }
           onLockRack={() => setUnlockedTurnRef(null)}
           onSubmitMove={(tiles) => {
-            void localPlayMove(tiles);
+            const cfg = localGame.settings.challenge
+              ? normalizeChallengeSettings(localGame.settings.challenge)
+              : null;
+            const dictId =
+              cfg?.judgeMode === 'dictionary' && cfg.strictReject
+                ? (cfg.dictionaryId ?? BUILTIN_WESPA_DICTIONARY_ID)
+                : null;
+            if (dictId && !getCachedDictionaryWords(dictId)) {
+              void loadDictionaryWordsForLocalJudge(dictId)
+                .catch(() => null)
+                .finally(() => {
+                  localPlayMove(tiles);
+                });
+              return;
+            }
+            localPlayMove(tiles);
           }}
           onPass={localPass}
           onExchange={(tileCount, symbols) => localExchange(tileCount, symbols)}
