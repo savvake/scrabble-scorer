@@ -31,6 +31,7 @@ import {ConfirmDialog} from '../components/ConfirmDialog.tsx';
 import {HostCtlModal, type HostModalFocus} from '../components/HostCtlModal.tsx';
 import {MoveHistory} from '../components/MoveHistory.tsx';
 import {MovePreview} from '../components/MovePreview.tsx';
+import {NoticeSlot} from '../components/NoticeSlot.tsx';
 import {HostBubbles} from '../components/HostBubbles.tsx';
 import {LogDrawer} from '../components/LogDrawer.tsx';
 import {Popup} from '../components/Popup.tsx';
@@ -395,10 +396,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     isRemoteLoggedInTurn &&
     (game.status === 'in_progress' || game.status === 'paused');
 
-  const scorelessLimitReached =
-    game.settings.scorelessTurnLimit > 0 &&
-    game.consecutiveScoreless >= game.settings.scorelessTurnLimit;
-
   const lastMoveRackCount = lastEffectiveMove
     ? (game.rackCounts?.[lastEffectiveMove.playerId] ??
       game.racks?.[lastEffectiveMove.playerId]?.length ??
@@ -740,6 +737,31 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     </section>
   );
 
+  const canPlaceIdle = activeView === 'play' && !showRemoteWaitingScreen && canAct && !rackLocked;
+  const noticeSlot = (
+    <NoticeSlot
+      game={game}
+      nowMs={effectiveNowMs}
+      localMode={localMode}
+      connectionStatus={connectionStatus}
+      actionError={actionError}
+      isHost={isHost}
+      controlledPlayerIds={myPlayers.map((p) => p.id)}
+      canRaiseChallenge={canRaiseChallengeNow}
+      canPlaceIdle={canPlaceIdle}
+      onDismissError={clearActionError}
+      onResume={onResume}
+      onChallenge={handleTriggerChallenge}
+      onEndGame={() => onEndGame(undefined)}
+    />
+  );
+  const hudWithNotice = (
+    <div className="flex flex-col gap-1.5 shrink-0">
+      {hud}
+      {noticeSlot}
+    </div>
+  );
+
   return (
     <main className="mx-auto flex h-full w-full lg:pl-[21rem] lg:max-w-none max-w-7xl flex-1 flex-col gap-2 overflow-hidden px-2 py-2 sm:px-6 sm:py-3">
       <div className="sr-only" aria-live="polite">
@@ -747,60 +769,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       </div>
 
       <GameSidePanel />
-
-      {/* Status Banners */}
-      {!localMode && connectionStatus !== 'connected' && (
-        <div
-          role="status"
-          className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs sm:text-sm font-medium text-amber-950"
-        >
-          {connectionStatus === 'reconnecting'
-            ? STRINGS.play.reconnectingBanner
-            : STRINGS.play.offlineBanner}
-        </div>
-      )}
-
-      {game.status === 'paused' && (
-        <div
-          role="status"
-          className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 flex items-center justify-between text-xs sm:text-sm font-semibold text-amber-950"
-        >
-          <span>{STRINGS.play.pausedBanner}</span>
-          {isHost && (
-            <button
-              type="button"
-              onClick={onResume}
-              className="rounded-xl bg-indigo-800 px-3 py-1 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              {STRINGS.host.resume}
-            </button>
-          )}
-        </div>
-      )}
-
-      {scorelessLimitReached && (
-        <div
-          role="status"
-          className="shrink-0 rounded-lg bg-amber-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-amber-950"
-        >
-          <span>
-            <strong>
-              {STRINGS.play.scorelessBanner}: {game.consecutiveScoreless}/
-              {game.settings.scorelessTurnLimit}
-            </strong>{' '}
-            — Consider ending the game if no playable moves remain.
-          </span>
-          {isHost && (
-            <button
-              type="button"
-              onClick={() => onEndGame(undefined)}
-              className="rounded-xl bg-amber-500 px-3 py-1 text-xs font-bold text-white hover:bg-amber-300 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              {STRINGS.host.endGame}
-            </button>
-          )}
-        </div>
-      )}
 
       {showAutoOutModal && emptiedByLastMove && lastEffectiveMove && (
         <div
@@ -839,70 +807,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         </div>
       )}
 
-      {actionError && (
-        <div
-          role="alert"
-          className="shrink-0 rounded-lg border border-red-200 bg-red-50 px-3 py-2 flex items-center justify-between text-xs sm:text-sm font-medium text-red-800"
-        >
-          <span>{actionError}</span>
-          <button
-            type="button"
-            onClick={clearActionError}
-            className="rounded-lg border-2 border-red-700 bg-white px-2.5 py-1 text-xs font-bold text-red-800 hover:bg-red-100 cursor-pointer ms-4 whitespace-nowrap shrink-0"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {isChallengeWindowOpen && challengeWindow && (
-        <div
-          data-testid="challenge-banner"
-          className="shrink-0 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-900"
-        >
-          <div className="min-w-0 flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold text-slate-600">
-              {STRINGS.play.challengeWindowLabel}:
-            </span>
-            <strong className="font-semibold text-slate-950">
-              <bdi>
-                {game.players.find((p) => p.id === challengeWindow.playerId)?.name ?? 'Player'}
-              </bdi>
-            </strong>
-            <span dir={game.settings.tileSet.direction} className="font-bold text-slate-900">
-              {challengeWindow.words.map((w, idx) => (
-                <React.Fragment key={idx}>
-                  {idx > 0 && ', '}
-                  <bdi>{w.text}</bdi>
-                </React.Fragment>
-              ))}
-            </span>
-            <span className="font-mono tabular-nums font-bold text-emerald-800">
-              +{challengeWindow.score}
-            </span>
-            {challengeRemainingSec !== null && (
-              <span
-                data-testid="challenge-countdown"
-                className="font-mono tabular-nums text-[11px] font-semibold text-slate-500"
-              >
-                ({challengeRemainingSec}s)
-              </span>
-            )}
-          </div>
-          {canRaiseChallengeNow && (
-            <button
-              type="button"
-              onClick={handleTriggerChallenge}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border-2 border-amber-800 bg-white px-3 text-xs font-bold text-amber-950 hover:bg-amber-100 cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <ShieldAlert className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-              {STRINGS.play.challengeButton}
-            </button>
-          )}
-        </div>
-      )}
-
-      {(!isDesktop || showRemoteWaitingScreen) && hud}
+      {(!isDesktop || showRemoteWaitingScreen) && hudWithNotice}
       <aside className="contents lg:fixed lg:bottom-4 lg:left-4 lg:top-4 lg:flex lg:w-80 lg:flex-col lg:gap-3 lg:overflow-y-auto">
         {activeView === 'play' && !showRemoteWaitingScreen && (
           <>
@@ -946,7 +851,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           </div>
 
           <div className="shrink-0 max-h-[38dvh] lg:max-h-none lg:col-span-5 lg:h-full min-h-0 flex flex-col gap-3 overflow-y-auto pe-0.5">
-            {isDesktop && hud}
+            {isDesktop && hudWithNotice}
             <Scoreboard
               game={game}
               members={members}
@@ -1115,7 +1020,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             </div>
 
             <div className="shrink-0 lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-3 lg:overflow-visible overflow-hidden">
-              {isDesktop && hud}
+              {isDesktop && hudWithNotice}
               <div className="shrink-0 p-1 rounded-xl">
                 <MovePreview game={game} draftTiles={draftTiles} entryError={entryError} />
               </div>

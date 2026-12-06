@@ -7,6 +7,15 @@
 
 ## Session log
 
+### 2026-12-05 Centralized Gameplay Notice Slot (`SPEC.md` §10.2a / `NOTIF-1`)
+
+- Done:
+  - `SPEC.md` §10.2a & `DECISIONS.md` (`NOTIF-1`): documented fixed `44px` Notice Slot directly under HUD across mobile, desktop Play/Board, and remote waiting views, 8-tier priority waterfall (`Connection` → `Pending challenge` → `Action error` → `Paused` → `Open challenge window` → `Scoreless limit` → `Latest announced event` → viewer-aware `Idle`), strict `"You"` pronoun rule, un-announced event filtering, `MovePreview` retention in the Play View dock, and Verdict modal removal.
+  - `src/engine/notice.ts`, `src/engine/index.ts`: implemented pure `resolveNotice` and `getChallengeRemainingSeconds` (zero browser/Node I/O, injected `nowMs`).
+  - `src/web/components/NoticeSlot.tsx`, `src/web/strings.ts`, `src/web/components/ChallengeControls.tsx`, `src/web/screens/GameWorkspace.tsx`: built fixed `44px` `NoticeSlot` with semantic icons, `<bdi>` + RTL `dir`, `tabular-nums`, single trailing action slot (`Dismiss`, `Resume`, `Challenge`, `End game`), removed the five top banners and Challenge Verdict modal, and rendered `NoticeSlot` directly beneath HUD in all HUD placements.
+- Tests: Added `tests/engine/notice.test.ts` and `tests/web/noticeSlot.test.tsx`, and updated `tests/web/challenge.test.tsx`; verified via `npm run lint`, `npm test`, and `npm run build`.
+- Deviations: None (`MovePreview` retained in §10.1 dock and Verdict modal removed per user confirmation; `Paused` placed above `Open challenge window` per approved plan).
+
 ### 2026-12-05 Multi-Device Host Role Switch & Valid-Only (`strictReject`) Fixes
 
 - Done:

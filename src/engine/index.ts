@@ -10,3 +10,4 @@ export * from './reducer.ts';
 export * from './events.ts';
 export * from './rack.ts';
 export * from './dictionary.ts';
+export * from './notice.ts';

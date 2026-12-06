@@ -510,6 +510,28 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
   - Host bubbles (`HostBubbles`) for one-tap actions: **Pause/Resume**, **Undo**, **Skip Turn**, and **Open Host Controls**, which opens `HostCtlModal`.
   - Modal (`HostCtlModal`) keeps **all accordion sections collapsed by default** when opened generically (`focusSection: 'all'`), opening only the targeted section when launched from a specific bubble (`rack`, `end`). Sections cover: **Edit Rack** (when `trackTiles: true`), **Adjust Score** (`reason` + integer `delta`), **Adjust Time** (`chess` & `fixed` timer modes, using `-1m`, `-10s`, `+10s`, `+1m` steps clamped to `0..7200`), **Adjust Move** (non-`auto` modes, opening the interactive replica-`Board` + `TilePalette` modal editor, also launchable from effective `MOVE` rows in `MoveHistory`), and **End Game**.
 
+### 10.2a Notice Slot
+
+> **Status:** ✅ done.
+
+- **Placement:** One fixed-height slot (`44px`) renders directly under the HUD banner everywhere the HUD renders: the top of the phone screen (Play and Board views), the desktop right column in Play and Board views, and the remote waiting screen. Nothing in normal flow renders above the HUD; the five legacy top banners (connection, paused, scoreless, error, challenge) are replaced by the slot, and the Challenge Verdict popup modal is removed. `MovePreview` remains in the Play View entry dock (`§10.1`). Modals and overlays remain unaffected.
+- **Content Waterfall (one message at a time, first match wins):**
+  1. **Connection lost or reconnecting** (Multi-Device only).
+  2. **Pending challenge:** `"{challenger} is challenging {challenged}"`.
+  3. **Action error**, with **Dismiss**.
+  4. **Paused**, with **Resume** (host only). *(Outranks Open challenge window so pausing during a countdown keeps Resume accessible and explains the frozen countdown.)*
+  5. **Open challenge window:** `"{name} played {words} +{n}"`, with `({s}s)` countdown in countdown mode, and **Challenge** when eligible.
+  6. **Scoreless limit reached:** `"Scoreless turns {n}/{limit}"`, with **End game** (host only). Banner only, per **D11**.
+  7. **Latest announced event**, kept until the next announced event (no timer), scanning backward past undone events (`undoneSeqs`) and un-announced events (`ADJUST`, `ADJUST_TIME`, `ADJUST_MOVE`, `SET_RACK`, `HOST_SET_RACK`, `PAUSE`, `RESUME`, `BEGIN_ENDING`, `CANCEL_ENDING`, `SET_LEFTOVERS`, `FINALIZE`, and `UNDO` targeting un-announced events):
+     - **Move:** `"{name} scored {n} pts"` / `"You scored {n} pts"`.
+     - **Pass:** `"{name} passed"` / `"You passed"`.
+     - **Exchange:** `"{name} exchanged {n} letters"` (`"1 letter"` when 1, or `"exchanged letters"` when untyped in `'off'` mode) / `"You exchanged ..."`.
+     - **Skip:** `"{name} was skipped"` / `"You were skipped"`.
+     - **Undo:** `"Host undid {move | pass | exchange | skip}"`.
+     - **Challenge result:** `"Challenge succeeded: {name}'s move removed"` (`"your move removed"`) or `"Challenge failed"`.
+  8. **Idle (Turn 1 before first announced event):** `"Tap a cell to start"` when the viewer can actively place tiles (`Play` view, active turn, unlocked rack, non-waiting); passive waiting message (`"Waiting for {name}"` or `"Waiting for opening word"`) on Board View, Remote Waiting Screen, locked privacy curtains, or opponent turns.
+- **Actions & `"You"` Rule:** At most one trailing action button (`Dismiss`, `Resume`, `Challenge`, or `End game`). `"You"` phrasing applies **only** when `!localMode && controlledPlayers.length === 1` and that player is the subject; Single-Device and shared multi-player devices always use player names. Rack edits, score/time/move adjustments, pause/resume, and ending screens are not announced.
+
 ### 10.3 Move Entry & Modals
 
 > **Status:** ⏳ not started (44px removal and Reorder Rack toggle removal in code).

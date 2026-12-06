@@ -533,7 +533,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
       />,
     );
 
-    const banner = screen.getByTestId('challenge-banner');
+    const banner = screen.getByTestId('notice-slot');
     expect(within(banner).getByText('QI')).toBeInTheDocument();
     expect(within(banner).getByTestId('challenge-countdown').textContent).toMatch(/\(\d+s\)/);
 
@@ -546,7 +546,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     fireEvent.click(within(picker).getByRole('button', {name: /Cara/}));
     expect(onRaiseChallenge).toHaveBeenCalledWith(withWindow.challengeWindow!.targetSeq, 'p3');
 
-    // When countdown reaches 0, banner & challenge button disappear
+    // When countdown reaches 0, Challenge button disappears and NoticeSlot falls through to Tier 7 scored event
     const expiredGame: GameState = {
       ...withWindow,
       challengeWindow: {
@@ -574,7 +574,11 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
         onEndGame={vi.fn()}
       />,
     );
-    expect(screen.queryByTestId('challenge-banner')).not.toBeInTheDocument();
+    const updatedNotice = screen.getByTestId('notice-slot');
+    expect(
+      within(updatedNotice).queryByRole('button', {name: STRINGS.play.challengeButton}),
+    ).not.toBeInTheDocument();
+    expect(updatedNotice.textContent).toContain('Alice scored 22 pts');
   });
 
   it('Challenge Verdict, Burn Next Turn badge on Scoreboard, and Retracted status without Edit in MoveHistory', () => {
@@ -628,13 +632,13 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     // Scoreboard displays Burn Next Turn badge
     expect(screen.getAllByText(STRINGS.play.burnNextTurnBadge).length).toBeGreaterThanOrEqual(1);
 
-    // Verdict modal displays "Challenge Failed — Move Stands" and word chip
-    const verdict = screen.getByRole('dialog', {name: STRINGS.play.challengeVerdictValidTitle});
-    expect(within(verdict).getByText('QI')).toBeInTheDocument();
-    fireEvent.click(within(verdict).getByRole('button', {name: STRINGS.play.dismiss}));
+    // Verdict modal is removed; outcome is displayed in NoticeSlot only
     expect(
       screen.queryByRole('dialog', {name: STRINGS.play.challengeVerdictValidTitle}),
     ).not.toBeInTheDocument();
+    expect(screen.getByTestId('notice-slot').textContent).toContain(
+      STRINGS.play.notice.challengeFailed,
+    );
 
     // Now test Invalid challenge (succeeded) -> Retracted badge & no Edit button in MoveHistory
     const afterInvalid = applyOutcome(
@@ -760,7 +764,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(onResolve).toHaveBeenCalledWith(false);
   });
 
-  it('EndingView: exposes Challenge Final Move button and renders Verdict Modal for final-move challenge', () => {
+  it('EndingView: exposes Challenge Final Move button without opening removed Verdict modal', () => {
     const startMs = 1_700_000_000_000;
     const {game} = makeChallengeGame({startMs});
     const inEnding = applyOutcome(game, beginEndingCommand(game, 'p1', 'm1', startMs + 4000));
@@ -787,7 +791,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     fireEvent.click(btn);
     expect(onRaiseChallenge).toHaveBeenCalledWith(inEnding.challengeWindow!.targetSeq, 'p2');
 
-    // Simulate resolved challenge outcome during ending
+    // Simulate resolved challenge outcome during ending — Verdict modal stays removed
     const resolvedInEnding = applyOutcome(
       inEnding,
       raiseChallengeCommand(inEnding, 'p2', 'm2', startMs + 5000, {
@@ -808,8 +812,8 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
       />,
     );
     expect(
-      screen.getByRole('dialog', {name: STRINGS.play.challengeVerdictValidTitle}),
-    ).toBeInTheDocument();
+      screen.queryByRole('dialog', {name: STRINGS.play.challengeVerdictValidTitle}),
+    ).not.toBeInTheDocument();
   });
 
   it('Strict Reject: strictly rejects invalid words on submit and disables post-play challenges', () => {

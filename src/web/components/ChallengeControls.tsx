@@ -1,8 +1,11 @@
 import React, {useMemo, useState} from 'react';
-import {AlertTriangle, CheckCircle2, Flame, ShieldAlert, XCircle} from 'lucide-react';
+import {CheckCircle2, ShieldAlert, XCircle} from 'lucide-react';
 import {getEligibleChallengerIds, normalizeChallengeSettings} from '../../engine/dictionary.ts';
+import {getChallengeRemainingSeconds} from '../../engine/notice.ts';
 import type {GameState, PlayerId, PlayerInfo} from '../../engine/types.ts';
 import {STRINGS} from '../strings.ts';
+
+export {getChallengeRemainingSeconds};
 
 export function useControllableEligibleChallengers(
   game: GameState,
@@ -29,16 +32,6 @@ export function useControllableEligibleChallengers(
   }, [game, nowMs, options.localMode, options.myMemberId, options.myRole]);
 }
 
-export function getChallengeRemainingSeconds(game: GameState, nowMs: number): number | null {
-  const win = game.challengeWindow;
-  if (!win || game.settings.challenge?.windowMode !== 'countdown') return null;
-  if (win.pausedRemainingMs !== null) {
-    return Math.max(0, Math.ceil(win.pausedRemainingMs / 1000));
-  }
-  if (win.expiresAtMs === null) return null;
-  return Math.max(0, Math.ceil((win.expiresAtMs - nowMs) / 1000));
-}
-
 interface ChallengeModalsProps {
   game: GameState;
   isHost: boolean;
@@ -58,15 +51,12 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
   onConfirmChallenger,
   onResolveManualChallenge,
 }) => {
-  const [dismissedOutcomeSeq, setDismissedOutcomeSeq] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const playerName = (id: PlayerId) => game.players.find((p) => p.id === id)?.name ?? 'Player';
   const dir = game.settings.tileSet.direction;
   const pending = game.pendingChallenge ?? null;
-  const outcome = game.lastChallengeOutcome ?? null;
   const showManualModal = Boolean(pending && isHost && onResolveManualChallenge);
-  const showVerdictModal = Boolean(outcome && !pending && dismissedOutcomeSeq !== outcome.seq);
   const cfg = normalizeChallengeSettings(game.settings.challenge);
 
   const handleManualResolve = async (valid: boolean) => {
@@ -225,120 +215,6 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
                 {STRINGS.play.manualChallengeReject}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {showVerdictModal && outcome && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            outcome.succeeded
-              ? STRINGS.play.challengeVerdictInvalidTitle
-              : STRINGS.play.challengeVerdictValidTitle
-          }
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
-          onClick={() => setDismissedOutcomeSeq(outcome.seq)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-md rounded-2xl border-2 bg-white p-5 sm:p-6 shadow-2xl flex flex-col gap-4 ${
-              outcome.succeeded ? 'border-rose-500' : 'border-emerald-700'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              {outcome.succeeded ? (
-                <AlertTriangle className="h-6 w-6 text-rose-700 shrink-0" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="h-6 w-6 text-emerald-700 shrink-0" aria-hidden="true" />
-              )}
-              <h2 className="font-display text-lg font-bold text-slate-950">
-                {outcome.succeeded
-                  ? STRINGS.play.challengeVerdictInvalidTitle
-                  : STRINGS.play.challengeVerdictValidTitle}
-              </h2>
-            </div>
-
-            <p className="text-sm text-slate-700">
-              <strong className="text-slate-950">
-                <bdi>{playerName(outcome.challengerId)}</bdi>
-              </strong>{' '}
-              challenged{' '}
-              <strong className="text-slate-950">
-                <bdi>{playerName(outcome.challengedPlayerId)}</bdi>
-              </strong>
-              ’s move (#{outcome.targetSeq}).
-            </p>
-
-            {outcome.wordResults && outcome.wordResults.length > 0 && (
-              <div
-                dir={dir}
-                className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
-              >
-                {outcome.wordResults.map((wr, idx) => (
-                  <span
-                    key={idx}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold ${
-                      wr.valid
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
-                        : 'border-rose-300 bg-rose-50 text-rose-950'
-                    }`}
-                  >
-                    <bdi>{wr.text}</bdi>
-                    <span aria-hidden="true">{wr.valid ? '✓' : '✗'}</span>
-                    <span className="font-normal">({wr.valid ? 'Valid' : 'Invalid'})</span>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="flex flex-col gap-1.5 text-xs text-slate-700">
-              {outcome.succeeded && (
-                <div className="font-semibold text-rose-800">
-                  Move #{outcome.targetSeq} was retracted and tiles returned.
-                </div>
-              )}
-              {(outcome.challengerDelta !== 0 || outcome.challengedDelta !== 0) && (
-                <div className="font-mono tabular-nums font-semibold text-slate-900">
-                  Score updates:{' '}
-                  {outcome.challengerDelta !== 0 && (
-                    <span>
-                      <bdi>{playerName(outcome.challengerId)}</bdi>{' '}
-                      {outcome.challengerDelta >= 0
-                        ? `+${outcome.challengerDelta}`
-                        : outcome.challengerDelta}
-                    </span>
-                  )}
-                  {outcome.challengerDelta !== 0 && outcome.challengedDelta !== 0 ? ' · ' : ''}
-                  {outcome.challengedDelta !== 0 && (
-                    <span>
-                      <bdi>{playerName(outcome.challengedPlayerId)}</bdi>{' '}
-                      {outcome.challengedDelta >= 0
-                        ? `+${outcome.challengedDelta}`
-                        : outcome.challengedDelta}
-                    </span>
-                  )}
-                </div>
-              )}
-              {outcome.challengerTurnBurned && (
-                <div className="inline-flex w-fit items-center gap-1 rounded border border-amber-400 bg-amber-50 px-2 py-1 font-bold text-amber-950">
-                  <Flame className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-                  <span>
-                    <bdi>{playerName(outcome.challengerId)}</bdi>:{' '}
-                    {outcome.activeTurnEnded ? 'Current turn burned.' : 'Next turn will be burned.'}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setDismissedOutcomeSeq(outcome.seq)}
-              className="min-h-[44px] w-full rounded-xl border-2 border-slate-900 bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 cursor-pointer"
-            >
-              {STRINGS.play.dismiss}
-            </button>
           </div>
         </div>
       )}
