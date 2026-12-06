@@ -286,12 +286,12 @@ export function RackDock({
       <div
         data-testid="rack-dock"
         dir={tileSet.direction}
-        className="mx-auto flex w-full max-w-lg shrink-0 flex-col rounded-2xl border-2 border-emerald-900 bg-emerald-700 p-2 shadow-md gap-1.5 lg:max-w-none"
+        className="mx-auto flex w-full max-w-lg shrink-0 flex-col rounded-2xl border-2 border-emerald-900 bg-emerald-700 shadow-md lg:max-w-none"
       >
         {/* Slim Header Strip */}
         <div
           data-testid="rack-owner-header"
-          className="flex items-center justify-between gap-2 rounded-lg bg-white px-2 py-1 text-xs text-slate-900 shadow-sm"
+          className="flex items-center justify-between gap-2 rounded-t-xl bg-white px-2 py-1 text-xs text-slate-900 shadow-sm"
         >
           <span className="flex min-w-0 items-center gap-1.5">
             {playerColor && (
@@ -302,7 +302,7 @@ export function RackDock({
             <span className="truncate font-bold text-slate-900">
               <bdi>{playerName ? `${playerName}'s Rack` : STRINGS.play.rackTitle}</bdi>
             </span>
-            <span className="font-mono text-[11px] font-semibold text-amber-200 tabular-nums shrink-0">
+            <span className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
               {rack.length}/{tileSet.rackSize}
             </span>
             {waitingForName && (
@@ -361,61 +361,63 @@ export function RackDock({
         </div>
 
         {/* The rack slots */}
-        <div data-testid="rack-slots" className={`grid ${gridColsClass} gap-1.5`}>
-          {Array.from({length: totalSlots}, (_, idx) => {
-            if (idx >= rack.length) {
-              return (
-                <div
-                  key={`empty-${idx}`}
-                  data-rack-slot={idx}
-                  data-slot-state="empty"
-                  aria-hidden="true"
-                  className="aspect-square min-h-[38px] w-full rounded-lg border-2 border-dashed border-slate-300/30"
-                />
-              );
-            }
+        <div className="m-2">
+          <div data-testid="rack-slots" className={`grid ${gridColsClass} gap-1.5`}>
+            {Array.from({length: totalSlots}, (_, idx) => {
+              if (idx >= rack.length) {
+                return (
+                  <div
+                    key={`empty-${idx}`}
+                    data-rack-slot={idx}
+                    data-slot-state="empty"
+                    aria-hidden="true"
+                    className="aspect-square min-h-[38px] w-full rounded-lg border-2 border-dashed border-slate-300/30"
+                  />
+                );
+              }
 
-            const sym = rack[idx]!;
-            if (stagedFlags[idx]) {
+              const sym = rack[idx]!;
+              if (stagedFlags[idx]) {
+                return (
+                  <div
+                    key={`gap-${idx}`}
+                    data-rack-slot={idx}
+                    data-slot-state="gap"
+                    aria-hidden="true"
+                    className="flex aspect-square min-h-[38px] w-full items-center justify-center rounded-lg border-2 border-dotted border-amber-200/45 bg-amber-950/60 text-sm font-black text-amber-200/40"
+                  >
+                    <bdi>{sym}</bdi>
+                  </div>
+                );
+              }
+
+              const pts =
+                sym === '?' ? 0 : (symbolMap.get(normalizeSymbol(sym, tileSet.locale))?.points ?? 0);
+              const isBouncing = activeBouncingIdx === idx;
               return (
-                <div
-                  key={`gap-${idx}`}
+                <button
+                  key={`tile-${idx}`}
+                  type="button"
                   data-rack-slot={idx}
-                  data-slot-state="gap"
-                  aria-hidden="true"
-                  className="flex aspect-square min-h-[38px] w-full items-center justify-center rounded-lg border-2 border-dotted border-amber-200/45 bg-amber-950/60 text-sm font-black text-amber-200/40"
+                  data-slot-state="tile"
+                  data-bouncing={isBouncing ? 'true' : undefined}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleTileClick(sym, idx)}
+                  aria-label={sym === '?' ? 'Place blank tile' : `Place tile ${sym} (${pts} pts)`}
+                  className={`relative flex aspect-square min-h-[38px] w-full items-center justify-center rounded-lg border border-amber-700/60 bg-[#FEF9E7] text-xl font-black text-amber-950 shadow-[0_3px_0_#92400e] transition-transform cursor-pointer active:translate-y-0.5 active:shadow-[0_1px_0_#92400e] sm:text-2xl ${
+                    isBouncing ? 'animate-bounce -translate-y-1 ring-2 ring-emerald-400' : ''
+                  }`}
                 >
                   <bdi>{sym}</bdi>
-                </div>
+                  {sym !== '?' && (
+                    <span className="absolute bottom-0.5 end-1 font-mono text-[9px] font-semibold leading-none text-amber-900/80">
+                      {pts}
+                    </span>
+                  )}
+                </button>
               );
-            }
-
-            const pts =
-              sym === '?' ? 0 : (symbolMap.get(normalizeSymbol(sym, tileSet.locale))?.points ?? 0);
-            const isBouncing = activeBouncingIdx === idx;
-            return (
-              <button
-                key={`tile-${idx}`}
-                type="button"
-                data-rack-slot={idx}
-                data-slot-state="tile"
-                data-bouncing={isBouncing ? 'true' : undefined}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleTileClick(sym, idx)}
-                aria-label={sym === '?' ? 'Place blank tile' : `Place tile ${sym} (${pts} pts)`}
-                className={`relative flex aspect-square min-h-[38px] w-full items-center justify-center rounded-lg border border-amber-700/60 bg-[#FEF9E7] text-xl font-black text-amber-950 shadow-[0_3px_0_#92400e] transition-transform cursor-pointer active:translate-y-0.5 active:shadow-[0_1px_0_#92400e] sm:text-2xl ${
-                  isBouncing ? 'animate-bounce -translate-y-1 ring-2 ring-emerald-400' : ''
-                }`}
-              >
-                <bdi>{sym}</bdi>
-                {sym !== '?' && (
-                  <span className="absolute bottom-0.5 end-1 font-mono text-[9px] font-semibold leading-none text-amber-900/80">
-                    {pts}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+            })}
+          </div>
         </div>
       </div>
 

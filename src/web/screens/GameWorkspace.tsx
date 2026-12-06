@@ -235,10 +235,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   // when that player is one of mine (or on a shared device), so it never jumps to someone else's clock.
   const hudTimerPlayer = isMyTurn ? activePlayer : (myPlayer ?? activePlayer);
   // Only the active player's clock counts down, and only while the game is running.
-  const hudClockTicking =
-    Boolean(hudTimerPlayer) &&
-    hudTimerPlayer?.id === activePlayer?.id &&
-    game.status === 'in_progress';
+  const hudClockOwned =
+    Boolean(hudTimerPlayer) && hudTimerPlayer?.id === activePlayer?.id;
   const canAct = game.status === 'in_progress' && isMyTurn;
   const inOvertime =
     Boolean(activePlayer) &&
@@ -576,15 +574,15 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           {hudTimerPlayer && game.settings.timer.mode !== 'none' && (
             <span
               data-testid="hud-active-timer"
-              data-ticking={hudClockTicking}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono text-xs sm:text-sm shrink-0 tabular-nums transition-colors duration-300 ${
-                hudClockTicking
-                  ? 'border-slate-700 bg-slate-900 text-amber-300 font-bold shadow-xs'
-                  : 'border-slate-300 bg-slate-100 text-slate-600 font-semibold'
+              data-owned={hudClockOwned}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono shrink-0 tabular-nums transition-colors duration-300 ${
+                hudClockOwned
+                  ? 'text-sm sm:text-base border-slate-700 bg-slate-900 text-amber-300 font-bold shadow-xs'
+                  : 'text-xs sm:text-sm border-slate-300 bg-slate-100 text-slate-600 font-semibold'
               }`}
             >
               <Clock
-                className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${hudClockTicking ? 'text-amber-400' : 'text-slate-400'}`}
+                className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${hudClockOwned ? 'text-amber-400' : 'text-slate-400'}`}
                 aria-hidden="true"
               />
               <TimerDisplay
@@ -593,7 +591,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 clockOffsetMs={clockOffsetMs}
                 compact
                 className={
-                  !hudClockTicking
+                  !hudClockOwned
                     ? 'text-slate-600'
                     : inOvertime
                       ? 'text-red-400'
