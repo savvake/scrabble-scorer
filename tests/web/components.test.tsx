@@ -303,6 +303,46 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.queryByText('m3')).not.toBeInTheDocument();
   });
 
+
+  it('keeps the HUD clock on the signed-in player while another player is active', () => {
+    const game = makeGame('chess', Date.now() - 5000);
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const renderAs = (memberId: string) =>
+      render(
+        <GameWorkspace
+          game={game}
+          members={members}
+          myMemberId={memberId}
+          myRole="player"
+          isHost={memberId === 'm1'}
+          clockOffsetMs={0}
+          connectionStatus="connected"
+          roomCode="ABCDE"
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+        />,
+      );
+
+    // Alice is active and has used ~5s of her 10s bank. Bob's clock is untouched.
+    renderAs('m2');
+    const bobHud = screen.getByTestId('hud-active-timer');
+    expect(bobHud).toHaveTextContent('00:10');
+    expect(bobHud).not.toHaveTextContent(/00:0[0-9]/);
+    cleanup();
+
+    renderAs('m1');
+    expect(screen.getByTestId('hud-active-timer')).toHaveTextContent(/00:0[45]/);
+  });
   it('LobbyScreen: buffers numeric inputs until blur, exposes Make Host & token-loss note, and shows scoreless limit to non-hosts', () => {
     vi.spyOn(tilesetApi, 'listTileSets').mockResolvedValue([]);
     const sendIntent = vi.fn().mockResolvedValue({ok: true});

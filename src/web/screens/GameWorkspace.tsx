@@ -231,6 +231,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const activePlayer = game.players[game.turnIndex];
   const isOwnedActive = Boolean(activePlayer && myPlayers.some((p) => p.id === activePlayer.id));
   const isMyTurn = localMode || isOwnedActive;
+  // The HUD clock belongs to the player shown in the banner. It follows the active player only
+  // when that player is one of mine (or on a shared device), so it never jumps to someone else's clock.
+  const hudTimerPlayer = isMyTurn ? activePlayer : (myPlayer ?? activePlayer);
   const canAct = game.status === 'in_progress' && isMyTurn;
   const inOvertime =
     Boolean(activePlayer) &&
@@ -565,7 +568,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               )}
             </span>
           )}
-          {activePlayer && game.settings.timer.mode !== 'none' && (
+          {hudTimerPlayer && game.settings.timer.mode !== 'none' && (
             <span
               data-testid="hud-active-timer"
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-700 bg-slate-900 text-amber-300 font-mono text-xs sm:text-sm font-bold shadow-xs shrink-0 tabular-nums"
@@ -573,10 +576,14 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400" aria-hidden="true" />
               <TimerDisplay
                 game={game}
-                playerId={activePlayer.id}
+                playerId={hudTimerPlayer.id}
                 clockOffsetMs={clockOffsetMs}
                 compact
-                className={inOvertime ? 'text-red-400' : 'text-amber-300'}
+                className={
+                  inOvertime && hudTimerPlayer.id === activePlayer?.id
+                    ? 'text-red-400'
+                    : 'text-amber-300'
+                }
               />
             </span>
           )}
