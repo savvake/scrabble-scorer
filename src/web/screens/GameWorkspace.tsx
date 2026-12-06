@@ -575,7 +575,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const hud = (
     <section
       aria-label="Turn, timer, and signed-in player details"
-      className={`relative shrink-0 z-30 mr-12 flex flex-col gap-1.5 rounded-xl border-2 px-3 py-2 shadow-sm ${bannerTone}`}
+      className={`relative shrink-0 z-30 flex flex-col gap-1.5 py-2 shadow-sm pr-12 rounded-none border-x-0 border-t-0 border-b-2 px-3 sm:-mx-6 sm:-mt-3 sm:px-6 sm:pr-12 lg:mx-0 lg:mt-0 lg:rounded-xl lg:border-2 lg:px-3 ${bannerTone}`}
     >
       {/* Row 1: identity, turn/timer summary, shield host toggle, view toggle, details chevron */}
       <div className="flex items-center justify-between gap-1.5">
@@ -598,7 +598,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         </div>
         <div className="min-w-0 flex flex-1 items-center gap-2 text-xs text-slate-700 truncate">
           <span className="inline-flex min-w-0 items-baseline gap-1">
-            <span className="font-medium text-slate-500 shrink-0">
+            <span className="hidden sm:inline font-medium text-slate-500 shrink-0">
               {STRINGS.play.playerLabel}:
             </span>
             <strong className="text-sm sm:text-base font-semibold text-slate-950 truncate">
@@ -698,18 +698,34 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Signed-in details & mode info: popover on Play View (prevents board shift), inline on Big Screen */}
+      {/* collapsible lobby details: popover on Play View (prevents board shift), inline on Big Screen */}
       {(activeView === 'board' || detailsOpen) && (
         <div
           className={
             activeView === 'play'
-              ? 'absolute inset-x-0 top-full mt-1.5 z-40 flex flex-col gap-3 rounded-xl border-2 border-slate-700 bg-white p-3 text-xs text-slate-800 shadow-2xl'
+              ? 'absolute inset-x-0 top-full z-40 flex flex-col gap-3 border-2 border-slate-700 bg-white/90 p-3 text-xs text-slate-800 backdrop-blur-lg shadow-2xl'
               : 'flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200/80 pt-1.5 text-xs text-slate-700'
           }
         >
           {game.settings.timer.mode !== 'none' && (
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-              <span className="font-medium text-slate-700">Audio Turn Alert</span>
+              {showEarlyEndingButton && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailsOpen(false);
+                    if (!localMode && otherConnectedPlayerDevicesCount > 0 && onProposeEarlyEnding) {
+                      onProposeEarlyEnding();
+                    } else {
+                      setEarlyEndingConfirmOpen(true);
+                    }
+                  }}
+                  className="inline-flex items-center py-1 gap-1.5 rounded-xl border-2 border-amber-800 bg-amber-400 px-3 text-xs font-bold text-amber-950 hover:bg-amber-300 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                  {STRINGS.play.earlyEnding}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSoundEnabled(!soundEnabled)}
@@ -769,23 +785,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               >
                 <Crown className="h-3.5 w-3.5" aria-hidden="true" />
                 {STRINGS.play.outOfTiles}
-              </button>
-            )}
-            {showEarlyEndingButton && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDetailsOpen(false);
-                  if (!localMode && otherConnectedPlayerDevicesCount > 0 && onProposeEarlyEnding) {
-                    onProposeEarlyEnding();
-                  } else {
-                    setEarlyEndingConfirmOpen(true);
-                  }
-                }}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-amber-800 bg-amber-400 px-3 text-xs font-bold text-amber-950 hover:bg-amber-300 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                {STRINGS.play.earlyEnding}
               </button>
             )}
           </div>
@@ -857,7 +856,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   );
 
   return (
-    <main className="mx-auto flex h-full w-full lg:pl-[21rem] lg:max-w-none max-w-7xl flex-1 flex-col gap-2 overflow-hidden px-2 py-2 sm:px-6 sm:py-3">
+    <main className="mx-auto flex h-full w-full lg:pl-[21rem] lg:max-w-none max-w-7xl flex-1 flex-col gap-2 overflow-hidden sm:px-6 sm:py-3">
       <div className="sr-only" aria-live="polite">
         {liveAnnouncement}
       </div>
