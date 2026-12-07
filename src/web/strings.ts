@@ -30,6 +30,10 @@ export const STRINGS = {
     dictionaryTitle: 'Dictionary Library',
     dictionarySubtitle: 'Built-in English WESPA (CSW21) plus custom language-tagged word lists.',
     dictionaryAction: 'Open Dictionaries',
+    navGridPlay: 'Play',
+    navGridJoin: 'Join',
+    navGridTileSets: 'Tile Sets',
+    navGridDictionaries: 'Words',
   },
   lobby: {
     title: 'Game Lobby',

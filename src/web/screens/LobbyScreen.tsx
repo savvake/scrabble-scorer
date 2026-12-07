@@ -268,7 +268,7 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: {value: T; label: string; disabled?: boolean}[];
+  options: {value: T; label: React.ReactNode; disabled?: boolean}[];
   disabled?: boolean;
   onChange: (v: T) => void;
 }) {
@@ -560,18 +560,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     });
   };
 
-  const pointInput = (key: ChallengePointKey, label: string) => (
-    <DraftInput
-      type="number"
-      min={LIMITS.challengePoints.min}
-      max={LIMITS.challengePoints.max}
-      aria-label={label}
-      disabled={readOnly}
-      className="w-20 min-h-[32px] rounded border border-slate-300 bg-white px-2 text-xs font-mono tabular-nums text-slate-900 disabled:bg-slate-100"
-      value={String(currentChallenge.rules[key])}
-      onCommit={(d) => commit({challenge: setRulePoints(currentChallenge, key, d)})}
-    />
-  );
+
 
   // ---------- Players ----------
 

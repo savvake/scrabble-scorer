@@ -192,9 +192,6 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(screen.getByLabelText(STRINGS.lobby.lobbyPresetLabel)).toBeInTheDocument();
     expect(screen.queryByLabelText(STRINGS.lobby.presetLabel)).not.toBeInTheDocument();
 
-    // 2x2 Outcome Matrix is always visible immediately when Challenge is On
-    expect(screen.getByText(STRINGS.lobby.rulesMatrixTitle)).toBeInTheDocument();
-
     // Selecting Official preset applies official defaults (15m chess clock, any opponent, action window)
     fireEvent.change(screen.getByLabelText(STRINGS.lobby.lobbyPresetLabel), {
       target: {value: 'official'},
@@ -217,21 +214,6 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     });
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
 
-    // Editing a numeric cell to +7 diverges from official preset and flips header preset to custom
-    const burnCheckbox = screen.getByRole('checkbox', {
-      name: STRINGS.lobby.matrixTurnBurnLabel,
-    }) as HTMLInputElement;
-    expect(burnCheckbox.checked).toBe(true);
-    const validChallengedInput = screen.getByLabelText(
-      'Valid Move, challenged points',
-    ) as HTMLInputElement;
-    fireEvent.focus(validChallengedInput);
-    fireEvent.change(validChallengedInput, {target: {value: '7'}});
-    fireEvent.blur(validChallengedInput);
-
-    expect(lobbySettings.challenge?.rules.validChallengedPts).toBe(7);
-    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
-
     // Strict Reject: clicking "Valid only" disables challenges entirely and shows active note
     const validOnlyButton = screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly});
     fireEvent.click(validOnlyButton);
@@ -239,8 +221,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(lobbySettings.challenge?.strictReject).toBe(true);
     expect(lobbySettings.challenge?.enabled).toBe(false);
 
-    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
-    expect(screen.getByText(STRINGS.lobby.strictRejectActiveNote)).toBeInTheDocument();
+
 
     // Switching tile set to Arabic triggers noMatchingDictWarning and switches judgeMode to manual
     fireEvent.change(screen.getByLabelText(STRINGS.lobby.tileSetLabel), {

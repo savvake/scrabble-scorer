@@ -2,12 +2,11 @@ import React, {useEffect} from 'react';
 import {BrowserRouter, Navigate, Route, Routes, useLocation} from 'react-router-dom';
 import PreviewPlayer from './web/screens/preview.tsx';
 import PreviewBigScreen from './web/screens/preview2.tsx';
-import {TopBar} from './web/components/TopBar.tsx';
+import {GameSidePanel} from './web/components/GameSidePanel.tsx';
 import {HomeScreen} from './web/screens/HomeScreen.tsx';
 import {LocalGameScreen} from './web/screens/LocalGameScreen.tsx';
 import {RoomScreen} from './web/screens/RoomScreen.tsx';
-import {DictionariesScreen} from './web/screens/DictionariesScreen.tsx';
-import {TileSetEditorScreen, TileSetsLibraryScreen} from './web/screens/TileSetsScreen.tsx';
+import {TileSetEditorScreen} from './web/screens/TileSetsScreen.tsx';
 import {loadBuiltInWespaWords} from './web/dictionaryStore.ts';
 import {useAppStore} from './web/store/appStore.ts';
 
@@ -25,19 +24,23 @@ function AppShell() {
   const isPreview = location.pathname === '/preview' || location.pathname === '/preview2';
 
   const isInGame = isLocalActive || isRoomActive;
-  const lockViewport = isInGame || isPreview;
+  const isHomeHub =
+    location.pathname === '/' ||
+    location.pathname === '/tilesets' ||
+    location.pathname === '/dictionaries';
+  const lockViewport = isInGame || isPreview || isHomeHub;
 
   return (
     <div
       className={
         lockViewport
-          ? `h-dvh overflow-hidden flex flex-col bg-slate-50 text-slate-900 ${
+          ? `h-dvh overflow-hidden flex flex-col bg-[#dbb67f] text-[#f4ebd0] ${
               isInGame ? 'game-mode' : ''
             }`
           : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
       }
     >
-      <TopBar hidden={isInGame} />
+      {isInGame && <GameSidePanel/>}
       <div
         className={
           lockViewport ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 flex flex-col'
@@ -48,10 +51,10 @@ function AppShell() {
           <Route path="/r/:code" element={<RoomScreen />} />
           <Route path="/single" element={<LocalGameScreen />} />
           <Route path="/local" element={<LocalGameScreen />} />
-          <Route path="/tilesets" element={<TileSetsLibraryScreen />} />
+          <Route path="/tilesets" element={<HomeScreen initialCard="tilesets" />} />
           <Route path="/tilesets/new" element={<TileSetEditorScreen />} />
           <Route path="/tilesets/:id" element={<TileSetEditorScreen />} />
-          <Route path="/dictionaries" element={<DictionariesScreen />} />
+          <Route path="/dictionaries" element={<HomeScreen initialCard="dictionaries" />} />
           <Route path="/preview" element={<PreviewPlayer />} />
           <Route path="/preview2" element={<PreviewBigScreen />} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -492,9 +492,10 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 
 ### 10.1 Routes & Views
 
-> **Status:** ⏳ not started (`/single` route, dock condition).
+> **Status:** ⏳ not started (`/single` route, dock condition). §10.1 refined in NAV-1: `TopBar` removed; 4-card zero-scroll hub on `/`.
 
-- `/` (`HomeScreen`), `/single` (`gameType: 'single'`; `/local` removed), `/r/:code` (`RoomScreen`, `gameType: 'multi'`), `/tilesets` (`TileSetsLibraryScreen`), `/tilesets/new` & `/tilesets/:id` (`TileSetEditorScreen`), `/dictionaries` (`DictionariesScreen`), plus standalone UI fixture preview routes (`/preview`, `/preview2`).
+- `/` (`HomeScreen`), `/single` (`gameType: 'single'`; `/local` removed), `/r/:code` (`RoomScreen`, `gameType: 'multi'`), `/tilesets/new` & `/tilesets/:id` (`TileSetEditorScreen`), plus standalone UI fixture preview routes (`/preview`, `/preview2`).
+- **Unified 4-Card Hub (`HomeScreen`):** Replaces legacy top navigation (`TopBar`). Houses four compact, scroll-free cards: **Play / Host**, **Join Room**, **Tile Sets** (`TileSetsLibraryScreen`), and **Dictionaries** (`DictionariesScreen`). Routes `/tilesets` and `/dictionaries` navigate to `HomeScreen` focused directly on the respective card (`initialCard`). On mobile, a 4-column bottom icon-grid navigation bar switches active cards; on wide viewports (`lg+`), all 4 cards display side-by-side without scrolling and the bottom nav is hidden.
 - **Workspace Views (`GameWorkspace`):**
   - **Board View (`view === 'board'`):** Landscape big screen (`lg:grid-cols-12`), large board alongside `Scoreboard` (names, scores, turn status, clocks), **Last Move** summary (with Host override badge when applicable), `SpectatorRackPanel` / **Remaining Letter Distribution Grid** (showing `Out` exhausted tiles and `Bag Total`), and scrollable `MoveHistory`.
   - **Play View (`view === 'play'`):** Mobile-first compact `Scoreboard` + Timer, interactive `Board`, and entry dock (`RackDock` when tile tracking is on, otherwise `MovePreview` and `TilePalette`), plus a slide-over `LogDrawer` on narrow viewports.
