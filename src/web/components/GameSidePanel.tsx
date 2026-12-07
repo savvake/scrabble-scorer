@@ -6,7 +6,7 @@ import {useAppStore} from '../store/appStore.ts';
 import {PWAInstallButton} from './PWAInstallButton.tsx';
 
 const STRIP_BTN = 'flex h-10 w-10 items-center justify-center rounded-xl cursor-pointer';
-const STRIP_IDLE = 'bg-white text-slate-900 hover:bg-slate-100';
+const STRIP_IDLE = 'text-slate-500 hover:bg-slate-100';
 const STRIP_ON = 'bg-emerald-800 text-white hover:bg-emerald-700';
 const LINK = 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100';
 

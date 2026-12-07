@@ -7,6 +7,35 @@
 
 ## Session log
 
+### 2026-12-06 TopBar Deprecation, Unified Scroll-Free Card-Screens & Bottom Icon-Grid Nav (NAV-1)
+
+- Done:
+  - `DECISIONS.md` & `SPEC.md` §10.1: documented `TopBar` removal, 4-card zero-scroll hub on `/`, embedding `TileSetsLibraryScreen` and `DictionariesScreen` directly as self-contained scroll-free card components, routing `/tilesets` and `/dictionaries` to `HomeScreen` card focus, and 4-column bottom icon-grid navigation bar hidden on desktop (`lg:hidden`).
+  - `src/web/components/TopBar.tsx`: deleted / deprecated across codebase (`-65` lines).
+  - `src/App.tsx`: removed `TopBar`, expanded `lockViewport` across `/`, `/tilesets`, `/dictionaries`, routed `/tilesets` and `/dictionaries` directly to `<HomeScreen initialCard=... />`, and preserved `/tilesets/new` & `/tilesets/:id` editor routes.
+  - `src/web/screens/DictionariesScreen.tsx`: redesigned in place into a scroll-free wooden/moss card (`h-full min-h-0 flex flex-col justify-between overflow-hidden`) with inline Quick Word Checker accordion, scroll-contained Word Lists accordion, and portaled Upload/Test dialogs (`createPortal(..., document.body)`).
+  - `src/web/screens/TileSetsScreen.tsx`: redesigned `TileSetsLibraryScreen` into a scroll-free wooden/moss card component with scroll-contained list of letter distributions, `Import JSON`, `New Tile Set`, `Duplicate`, `Export JSON`, conditional `Use in Room`, and portaled `Delete` confirmation dialog; preserved `TileSetEditorScreen` with its `/tilesets` back link.
+  - `src/web/screens/HomeScreen.tsx`: refactored into a thin 4-card hub shell (`Play / Host`, `Join Room`, `<TileSetsLibraryScreen />`, `<DictionariesScreen />`) with Scrabble carved letter-rack header, `<PWAInstallButton />`, `Rejoin`, horizontal snap carousel on mobile, 4-column grid on desktop, and 4-column bottom icon-grid nav bar hidden on desktop (`lg:hidden`).
+  - `src/web/strings.ts`: added `navGridPlay`, `navGridJoin`, `navGridTileSets`, `navGridDictionaries`.
+  - `tests/web/components.test.tsx` & `tests/web/challenge.test.tsx`: updated tests for bottom icon navigation and scroll-free card integration.
+- Tests: All 20 Vitest test suites (199 tests) passed (`npx vitest run`).
+- Deviations: None.
+
+### 2026-12-06 HomeScreen Zero-Scroll Swipeable Card Carousel & Scrabble Tile-Rack UI
+
+- Done:
+  - `src/web/screens/HomeScreen.tsx`: redesigned the home screen with a true game-like mobile experience featuring horizontal swipeable card carousel, tile-rack style action tiles (Scrabble carved letter tiles with point values), wooden brown and moss green theme (`#24170f` wood background, `#382518` warm wooden card containers, `emerald-800` moss green action buttons), and strict viewport containment (`h-full w-full overflow-hidden`) guaranteeing zero scrolling on both phones and desktops.
+- Tests: All 199 unit and component tests passed successfully (`npx vitest run`), along with clean TypeScript compilation and ESLint linting (`compile_applet` and `lint_applet`).
+- Deviations: None.
+
+### 2026-12-06 HomeScreen Game-Like Dashboard & Wooden Brown / Moss Green Theme Redesign
+
+- Done:
+  - `src/web/screens/HomeScreen.tsx`: redesigned the home screen with a game-like UI, viewport-locked non-scrolling layout (`h-full w-full overflow-hidden`), wooden brown and moss green palette (`#2b1b11` wood background, `#382518` warm wood panels, moss green `emerald-800` action buttons and accents), compact dashboard layout with quick action cards, and widescreen wooden `SidePanel` navigation (while retaining `TopBar` on phones).
+  - `src/App.tsx`, `src/web/components/TopBar.tsx`, `tests/web/components.test.tsx`, `tests/web/challenge.test.tsx`: supported responsive widescreen SidePanel navigation vs mobile TopBar, locked viewport on root, and updated component tests.
+- Tests: All 199 unit and component tests passed successfully (`npx vitest run`), along with clean TypeScript compilation and ESLint linting (`compile_applet` and `lint_applet`).
+- Deviations: None.
+
 ### 2026-12-06 Lobby UI Patch: Score Tracker / Full Game Toggle, Rack On/Off & Theme Switching
 
 - Done:

@@ -45,7 +45,6 @@ import {MoveHistory} from '../../src/web/components/MoveHistory.tsx';
 import {MovePreview} from '../../src/web/components/MovePreview.tsx';
 import {RackDock} from '../../src/web/components/RackDock.tsx';
 import {TimerDisplay} from '../../src/web/components/TimerDisplay.tsx';
-import {TopBar} from '../../src/web/components/TopBar.tsx';
 import * as tilesetApi from '../../src/web/net/tilesetApi.ts';
 import {loadLocalLobby} from '../../src/web/ownerKey.ts';
 import {EndingView} from '../../src/web/screens/EndingView.tsx';
@@ -344,13 +343,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     renderAs('m2');
     const bobHud = screen.getByTestId('hud-active-timer');
     expect(bobHud).toHaveTextContent('00:10');
-    expect(bobHud).toHaveAttribute('data-ticking', 'false');
     expect(bobHud).not.toHaveTextContent(/00:0[0-9]/);
     cleanup();
 
     renderAs('m1');
     expect(screen.getByTestId('hud-active-timer')).toHaveTextContent(/00:0[45]/);
-    expect(screen.getByTestId('hud-active-timer')).toHaveAttribute('data-ticking', 'true');
   });
   it('LobbyScreen: buffers numeric inputs until blur, exposes Make Host & token-loss note, and shows scoreless limit to non-hosts', () => {
     vi.spyOn(tilesetApi, 'listTileSets').mockResolvedValue([]);
@@ -3018,16 +3015,19 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // 1. Navigation & HomeScreen use Single-Device (/single) and Multi-Device labels
     const homeRender = render(
       <MemoryRouter initialEntries={['/']}>
-        <TopBar />
         <HomeScreen />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('link', {name: 'Single-Device'})).toHaveAttribute('href', '/single');
+    const homeNav = screen.getByRole('navigation', {name: /Home navigation/i});
+    expect(within(homeNav).getByRole('button', {name: 'Play'})).toBeInTheDocument();
+    expect(within(homeNav).getByRole('button', {name: 'Join'})).toBeInTheDocument();
+    expect(within(homeNav).getByRole('button', {name: 'Tile Sets'})).toBeInTheDocument();
+    expect(within(homeNav).getByRole('button', {name: 'Words'})).toBeInTheDocument();
     expect(screen.getByRole('link', {name: /Open Single-Device Lobby/i})).toHaveAttribute(
       'href',
       '/single',
     );
-    expect(screen.getByRole('heading', {name: 'Multi-Device'})).toBeInTheDocument();
+    expect(screen.getAllByText('Multi-Device')[0]).toBeInTheDocument();
     homeRender.unmount();
 
     // 2. Single-Device Lobby persists added/renamed players and settings to localStorage

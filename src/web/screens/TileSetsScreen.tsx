@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   Edit3,
+  Layers,
   Plus,
   Trash2,
   Upload,
@@ -81,7 +82,6 @@ export const TileSetsLibraryScreen: React.FC = () => {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [syncWarning, setSyncWarning] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [localeFilter, setLocaleFilter] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<TileSetSummary | null>(null);
 
   const refreshCachedIds = useCallback(() => {
@@ -141,20 +141,13 @@ export const TileSetsLibraryScreen: React.FC = () => {
     };
   }, [refreshCachedIds]);
 
-  const locales = useMemo(() => Array.from(new Set(sets.map((s) => s.locale))).sort(), [sets]);
-
   const filtered = useMemo(() => {
-    return sets.filter((s) => {
-      if (localeFilter && s.locale !== localeFilter) return false;
-      if (search.trim()) {
-        const q = search.trim().toLowerCase();
-        if (!s.name.toLowerCase().includes(q) && !s.locale.toLowerCase().includes(q)) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [sets, localeFilter, search]);
+    if (!search.trim()) return sets;
+    const q = search.trim().toLowerCase();
+    return sets.filter(
+      (s) => s.name.toLowerCase().includes(q) || s.locale.toLowerCase().includes(q),
+    );
+  }, [sets, search]);
 
   const handleDuplicate = async (id: string) => {
     try {
@@ -238,22 +231,22 @@ export const TileSetsLibraryScreen: React.FC = () => {
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-950">
+    <article
+      aria-label={STRINGS.tileSets.title}
+      className="h-full min-h-0 flex flex-col justify-between gap-2.5 overflow-hidden rounded-2xl border-2 border-[#5c3e27] bg-[#382518]/95 p-3.5 sm:p-4 text-[#f4ebd0] shadow-xl"
+    >
+      {/* Header Row */}
+      <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-[#4d3320]">
+        <div className="flex items-center gap-2 min-w-0">
+          <Layers className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+          <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
             {STRINGS.tileSets.title}
-          </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
-            Shared server library of letter distributions. Anyone can use or duplicate; your browser
-            can edit sets it created.
-          </p>
+          </h2>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer">
-            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            {STRINGS.tileSets.importJson}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <label className="inline-flex items-center gap-1 rounded-lg border border-[#5c3e27] bg-[#24170f] px-2 py-1 text-[11px] font-semibold text-[#f4ebd0] hover:bg-[#2e1d13] cursor-pointer">
+            <Upload className="w-3 h-3" aria-hidden="true" />
+            <span>{STRINGS.tileSets.importJson}</span>
             <input
               type="file"
               accept=".json,application/json"
@@ -263,186 +256,174 @@ export const TileSetsLibraryScreen: React.FC = () => {
           </label>
           <Link
             to="/tilesets/new"
-            className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            className="inline-flex items-center gap-1 rounded-lg border border-emerald-600 bg-emerald-800 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 cursor-pointer"
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            {STRINGS.tileSets.newSet}
+            <Plus className="w-3 h-3" aria-hidden="true" />
+            <span>{STRINGS.tileSets.newSet}</span>
           </Link>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={STRINGS.tileSets.searchPlaceholder}
-          className="flex-1 min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
-        />
-        <select
-          value={localeFilter}
-          onChange={(e) => setLocaleFilter(e.target.value)}
-          aria-label="Filter by locale"
-          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 sm:w-48"
-        >
-          <option value="">{STRINGS.tileSets.allLocales}</option>
-          {locales.map((loc) => (
-            <option key={loc} value={loc}>
-              {loc}
-            </option>
-          ))}
-        </select>
-      </div>
-
+      {/* Notices & Errors */}
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="shrink-0 flex items-center justify-between rounded-lg border border-red-700 bg-red-950/80 px-2.5 py-1.5 text-xs font-medium text-red-200"
         >
-          {error}
+          <span className="truncate">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="ms-2 text-[11px] font-semibold underline text-red-300 hover:text-white"
+          >
+            {STRINGS.play.dismiss}
+          </button>
         </div>
       )}
-
       {syncNotice && (
         <div
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 flex items-center justify-between gap-3 text-sm text-emerald-950"
+          className="shrink-0 flex items-center justify-between rounded-lg border border-emerald-700 bg-emerald-950/80 px-2.5 py-1.5 text-xs font-medium text-emerald-200"
         >
-          <span>{syncNotice}</span>
+          <span className="truncate">{syncNotice}</span>
           <button
             type="button"
             onClick={() => setSyncNotice(null)}
-            className="text-xs font-semibold underline cursor-pointer shrink-0"
+            className="ms-2 text-[11px] font-semibold underline text-emerald-300 hover:text-white"
           >
-            Dismiss
+            {STRINGS.play.dismiss}
           </button>
         </div>
       )}
-
       {syncWarning && (
         <div
           role="status"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-3 text-sm text-amber-950"
+          className="shrink-0 flex items-center justify-between rounded-lg border border-amber-700 bg-amber-950/80 px-2.5 py-1.5 text-xs font-medium text-amber-200"
         >
-          <span>{syncWarning}</span>
+          <span className="truncate">{syncWarning}</span>
           <button
             type="button"
             onClick={() => setSyncWarning(null)}
-            className="text-xs font-semibold underline cursor-pointer shrink-0"
+            className="ms-2 text-[11px] font-semibold underline text-amber-300 hover:text-white"
           >
-            Dismiss
+            {STRINGS.play.dismiss}
           </button>
         </div>
       )}
 
-      {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading tile sets…</div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-          No tile sets match your search.
-        </div>
-      ) : (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <ul className="divide-y divide-slate-100">
-            {filtered.map((ts) => (
-              <li
-                key={ts.id}
-                className="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="min-w-0">
-                  <Link
-                    to={`/tilesets/${ts.id}`}
-                    className="font-display text-base font-bold text-slate-950 hover:text-emerald-900 hover:underline"
-                  >
-                    <bdi>{ts.name}</bdi>
-                  </Link>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 tabular-nums">
-                    <span>{ts.locale}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{ts.direction.toUpperCase()}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{ts.tileCount} tiles</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{ts.totalPoints} pts</span>
-                    {ts.builtIn && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-slate-700">
-                          {STRINGS.tileSets.builtIn}
-                        </span>
-                      </>
-                    )}
-                    {ts.canEdit && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-emerald-800">
-                          {STRINGS.tileSets.yours}
-                        </span>
-                      </>
-                    )}
-                    {!ts.builtIn && cachedIds.has(ts.id) && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>{STRINGS.tileSets.cachedLocally}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {canUseInLobby && (
-                    <button
-                      type="button"
-                      onClick={() => handleUseInLobby(ts.id)}
-                      className="min-h-[38px] rounded-lg bg-emerald-900 px-3 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
-                    >
-                      {STRINGS.tileSets.useInLobby}
-                    </button>
-                  )}
-
-                  <Link
-                    to={`/tilesets/${ts.id}`}
-                    className="inline-flex items-center gap-1 min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                    {ts.canEdit ? STRINGS.tileSets.edit : 'View'}
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDuplicate(ts.id)}
-                    className="inline-flex items-center gap-1 min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                    {STRINGS.tileSets.duplicate}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleExport(ts.id)}
-                    className="inline-flex items-center gap-1 min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    Export
-                  </button>
-
-                  {ts.canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(ts)}
-                      aria-label={`Delete ${ts.name}`}
-                      className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+      {/* Search Input */}
+      {sets.length > 3 && (
+        <div className="shrink-0">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={STRINGS.tileSets.searchPlaceholder}
+            aria-label={STRINGS.tileSets.searchPlaceholder}
+            className="w-full min-h-[30px] rounded-lg border border-[#5c3e27] bg-[#1a110a] px-2.5 text-xs text-[#f4ebd0] placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
+          />
         </div>
       )}
+
+      {/* Scroll-contained List of Tile Sets */}
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pe-1 scrollbar-thin">
+        {loading ? (
+          <div className="p-4 text-center text-xs text-[#a89078]">Loading tile sets…</div>
+        ) : filtered.length === 0 ? (
+          <div className="p-4 text-center text-xs text-[#a89078]">No matching tile sets.</div>
+        ) : (
+          filtered.map((ts) => (
+            <article
+              key={ts.id}
+              className="rounded-xl border border-[#4d3320] bg-[#24170f]/90 p-2.5 flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <Link
+                  to={`/tilesets/${ts.id}`}
+                  className="font-display text-xs sm:text-sm font-bold text-white hover:text-emerald-400 hover:underline truncate"
+                >
+                  <bdi>{ts.name}</bdi>
+                </Link>
+                <div className="flex items-center gap-1 shrink-0 text-[10px]">
+                  {ts.builtIn ? (
+                    <span className="rounded bg-emerald-950/80 border border-emerald-700 px-1.5 py-0.5 text-emerald-300 font-semibold">
+                      {STRINGS.tileSets.builtIn}
+                    </span>
+                  ) : (
+                    <span className="rounded bg-amber-950/80 border border-amber-700 px-1.5 py-0.5 text-amber-300 font-semibold">
+                      {STRINGS.tileSets.yours}
+                    </span>
+                  )}
+                  {cachedIds.has(ts.id) && (
+                    <span className="rounded bg-blue-950/80 border border-blue-700 px-1.5 py-0.5 text-blue-300 font-semibold">
+                      {STRINGS.tileSets.cachedLocally}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#a89078] tabular-nums">
+                <span className="font-mono">{ts.locale}</span>
+                <span aria-hidden="true">·</span>
+                <span>{ts.direction.toUpperCase()}</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#f4ebd0]">{ts.tileCount} tiles</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#f4ebd0]">{ts.totalPoints} pts</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#3d2516]">
+                {canUseInLobby && (
+                  <button
+                    type="button"
+                    onClick={() => handleUseInLobby(ts.id)}
+                    className="min-h-[28px] rounded-lg border border-emerald-600 bg-emerald-800 px-2 text-[10px] font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                  >
+                    {STRINGS.tileSets.useInLobby}
+                  </button>
+                )}
+
+                <Link
+                  to={`/tilesets/${ts.id}`}
+                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-[#5c3e27] bg-[#1a110a] px-2 text-[10px] font-semibold text-[#f4ebd0] hover:bg-[#2e1d13]"
+                >
+                  <Edit3 className="w-2.5 h-2.5" aria-hidden="true" />
+                  <span>{ts.canEdit ? STRINGS.tileSets.edit : 'View'}</span>
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => handleDuplicate(ts.id)}
+                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-[#5c3e27] bg-[#1a110a] px-2 text-[10px] font-semibold text-[#f4ebd0] hover:bg-[#2e1d13] cursor-pointer"
+                >
+                  <Copy className="w-2.5 h-2.5" aria-hidden="true" />
+                  <span>{STRINGS.tileSets.duplicate}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleExport(ts.id)}
+                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-[#5c3e27] bg-[#1a110a] px-2 text-[10px] font-semibold text-[#f4ebd0] hover:bg-[#2e1d13] cursor-pointer"
+                >
+                  <Download className="w-2.5 h-2.5" aria-hidden="true" />
+                  <span>Export</span>
+                </button>
+
+                {ts.canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(ts)}
+                    aria-label={`Delete ${ts.name}`}
+                    className="ms-auto inline-flex items-center justify-center min-h-[28px] min-w-[28px] rounded-lg border border-rose-800 bg-rose-950/60 text-rose-300 hover:bg-rose-900 cursor-pointer px-1.5"
+                  >
+                    <Trash2 className="w-2.5 h-2.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </article>
+          ))
+        )}
+      </div>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -463,7 +444,7 @@ export const TileSetsLibraryScreen: React.FC = () => {
           }
         }}
       />
-    </main>
+    </article>
   );
 };
 
