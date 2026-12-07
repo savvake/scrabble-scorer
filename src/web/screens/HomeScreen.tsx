@@ -6,7 +6,7 @@ import {
   DoorOpen,
   Layers,
   Smartphone,
-  Trophy,
+  Gamepad2,
   Users,
 } from 'lucide-react';
 import {PWAInstallButton} from '../components/PWAInstallButton.tsx';
@@ -121,7 +121,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   ];
 
   return (
-    <div className="h-full w-full overflow-hidden flex flex-col bg-[#24170f] text-[#f4ebd0] p-3 sm:p-4 lg:p-5 select-none">
+    <div className="h-full w-full overflow-hidden flex flex-col bg-amber-100 text-[#f4ebd0] p-3 sm:p-4 lg:p-5 select-none">
       {/* Top Header: Wooden Tile Rack Branding + Rejoin + PWA Install */}
       <header className="shrink-0 flex items-center justify-between pb-2.5 border-b border-[#4d3320]">
         <div className="flex items-center gap-1 sm:gap-1.5">
@@ -148,7 +148,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onClick={() => navigate(`/r/${storedSession.roomCode}`)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-800 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm cursor-pointer whitespace-nowrap animate-pulse"
             >
-              <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+              <DoorOpen className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Rejoin ({storedSession.roomCode})</span>
             </button>
           )}
@@ -194,7 +194,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           >
             <div className="shrink-0 flex items-center justify-between pb-2 border-b border-[#4d3320]">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <Gamepad2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                 <h2 className="font-display text-sm sm:text-base font-bold text-white">
                   {STRINGS.home.createTitle}
                 </h2>
@@ -381,8 +381,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onClick={() => scrollToIndex(idx)}
               className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition-all cursor-pointer ${
                 isActive
-                  ? 'border-emerald-500 bg-emerald-800 text-white shadow-md'
-                  : 'border-[#523927] bg-[#24170f] text-[#a89078] hover:text-[#f4ebd0]'
+                  ? 'border-[#523927] bg-[#24170f] text-[#a89078] hover:text-[#f4ebd0]'
+                  : 'border-emerald-500 bg-emerald-800 text-white shadow-md'
               }`}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}

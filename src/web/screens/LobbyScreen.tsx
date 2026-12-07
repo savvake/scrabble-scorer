@@ -693,13 +693,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       )}
 
       <div
-        className={`sticky top-15 lg:top-17 z-20 flex flex-wrap items-center gap-3 rounded-xl p-3 transition-colors ${themeStyles.summaryBar}`}
+        className={`sticky top-3 lg:top-17 z-20 flex flex-wrap items-center gap-3 rounded-xl p-3 transition-colors ${themeStyles.summaryBar}`}
       >
-        <p
-          className={`rounded-xl px-4 py-2.5 text-base font-bold ${themeStyles.summaryPill}`}
-        >
-          {summary}
-        </p>
         <span className={`text-xs font-bold ${themeStyles.summaryText}`}>{STRINGS.lobby.lobbyPresetLabel}</span>
         <select
           aria-label={STRINGS.lobby.lobbyPresetLabel}
@@ -722,7 +717,41 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             </option>
           )}
         </select>
-        <span className={`text-xs ${themeStyles.summaryText}`}>{presetDescription}</span>
+        <span className={`hidden text-xs ${themeStyles.summaryText}`}>{presetDescription}</span>
+
+        <Segmented
+          label={STRINGS.lobby.distributionLabel}
+          value={isFullGame ? 'full_game' : 'score_tracker'}
+          disabled={readOnly}
+          options={[
+            {value: 'score_tracker', label: STRINGS.lobby.modeScoreTracker},
+            {value: 'full_game', label: STRINGS.lobby.modeFullGame},
+          ]}
+          onChange={(nextMode) => {
+            if (nextMode === 'full_game') {
+              if (distributionMode !== 'auto') commit({distributionMode: 'auto'});
+            } else if (distributionMode === 'auto') {
+              commit({distributionMode: 'off'});
+            }
+          }}
+        />
+        {!isFullGame && (
+        <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-emerald-800"
+            checked={distributionMode === 'manual'}
+            disabled={readOnly}
+            onChange={(e) => commit({distributionMode: e.target.checked ? 'manual' : 'off'})}
+          />
+          {STRINGS.lobby.rackToggleLabel}
+        </label>
+        )}
+        <p
+        className={`rounded-xl px-4 py-2.5 text-sm italic ${themeStyles.summaryPill}`}
+        >
+        {summary}
+        </p>
         {readOnly && (
           <span className={`text-xs ${themeStyles.summarySubtext}`}>Only the host can change these settings.</span>
         )}
@@ -1076,40 +1105,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <Field label={STRINGS.lobby.distributionLabel}>
-                  <Segmented
-                    label={STRINGS.lobby.distributionLabel}
-                    value={isFullGame ? 'full_game' : 'score_tracker'}
-                    disabled={readOnly}
-                    options={[
-                      {value: 'score_tracker', label: STRINGS.lobby.modeScoreTracker},
-                      {value: 'full_game', label: STRINGS.lobby.modeFullGame},
-                    ]}
-                    onChange={(nextMode) => {
-                      if (nextMode === 'full_game') {
-                        if (distributionMode !== 'auto') commit({distributionMode: 'auto'});
-                      } else if (distributionMode === 'auto') {
-                        commit({distributionMode: 'off'});
-                      }
-                    }}
-                  />
-                </Field>
-                {!isFullGame && (
-                  <Field label={STRINGS.lobby.rackToggleLabel}>
-                    <Segmented
-                      label={STRINGS.lobby.rackToggleLabel}
-                      value={distributionMode === 'manual' ? 'manual' : 'off'}
-                      disabled={readOnly}
-                      options={[
-                        {value: 'off', label: STRINGS.lobby.rackOff},
-                        {value: 'manual', label: STRINGS.lobby.rackOn},
-                      ]}
-                      onChange={(nextRack) => commit({distributionMode: nextRack})}
-                    />
-                  </Field>
-                )}
-              </div>
               <Field label={STRINGS.lobby.scorelessLabel}>
                 <DraftInput
                   type="number"

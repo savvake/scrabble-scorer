@@ -34,7 +34,7 @@ function AppShell() {
     <div
       className={
         lockViewport
-          ? `h-dvh overflow-hidden flex flex-col bg-[#dbb67f] text-[#f4ebd0] ${
+          ? `h-dvh overflow-hidden flex flex-col bg-amber-100 text-[#f4ebd0] ${
               isInGame ? 'game-mode' : ''
             }`
           : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
