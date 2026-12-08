@@ -99,6 +99,7 @@ export const STRINGS = {
     windowShortCountdown: 'Countdown',
     openRoomMembersButton: 'Invite & Members',
     strictRejectLabel: 'Reject invalid words on submit',
+    rulesFreeHelp: 'No dictionary checks or post-play challenges.',
     strictRejectHelp:
       'Words not in dictionary are rejected on submit. Post-play challenges are disabled.',
     strictRejectActiveNote:

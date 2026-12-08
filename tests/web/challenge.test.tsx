@@ -191,15 +191,13 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
 
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
 
-    // Top-level preset selector is in the settings header, and challenge section has NO challenge presets dropdown
-    expect(screen.getByLabelText(STRINGS.lobby.lobbyPresetLabel)).toBeInTheDocument();
+    // Top-level preset controls are in the settings header, and challenge section has NO challenge presets dropdown
+    expect(screen.getByRole('group', {name: STRINGS.lobby.lobbyPresetLabel})).toBeInTheDocument();
     expect(screen.queryByLabelText(STRINGS.lobby.presetLabel)).not.toBeInTheDocument();
 
     // Selecting Official preset applies official defaults (15m chess clock, any opponent, action window)
     // without touching distributionMode or tileSet
-    fireEvent.change(screen.getByLabelText(STRINGS.lobby.lobbyPresetLabel), {
-      target: {value: 'official'},
-    });
+    fireEvent.click(screen.getByRole('button', {name: 'Official'}));
     expect(onUpdateSettings).toHaveBeenCalledWith(
       expect.objectContaining({
         timer: expect.objectContaining({mode: 'chess', seconds: 900}),
@@ -228,6 +226,30 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(lobbySettings.challenge?.enabled).toBe(false);
     fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
+    // Rules icon cycles Valid-only -> Challenge -> Free -> Valid-only when dictionary matches
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+    fireEvent.click(screen.getByRole('button', {name: /Toggle rules mode: Valid only/i}));
+    expect(lobbySettings.challenge?.enabled).toBe(true);
+    expect(lobbySettings.challenge?.strictReject).toBeFalsy();
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+    fireEvent.click(screen.getByRole('button', {name: /Toggle rules mode: Challenge/i}));
+    expect(lobbySettings.challenge?.enabled).toBe(false);
+    expect(lobbySettings.challenge?.strictReject).toBeFalsy();
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+    // In Free (off) mode, the palette is greyed yet interactive, while Challenger & Window are greyed and disabled
+    const freeTextBtn = screen.getByRole('button', {name: /^Free\b/i});
+    expect(freeTextBtn).toBeEnabled();
+    expect(freeTextBtn.parentElement?.className).toContain('bg-slate-100');
+    expect(freeTextBtn.parentElement?.className).toContain('text-slate-400');
+    for (const btn of screen.getAllByRole('button', {name: /Challenger/i})) {
+      expect(btn).toBeDisabled();
+    }
+    for (const btn of screen.getAllByRole('button', {name: /Window/i})) {
+      expect(btn).toBeDisabled();
+    }
+    fireEvent.click(screen.getByRole('button', {name: /Toggle rules mode: Free/i}));
+    expect(lobbySettings.challenge?.strictReject).toBe(true);
+
     // Switching tile set to Arabic inside Tile Set modal drops judgeMode to manual & shows warning in Dictionary modal
     fireEvent.click(screen.getByRole('button', {name: /tiles ·/i}));
     const tileSetSelect = within(
@@ -240,6 +262,13 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(lobbySettings.challenge?.judgeMode).toBe('manual');
     fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+    // With no dictionary matching Arabic, rules icon cycles Challenge <-> Free without getting stuck
+    fireEvent.click(screen.getByRole('button', {name: /Toggle rules mode: Free/i}));
+    expect(lobbySettings.challenge?.enabled).toBe(true);
+    rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+    fireEvent.click(screen.getByRole('button', {name: /Toggle rules mode: Challenge/i}));
+    expect(lobbySettings.challenge?.enabled).toBe(false);
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
     fireEvent.click(screen.getByRole('button', {name: /No ar dictionary/i}));
     expect(screen.getByText(STRINGS.lobby.noMatchingDictWarning)).toBeInTheDocument();

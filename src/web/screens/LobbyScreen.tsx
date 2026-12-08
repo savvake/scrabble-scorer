@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Scroll,
   ShieldCheck,
+  ShieldOff,
   Shuffle,
   Swords,
   Timer,
@@ -121,6 +122,7 @@ type LobbyModalId = 'tileset' | 'dictionary' | 'timer' | 'rules' | 'members' | n
 // ---------- Options and labels ----------
 
 const TIMER_MODES = ['none', 'chess', 'fixed'] as const;
+const RULES_MODES = ['free', 'valid_only', 'challenge'] as const;
 const SCOPES = ['next_player', 'any_opponent'] as const;
 
 const RULE_LABEL: Record<RulesMode, string> = {
@@ -167,7 +169,7 @@ const LOBBY_THEME_STYLES: Record<
     moveButton:
       'rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40',
     topPanel: 'border-emerald-300 bg-emerald-100/90',
-    distTile: 'border-white bg-emerald-800 text-white shadow-sm',
+    distTile: 'border-emerald-900 bg-emerald-800 text-white shadow-sm',
     distIconBtn:
       'bg-emerald-950/60 text-emerald-100 border-emerald-700 hover:bg-emerald-700',
     presetBox: 'border-emerald-300/90 bg-white/85',
@@ -194,9 +196,9 @@ const LOBBY_THEME_STYLES: Record<
     moveButton:
       'rounded-md border border-amber-900 bg-amber-800 p-1.5 text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40',
     topPanel: 'border-amber-300 bg-amber-100/90',
-    distTile: 'border-white bg-amber-800 text-white shadow-sm',
+    distTile: 'border-amber-800 bg-amber-50 text-amber-950 shadow-sm',
     distIconBtn:
-      'bg-amber-950/60 text-amber-100 border-amber-700 hover:bg-amber-700',
+      'bg-amber-800 text-white border-amber-950 hover:bg-amber-700',
     presetBox: 'border-amber-300/90 bg-white/85',
     paletteGroup: 'border-amber-300 bg-amber-50/70 text-slate-900',
     paletteIconBtn:
@@ -557,12 +559,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   };
 
   const cycleRulesMode = () => {
-    if (rulesMode === 'valid_only') {
-      commit({challenge: setRulesMode(currentChallenge, 'challenge', dictionaryOptions, locale)});
-      return;
-    }
-    if (!canReject) return;
-    commit({challenge: setRulesMode(currentChallenge, 'valid_only', dictionaryOptions, locale)});
+    const order: readonly RulesMode[] = canReject ? RULES_MODES : ['free', 'challenge'];
+    const idx = order.indexOf(rulesMode);
+    const next = order[(idx + 1) % order.length]!;
+    commit({challenge: setRulesMode(currentChallenge, next, dictionaryOptions, locale)});
   };
 
   const toggleScope = () => {
@@ -758,7 +758,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     top,
     desc,
     onText,
+    textLabel,
     dim,
+    off,
   }: {
     icon: React.ReactNode;
     iconLabel: string;
@@ -767,37 +769,61 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     top: string;
     desc: string;
     onText: () => void;
+    textLabel?: string;
     dim?: boolean;
-  }) => (
-    <div
-      className={`flex min-w-0 flex-col items-stretch overflow-hidden rounded-lg border ${
-        dim ? 'border-slate-200 bg-slate-100 text-slate-400' : themeStyles.paletteGroup
-      }`}
-    >
-      {onIcon ? (
+    off?: boolean;
+  }) => {
+    const greyed = Boolean(dim || off);
+    return (
+      <div
+        className={`flex min-w-0 flex-col items-stretch overflow-hidden rounded-lg border ${
+          greyed ? 'border-slate-200 bg-slate-100 text-slate-400' : themeStyles.paletteGroup
+        }`}
+      >
+        {onIcon ? (
+          <button
+            type="button"
+            aria-label={iconLabel}
+            disabled={readOnly || dim || iconDisabled}
+            onClick={onIcon}
+            className={`flex items-center justify-center border-b py-1 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+              greyed
+                ? `border-slate-200 ${dim ? '' : 'hover:bg-slate-200/60'}`
+                : themeStyles.paletteIconBtn
+            }`}
+          >
+            {icon}
+          </button>
+        ) : (
+          <span
+            className={`flex items-center justify-center border-b py-1 ${
+              greyed ? 'border-slate-200' : ''
+            }`}
+          >
+            {icon}
+          </span>
+        )}
         <button
           type="button"
-          aria-label={iconLabel}
-          disabled={readOnly || dim || iconDisabled}
-          onClick={onIcon}
-          className="flex items-center justify-center border-b border-slate-300 py-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label={textLabel}
+          disabled={dim}
+          onClick={onText}
+          className={`flex min-w-0 flex-col px-1 py-1 text-center leading-tight cursor-pointer disabled:cursor-not-allowed ${
+            dim
+              ? ''
+              : greyed
+                ? 'hover:bg-slate-200/60'
+                : themeStyles.paletteTextBtn
+          }`}
         >
-          {icon}
+          <span className="truncate text-[11px] font-bold">{top}</span>{' '}
+          <span className={`truncate text-[10px] ${greyed ? 'text-slate-400' : 'text-slate-600'}`}>
+            {desc}
+          </span>
         </button>
-      ) : (
-        <span className="flex items-center justify-center border-b py-1">{icon}</span>
-      )}
-      <button
-        type="button"
-        disabled={dim}
-        onClick={onText}
-        className="flex min-w-0 flex-col px-1 py-1 text-center leading-tight cursor-pointer disabled:cursor-not-allowed"
-      >
-        <span className="truncate text-[10px] font-bold">{top}</span>
-        <span className="truncate text-[9px] text-slate-600">{desc}</span>
-      </button>
-    </div>
-  );
+      </div>
+    );
+  };
   
   return (
     <LobbyThemeContext.Provider value={lobbyTheme}>
@@ -902,34 +928,42 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             <span
               className={`flex w-9 shrink-0 items-center justify-center border-e ${themeStyles.paletteIconBtn}`}
             >
-              <BookOpen className="h-5 w-5" aria-hidden="true" />
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
               <button
                 type="button"
                 onClick={() => setActiveModal('tileset')}
-                className={`flex min-w-0 items-baseline gap-1.5 border-b border-slate-200 px-2.5 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
+                className={`flex min-w-0 items-baseline gap-1.5 border-b px-2.5 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
               >
-                <span className="shrink-0 text-xs font-bold">
+                <span className="truncate text-xs font-bold">
                   <bdi>{lobbySettings.tileSet.name}</bdi>
-                </span>
-                <span className="truncate text-[10px] text-slate-600">
+                </span>{' '}
+                <span className="shrink-0 text-[10px] text-slate-600">
                   {chosenTotals.tileCount} tiles · {lobbySettings.tileSet.direction.toUpperCase()}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveModal('dictionary')}
-                className={`flex min-w-0 items-baseline gap-1.5 px-2.5 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
+                className={`flex min-w-0 items-baseline gap-1.5 px-2.5 py-1 text-left leading-tight cursor-pointer ${
+                  activeDictionary
+                    ? themeStyles.paletteTextBtn
+                    : 'bg-slate-100 text-slate-400 hover:bg-slate-200/60'
+                }`}
               >
-                <span className="shrink-0 text-[10px] font-bold">
+                <span className="truncate text-xs font-bold">
                   {activeDictionary ? (
                     <bdi>{activeDictionary.name}</bdi>
                   ) : (
                     STRINGS.lobby.dictionaryManualOption
                   )}
-                </span>
-                <span className="truncate text-[10px] text-slate-600">
+                </span>{' '}
+                <span
+                  className={`shrink-0 text-[10px] ${
+                    activeDictionary ? 'text-slate-600' : 'text-slate-400'
+                  }`}
+                >
                   {activeDictionary
                     ? `${activeDictionary.wordCount.toLocaleString()} words`
                     : dictMatches.length === 0
@@ -946,8 +980,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           aria-label={STRINGS.lobby.lobbyPresetLabel}
           className={`relative shrink-0 min-w-0 rounded-2xl border px-2 pb-2 pt-1 sm:px-3 ${themeStyles.presetBox}`}
         >
-          <legend className="ms-2 flex flex-wrap items-center gap-1 text-[11px]">
-            <span className="font-semibold text-slate-700"></span>
+          <legend className="ms-2 flex flex-wrap items-center gap-1 px-1 text-[11px]">
+            <span className="font-semibold text-slate-700">{STRINGS.lobby.lobbyPresetLabel}</span>
             {LOBBY_PRESETS.map((p, i) => (
               <React.Fragment key={p.id}>
                 {i > 0 && <span className="text-slate-400">•</span>}
@@ -959,8 +993,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   onClick={() => applyLobbyPreset(p)}
                   className={`rounded px-1 font-semibold cursor-pointer disabled:cursor-not-allowed ${
                     activePreset === p.id
-                      ? 'text-slate-950 underline underline-offset-2 hover:font-bold'
-                      : 'text-slate-500 hover:text-slate-800 hover:font-bold'
+                      ? 'text-slate-950 underline underline-offset-2'
+                      : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   {p.label}
@@ -981,6 +1015,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           <div className="grid grid-cols-5 gap-1">
             {/* Timer: icon cycles the mode, text opens the timer modal */}
             {presetCell({
+              off: lobbySettings.timer.mode === 'none',
               icon:
                 lobbySettings.timer.mode === 'none' ? (
                   <AlarmClockOff className="h-5 w-5" aria-hidden="true" />
@@ -998,6 +1033,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
             {/* Scoreless turn limit: whole cell opens the timer modal */}
             {presetCell({
+              off: lobbySettings.scorelessTurnLimit === 0,
               icon: <Ban className="h-5 w-5" aria-hidden="true" />,
               iconLabel: 'Scoreless turn limit',
               onIcon: () => setActiveModal('timer'),
@@ -1006,20 +1042,27 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   ? STRINGS.lobby.scorelessOffShort
                   : `${lobbySettings.scorelessTurnLimit}t`,
               desc: 'Turn limit',
+              textLabel: `${STRINGS.lobby.scorelessPaletteLabel}: ${
+                lobbySettings.scorelessTurnLimit === 0
+                  ? STRINGS.lobby.scorelessOffShort
+                  : `${lobbySettings.scorelessTurnLimit}t`
+              }`,
               onText: () => setActiveModal('timer'),
             })}
 
             {/* Word rules: icon cycles the mode, text opens the rules modal */}
             {presetCell({
+              off: rulesMode === 'free',
               icon:
-                rulesMode === 'valid_only' ? (
+                rulesMode === 'free' ? (
+                  <ShieldOff className="h-5 w-5" aria-hidden="true" />
+                ) : rulesMode === 'valid_only' ? (
                   <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                 ) : (
                   <Swords className="h-5 w-5" aria-hidden="true" />
                 ),
               iconLabel: `Toggle rules mode: ${RULE_LABEL[rulesMode]}`,
               onIcon: cycleRulesMode,
-              iconDisabled: rulesMode === 'challenge' && !canReject,
               top: RULE_LABEL[rulesMode],
               desc:
                 rulesMode === 'valid_only'
@@ -1456,6 +1499,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 value={rulesMode}
                 disabled={readOnly}
                 options={[
+                  {value: 'free', label: RULE_LABEL.free},
                   {value: 'valid_only', label: RULE_LABEL.valid_only, disabled: !canReject},
                   {value: 'challenge', label: RULE_LABEL.challenge},
                 ]}
@@ -1465,7 +1509,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               />
             </Field>
 
-            {rulesMode === 'valid_only' ? (
+            {rulesMode === 'free' ? (
+              <p className="text-xs text-slate-600">{STRINGS.lobby.rulesFreeHelp}</p>
+            ) : rulesMode === 'valid_only' ? (
               <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectHelp}</p>
             ) : (
               <>

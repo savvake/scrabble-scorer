@@ -387,7 +387,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     // Open Timer & Turn Limits modal via Scoreless palette
     fireEvent.click(screen.getByRole('button', {name: /Scoreless/i}));
-    const limitInput = screen.getByLabelText(/Scoreless/i) as HTMLInputElement;
+    const limitInput = screen.getByRole('spinbutton', {name: /Scoreless/i}) as HTMLInputElement;
     fireEvent.focus(limitInput);
     fireEvent.change(limitInput, {target: {value: ''}});
     expect(limitInput.value).toBe('');
