@@ -749,7 +749,56 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       )}
     </>
   );
-
+  
+  const presetCell = ({
+    icon,
+    iconLabel,
+    onIcon,
+    iconDisabled,
+    top,
+    desc,
+    onText,
+    dim,
+  }: {
+    icon: React.ReactNode;
+    iconLabel: string;
+    onIcon?: () => void;
+    iconDisabled?: boolean;
+    top: string;
+    desc: string;
+    onText: () => void;
+    dim?: boolean;
+  }) => (
+    <div
+      className={`flex min-w-0 flex-col items-stretch overflow-hidden rounded-lg border ${
+        dim ? 'border-slate-200 bg-slate-100 text-slate-400' : themeStyles.paletteGroup
+      }`}
+    >
+      {onIcon ? (
+        <button
+          type="button"
+          aria-label={iconLabel}
+          disabled={readOnly || dim || iconDisabled}
+          onClick={onIcon}
+          className="flex items-center justify-center border-b py-1 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {icon}
+        </button>
+      ) : (
+        <span className="flex items-center justify-center border-b py-1">{icon}</span>
+      )}
+      <button
+        type="button"
+        disabled={dim}
+        onClick={onText}
+        className="flex min-w-0 flex-col px-1 py-1 text-center leading-tight cursor-pointer disabled:cursor-not-allowed"
+      >
+        <span className="truncate text-[11px] font-bold">{top}</span>
+        <span className="truncate text-[10px] text-slate-600">{desc}</span>
+      </button>
+    </div>
+  );
+  
   return (
     <LobbyThemeContext.Provider value={lobbyTheme}>
       <main
@@ -801,295 +850,224 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           </div>
         )}
 
-        {/* Top Configuration Hub: Standalone Tiles + Lobby Preset Child Palettes */}
+        {/* Top hub: game switch and combined tile set / dictionary palette. Not preset-affected. */}
         <section
           aria-label={STRINGS.lobby.settingsTitle}
-          className={`shrink-0 flex flex-col gap-2 rounded-2xl border p-2.5 sm:p-3 shadow-2xs transition-colors ${themeStyles.topPanel}`}
+          className={`shrink-0 flex flex-wrap items-stretch gap-2 rounded-2xl border p-2.5 sm:p-3 shadow-2xs transition-colors ${themeStyles.topPanel}`}
         >
-          {/* Independent Row: Distribution + Tile Set + Dictionary */}
-          <div className="flex flex-wrap items-stretch gap-2">
-            {/* Standalone Prominent Distribution Tile */}
-            <div
-              className={`inline-flex items-center gap-2 rounded-xl border-2 px-2.5 py-1.5 transition-colors ${themeStyles.distTile}`}
+          {/* Distribution tile (unchanged) */}
+          <div
+            className={`inline-flex items-center gap-2 rounded-xl border-2 px-2.5 py-1.5 transition-colors ${themeStyles.distTile}`}
+          >
+            <button
+              type="button"
+              disabled={readOnly}
+              onClick={() => commit({distributionMode: isFullGame ? 'off' : 'auto'})}
+              aria-label={`Toggle mode: currently ${
+                isFullGame ? STRINGS.lobby.modeFullGame : STRINGS.lobby.modeScoreTracker
+              }`}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${themeStyles.distIconBtn}`}
             >
+              {isFullGame ? (
+                <Gamepad2 className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Scroll className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+            <div className="flex flex-col justify-center leading-tight">
+              {isFullGame ? (
+                <span className="text-xs font-extrabold">{STRINGS.lobby.modeFullGame}</span>
+              ) : (
+                <>
+                  <span className="text-xs font-extrabold">{STRINGS.lobby.modeScoreTracker}</span>
+                  <label className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 accent-amber-800"
+                      checked={distributionMode === 'manual'}
+                      disabled={readOnly}
+                      onChange={(e) => commit({distributionMode: e.target.checked ? 'manual' : 'off'})}
+                    />
+                    <span>{STRINGS.lobby.withRackLabel}</span>
+                  </label>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Combined palette: top line opens the tile set, bottom line opens the dictionary */}
+          <div
+            className={`inline-flex min-w-0 flex-1 items-stretch overflow-hidden rounded-xl border ${themeStyles.paletteGroup}`}
+          >
+            <span
+              className={`flex w-9 shrink-0 items-center justify-center border-e ${themeStyles.paletteIconBtn}`}
+            >
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
               <button
                 type="button"
-                disabled={readOnly}
-                onClick={() => commit({distributionMode: isFullGame ? 'off' : 'auto'})}
-                aria-label={`Toggle mode: currently ${
-                  isFullGame ? STRINGS.lobby.modeFullGame : STRINGS.lobby.modeScoreTracker
-                }`}
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${themeStyles.distIconBtn}`}
+                onClick={() => setActiveModal('tileset')}
+                className={`flex min-w-0 items-baseline gap-1.5 border-b px-2.5 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
               >
-                {isFullGame ? (
-                  <Gamepad2 className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <Scroll className="h-5 w-5" aria-hidden="true" />
-                )}
-              </button>
-              <div className="flex flex-col justify-center leading-tight">
-                {isFullGame ? (
-                  <span className="text-xs font-extrabold">{STRINGS.lobby.modeFullGame}</span>
-                ) : (
-                  <>
-                    <span className="text-xs font-extrabold">{STRINGS.lobby.modeScoreTracker}</span>
-                    <label className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
-                      <input
-                        type="checkbox"
-                        className="h-3.5 w-3.5 accent-amber-800"
-                        checked={distributionMode === 'manual'}
-                        disabled={readOnly}
-                        onChange={(e) =>
-                          commit({distributionMode: e.target.checked ? 'manual' : 'off'})
-                        }
-                      />
-                      <span>{STRINGS.lobby.withRackLabel}</span>
-                    </label>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Standalone Tile Set Palette */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('tileset')}
-              className={`inline-flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${themeStyles.paletteGroup} ${themeStyles.paletteTextBtn}`}
-            >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${themeStyles.paletteIconBtn}`}
-              >
-                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-              <span className="flex flex-col leading-tight min-w-0 max-w-[150px]">
-                <span className="text-xs font-bold truncate">
+                <span className="truncate text-xs font-bold">
                   <bdi>{lobbySettings.tileSet.name}</bdi>
-                </span>{' '}
-                <span className="text-[10px] text-slate-600 truncate">
+                </span>
+                <span className="shrink-0 text-[10px] text-slate-600">
                   {chosenTotals.tileCount} tiles · {lobbySettings.tileSet.direction.toUpperCase()}
                 </span>
-              </span>
-            </button>
-
-            {/* Standalone Dictionary Palette */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('dictionary')}
-              className={`inline-flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${themeStyles.paletteGroup} ${themeStyles.paletteTextBtn}`}
-            >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${themeStyles.paletteIconBtn}`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveModal('dictionary')}
+                className={`flex min-w-0 items-baseline gap-1.5 px-2.5 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
               >
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-              <span className="flex flex-col leading-tight min-w-0 max-w-[165px]">
-                <span className="text-xs font-bold truncate">
+                <span className="truncate text-xs font-bold">
                   {activeDictionary ? (
                     <bdi>{activeDictionary.name}</bdi>
                   ) : (
                     STRINGS.lobby.dictionaryManualOption
                   )}
-                </span>{' '}
-                <span className="text-[10px] text-slate-600 truncate">
+                </span>
+                <span className="shrink-0 text-[10px] text-slate-600">
                   {activeDictionary
                     ? `${activeDictionary.wordCount.toLocaleString()} words`
                     : dictMatches.length === 0
                       ? `No ${locale} dictionary`
                       : 'Host ruling'}
                 </span>
-              </span>
-            </button>
-          </div>
-
-          {/* Lobby Preset Parent + 8-Rule Child Palettes */}
-          <div
-            className={`flex flex-col gap-1.5 rounded-xl border px-2.5 py-2 ${themeStyles.presetBox}`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold text-slate-700">
-                  {STRINGS.lobby.lobbyPresetLabel}
-                </span>
-                <select
-                  aria-label={STRINGS.lobby.lobbyPresetLabel}
-                  value={activePreset}
-                  disabled={readOnly}
-                  onChange={(e) => {
-                    const p = LOBBY_PRESETS.find((x) => x.id === e.target.value);
-                    if (p) applyLobbyPreset(p);
-                  }}
-                  className="min-h-[30px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 disabled:bg-slate-100"
-                >
-                  {LOBBY_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                  {activePreset === 'custom' && (
-                    <option value="custom" disabled>
-                      {STRINGS.lobby.presetCustom}
-                    </option>
-                  )}
-                </select>
-                <span className="hidden sm:inline text-[11px] text-slate-500">
-                  {presetDescription}
-                </span>
-              </div>
-              {readOnly && (
-                <span className="text-[11px] font-medium text-slate-500">
-                  Host controls settings
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-stretch gap-1.5">
-              {/* Child 1: Timer */}
-              <div
-                className={`inline-flex items-stretch overflow-hidden rounded-lg border ${themeStyles.paletteGroup}`}
-              >
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  onClick={cycleTimerMode}
-                  aria-label={`Cycle timer mode: ${timerPaletteTop}`}
-                  className={`flex items-center justify-center border-e px-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${themeStyles.paletteIconBtn}`}
-                >
-                  {lobbySettings.timer.mode === 'none' ? (
-                    <AlarmClockOff className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : lobbySettings.timer.mode === 'chess' ? (
-                    <ChessPawn className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Timer className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal('timer')}
-                  className={`flex flex-col justify-center px-2 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
-                >
-                  <span className="text-[11px] font-bold">{timerPaletteTop}</span>{' '}
-                  <span className="text-[10px] text-slate-600">{timerPaletteDesc}</span>
-                </button>
-              </div>
-
-              {/* Child 2: Scoreless Turn Limit */}
-              <button
-                type="button"
-                onClick={() => setActiveModal('timer')}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteGroup} ${themeStyles.paletteTextBtn}`}
-              >
-                <Ban className="h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
-                <span className="flex flex-col leading-tight">
-                  <span className="text-[11px] font-bold">
-                    {STRINGS.lobby.scorelessPaletteLabel}:{' '}
-                    {lobbySettings.scorelessTurnLimit === 0
-                      ? STRINGS.lobby.scorelessOffShort
-                      : `${lobbySettings.scorelessTurnLimit}t`}
-                  </span>{' '}
-                  <span className="text-[10px] text-slate-600">Turn limit</span>
-                </span>
               </button>
-
-              {/* Child 3: Word Rules */}
-              <div
-                className={`inline-flex items-stretch overflow-hidden rounded-lg border ${themeStyles.paletteGroup}`}
-              >
-                <button
-                  type="button"
-                  disabled={readOnly || (rulesMode === 'challenge' && !canReject)}
-                  onClick={cycleRulesMode}
-                  aria-label={`Toggle rules mode: ${RULE_LABEL[rulesMode]}`}
-                  className={`flex items-center justify-center border-e px-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${themeStyles.paletteIconBtn}`}
-                >
-                  {rulesMode === 'valid_only' ? (
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Swords className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal('rules')}
-                  className={`flex flex-col justify-center px-2 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
-                >
-                  <span className="text-[11px] font-bold">{RULE_LABEL[rulesMode]}</span>{' '}
-                  <span className="text-[10px] text-slate-600">
-                    {rulesMode === 'valid_only'
-                      ? STRINGS.lobby.rulesValidOnlyDesc
-                      : rulesMode === 'challenge'
-                        ? STRINGS.lobby.rulesChallengeDesc
-                        : STRINGS.lobby.rulesFreeDesc}
-                  </span>
-                </button>
-              </div>
-
-              {/* Child 4 & 5: Who & When (only when Challenge mode is active) */}
-              {rulesMode === 'challenge' && (
-                <>
-                  <div
-                    className={`inline-flex items-stretch overflow-hidden rounded-lg border ${themeStyles.paletteGroup}`}
-                  >
-                    <button
-                      type="button"
-                      disabled={readOnly}
-                      onClick={toggleScope}
-                      aria-label={`Toggle challenger scope: ${currentChallenge.challengerScope}`}
-                      className={`flex items-center justify-center border-e px-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${themeStyles.paletteIconBtn}`}
-                    >
-                      {currentChallenge.challengerScope === 'next_player' ? (
-                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModal('rules')}
-                      className={`flex flex-col justify-center px-2 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
-                    >
-                      <span className="text-[11px] font-bold">
-                        {currentChallenge.challengerScope === 'next_player'
-                          ? STRINGS.lobby.scopeShortNext
-                          : STRINGS.lobby.scopeShortAny}
-                      </span>{' '}
-                      <span className="text-[10px] text-slate-600">Challenger</span>
-                    </button>
-                  </div>
-
-                  <div
-                    className={`inline-flex items-stretch overflow-hidden rounded-lg border ${themeStyles.paletteGroup}`}
-                  >
-                    <button
-                      type="button"
-                      disabled={readOnly}
-                      onClick={toggleWindow}
-                      aria-label={`Toggle challenge window: ${currentChallenge.windowMode}`}
-                      className={`flex items-center justify-center border-e px-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${themeStyles.paletteIconBtn}`}
-                    >
-                      {currentChallenge.windowMode === 'action' ? (
-                        <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <Hourglass className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModal('rules')}
-                      className={`flex flex-col justify-center px-2 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
-                    >
-                      <span className="text-[11px] font-bold">
-                        {currentChallenge.windowMode === 'action'
-                          ? STRINGS.lobby.windowShortAction
-                          : `${currentChallenge.windowSeconds}s`}
-                      </span>{' '}
-                      <span className="text-[10px] text-slate-600">Window</span>
-                    </button>
-                  </div>
-                </>
-              )}
             </div>
           </div>
         </section>
+
+        {/* Preset section: every setting in the row is governed by the preset. Preset sits on the border. */}
+        <fieldset
+          aria-label={STRINGS.lobby.lobbyPresetLabel}
+          className={`relative shrink-0 min-w-0 rounded-2xl border px-2 pb-2 pt-3 sm:px-3 ${themeStyles.presetBox}`}
+        >
+          <legend className="ms-2 flex flex-wrap items-center gap-1 px-1 text-[11px]">
+            <span className="font-semibold text-slate-700">{STRINGS.lobby.lobbyPresetLabel}</span>
+            {LOBBY_PRESETS.map((p, i) => (
+              <React.Fragment key={p.id}>
+                {i > 0 && <span className="text-slate-400">•</span>}
+                <button
+                  type="button"
+                  disabled={readOnly}
+                  aria-pressed={activePreset === p.id}
+                  title={activePreset === p.id ? presetDescription : p.description}
+                  onClick={() => applyLobbyPreset(p)}
+                  className={`rounded px-1 font-semibold cursor-pointer disabled:cursor-not-allowed ${
+                    activePreset === p.id
+                      ? 'text-slate-950 underline underline-offset-2'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              </React.Fragment>
+            ))}
+            {activePreset === 'custom' && (
+              <>
+                <span className="text-slate-400">•</span>
+                <span className="px-1 font-semibold text-slate-400">{STRINGS.lobby.presetCustom}</span>
+              </>
+            )}
+            {readOnly && (
+              <span className="ms-auto text-[10px] text-slate-500">Host controls settings</span>
+            )}
+          </legend>
+
+          <div className="grid grid-cols-5 gap-1">
+            {/* Timer: icon cycles the mode, text opens the timer modal */}
+            {presetCell({
+              icon:
+                lobbySettings.timer.mode === 'none' ? (
+                  <AlarmClockOff className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : lobbySettings.timer.mode === 'chess' ? (
+                  <ChessPawn className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+                ),
+              iconLabel: `Cycle timer mode: ${timerPaletteTop}`,
+              onIcon: cycleTimerMode,
+              top: timerPaletteTop,
+              desc: timerPaletteDesc,
+              onText: () => setActiveModal('timer'),
+            })}
+
+            {/* Scoreless turn limit: whole cell opens the timer modal */}
+            {presetCell({
+              icon: <Ban className="h-3.5 w-3.5" aria-hidden="true" />,
+              iconLabel: 'Scoreless turn limit',
+              top:
+                lobbySettings.scorelessTurnLimit === 0
+                  ? STRINGS.lobby.scorelessOffShort
+                  : `${lobbySettings.scorelessTurnLimit}t`,
+              desc: 'Turn limit',
+              onText: () => setActiveModal('timer'),
+            })}
+
+            {/* Word rules: icon cycles the mode, text opens the rules modal */}
+            {presetCell({
+              icon:
+                rulesMode === 'valid_only' ? (
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Swords className="h-3.5 w-3.5" aria-hidden="true" />
+                ),
+              iconLabel: `Toggle rules mode: ${RULE_LABEL[rulesMode]}`,
+              onIcon: cycleRulesMode,
+              iconDisabled: rulesMode === 'challenge' && !canReject,
+              top: RULE_LABEL[rulesMode],
+              desc:
+                rulesMode === 'valid_only'
+                  ? STRINGS.lobby.rulesValidOnlyDesc
+                  : rulesMode === 'challenge'
+                    ? STRINGS.lobby.rulesChallengeDesc
+                    : STRINGS.lobby.rulesFreeDesc,
+              onText: () => setActiveModal('rules'),
+            })}
+
+            {/* Challenger: greyed unless Challenge is active */}
+            {presetCell({
+              dim: rulesMode !== 'challenge',
+              icon:
+                currentChallenge.challengerScope === 'next_player' ? (
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                ),
+              iconLabel: `Toggle challenger scope: ${currentChallenge.challengerScope}`,
+              onIcon: toggleScope,
+              top:
+                currentChallenge.challengerScope === 'next_player'
+                  ? STRINGS.lobby.scopeShortNext
+                  : STRINGS.lobby.scopeShortAny,
+              desc: 'Challenger',
+              onText: () => setActiveModal('rules'),
+            })}
+
+            {/* Challenge window: greyed unless Challenge is active */}
+            {presetCell({
+              dim: rulesMode !== 'challenge',
+              icon:
+                currentChallenge.windowMode === 'action' ? (
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Hourglass className="h-3.5 w-3.5" aria-hidden="true" />
+                ),
+              iconLabel: `Toggle challenge window: ${currentChallenge.windowMode}`,
+              onIcon: toggleWindow,
+              top:
+                currentChallenge.windowMode === 'action'
+                  ? STRINGS.lobby.windowShortAction
+                  : `${currentChallenge.windowSeconds}s`,
+              desc: 'Window',
+              onText: () => setActiveModal('rules'),
+            })}
+          </div>
+        </fieldset>
 
         {/* Mobile Multi-Device Compact Room Invite Strip */}
         {mode === 'multi' && roomCode && (
