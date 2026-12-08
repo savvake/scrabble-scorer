@@ -43,7 +43,7 @@ const PREMIUM_STYLES: Record<Premium, string> = {
 };
 
 const BOARD_CONTROL_BTN =
-  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 shadow-xl hover:bg-slate-100 disabled:opacity-45 cursor-pointer';
+  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-xl bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-45 cursor-pointer';
 export const Board: React.FC<BoardProps> = ({
   game,
   draftTiles,
@@ -236,8 +236,8 @@ export const Board: React.FC<BoardProps> = ({
       aria-pressed={logOpen}
       aria-label={logOpen ? 'Hide scores and log' : 'Show scores and log'}
       title="Scores and log"
-      className={`${BOARD_CONTROL_BTN} lg:hidden ${
-        logOpen ? 'bg-emerald-800! text-white! hover:bg-emerald-700!' : ''
+      className={`bg-slate-600! text-white! ${BOARD_CONTROL_BTN} lg:hidden ${
+        logOpen ? 'z-50 ml-50 transition' : ''
       }`}
     >
       <ScrollText className="w-3.5 h-3.5" aria-hidden="true" />
@@ -378,7 +378,7 @@ export const Board: React.FC<BoardProps> = ({
 
                 const baseBg = prem
                   ? PREMIUM_STYLES[prem]
-                  : 'bg-emerald-900/20 bg-slate-100 text-slate-600 border-slate-200';
+                  : 'bg-emerald-700 text-slate-600 border-emerald-200';
 
                 return (
                   <button
@@ -423,7 +423,7 @@ export const Board: React.FC<BoardProps> = ({
                           className={`font-bold leading-none ${
                             zoomed
                               ? 'text-[25px]'
-                              : 'text-[10px] sm:text-sm md:text-base lg:text-xl xl:text-2xl'
+                              : 'text-[15px] sm:text-sm md:text-base lg:text-xl xl:text-2xl'
                           } ${
                             cellTile.blank
                               ? 'underline decoration-dashed decoration-slate-400 text-slate-700 italic'
@@ -473,8 +473,8 @@ export const Board: React.FC<BoardProps> = ({
           className="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-700 min-h-[40px] w-full"
         >
           <div className="flex items-center gap-2 shrink-0">
-            {showZoomToggle && zoomButton}
             {logButton}
+            {showZoomToggle && zoomButton}
             {deselectButton}
           </div>
 
@@ -516,9 +516,10 @@ export const Board: React.FC<BoardProps> = ({
                       ? `${STRINGS.play.submit} +${scored.move.total}`
                       : STRINGS.play.submit
                   }
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
+                  className="flex h-10 px-3 items-center gap-1 justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
                 >
                   <Check className="h-4 w-4" aria-hidden="true" />
+                  <span className="text-xs font-bold">{STRINGS.play.submit}</span>
                 </button>
               )
             ) : showFlag ? (
@@ -528,7 +529,7 @@ export const Board: React.FC<BoardProps> = ({
                 disabled={!interactive}
                 aria-label={STRINGS.play.outOfTiles}
                 title={STRINGS.play.outOfTiles}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 disabled:opacity-45 cursor-pointer"
+                className="flex h-10 px-3 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 disabled:opacity-45 cursor-pointer"
               >
                 <Flag className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -540,9 +541,10 @@ export const Board: React.FC<BoardProps> = ({
                   disabled={!interactive}
                   aria-label={STRINGS.play.pass}
                   title={STRINGS.play.pass}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
+                  className="flex h-10 px-3 gap-1 items-center justify-center rounded-full bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
                 >
                   <SkipForward className="h-4 w-4" aria-hidden="true" />
+                  <span className="text-xs font-bold">{STRINGS.play.pass}</span>
                 </button>
               )
             )}

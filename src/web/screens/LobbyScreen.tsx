@@ -1,6 +1,7 @@
 import React, {createContext, useContext, useEffect, useMemo, useState} from 'react';
 import {Link, useInRouterContext} from 'react-router-dom';
 import {
+  House,
   AlarmClockOff,
   ArrowDown,
   ArrowUp,
@@ -196,9 +197,9 @@ const LOBBY_THEME_STYLES: Record<
     moveButton:
       'rounded-md border border-amber-900 bg-amber-800 p-1.5 text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40',
     topPanel: 'border-amber-300 bg-amber-100/90',
-    distTile: 'border-amber-800 bg-amber-50 text-amber-950 shadow-sm',
+    distTile: 'border-amber-900 bg-amber-800 text-white shadow-sm',
     distIconBtn:
-      'bg-amber-800 text-white border-amber-950 hover:bg-amber-700',
+      'bg-amber-950/60 text-amber-100 border-amber-700 hover:bg-amber-700',
     presetBox: 'border-amber-300/90 bg-white/85',
     paletteGroup: 'border-amber-300 bg-amber-50/70 text-slate-900',
     paletteIconBtn:
@@ -629,7 +630,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     lobbySettings.timer.mode === 'none'
       ? 'Untimed'
       : lobbySettings.timer.penaltyPerMinute > 0
-        ? `+${lobbySettings.timer.penaltyPerMinute} pts/m`
+        ? `-${lobbySettings.timer.penaltyPerMinute} pts/m`
         : 'No penalty';
 
   const startButton = (
@@ -786,7 +787,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             aria-label={iconLabel}
             disabled={readOnly || dim || iconDisabled}
             onClick={onIcon}
-            className={`flex items-center justify-center border-b py-1 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`flex items-center justify-center border-b py-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
               greyed
                 ? `border-slate-200 ${dim ? '' : 'hover:bg-slate-200/60'}`
                 : themeStyles.paletteIconBtn
@@ -816,8 +817,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 : themeStyles.paletteTextBtn
           }`}
         >
-          <span className="truncate text-[11px] font-bold">{top}</span>{' '}
-          <span className={`truncate text-[10px] ${greyed ? 'text-slate-400' : 'text-slate-600'}`}>
+          <span className="truncate text-[10px] font-bold">{top}</span>{' '}
+          <span className={`truncate text-[8px] italic ${greyed ? 'text-slate-400' : 'text-slate-600'}`}>
             {desc}
           </span>
         </button>
@@ -838,7 +839,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               {STRINGS.lobby.title}
             </h1>
             <span
-              className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+              className={`rounded-md border px-2 py-0.5 text-[9px] font-bold ${
                 mode === 'single'
                   ? 'border-amber-400 bg-amber-50 text-amber-950'
                   : 'border-emerald-700 bg-emerald-50 text-emerald-950'
@@ -851,15 +852,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             {mode === 'single' && onResetLobby && (
               <button type="button" onClick={onResetLobby} className={BUTTON}>
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Reset setup
-              </button>
+                </button>
             )}
             <button
               type="button"
               onClick={() => (mode === 'multi' ? setConfirmLeave(true) : onExitLobby())}
               className={BUTTON}
             >
-              {mode === 'multi' ? STRINGS.lobby.leaveRoom : STRINGS.lobby.backToHome}
+              <House className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {mode === 'multi' ? STRINGS.lobby.leaveRoom : STRINGS.lobby.backToHome}
+              </span>
             </button>
           </div>
         </header>
@@ -928,31 +931,31 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             <span
               className={`flex w-9 shrink-0 items-center justify-center border-e ${themeStyles.paletteIconBtn}`}
             >
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <BookOpen className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
               <button
                 type="button"
                 onClick={() => setActiveModal('tileset')}
-                className={`flex min-w-0 items-baseline gap-1.5 border-b px-2.5 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
+                className={`flex min-w-0 items-baseline gap-1.5 border-b border-slate-200 px-2.5 py-1 text-left leading-tight cursor-pointer ${themeStyles.paletteTextBtn}`}
               >
-                <span className="truncate text-xs font-bold">
+                <span className="shrink-0 text-xs font-bold">
                   <bdi>{lobbySettings.tileSet.name}</bdi>
                 </span>{' '}
-                <span className="shrink-0 text-[10px] text-slate-600">
+                <span className="truncate text-[9px] text-slate-600">
                   {chosenTotals.tileCount} tiles · {lobbySettings.tileSet.direction.toUpperCase()}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveModal('dictionary')}
-                className={`flex min-w-0 items-baseline gap-1.5 px-2.5 py-1 text-left leading-tight cursor-pointer ${
+                className={`flex min-w-0 items-center gap-1.5 px-2.5 py-1 text-left leading-tight cursor-pointer ${
                   activeDictionary
                     ? themeStyles.paletteTextBtn
                     : 'bg-slate-100 text-slate-400 hover:bg-slate-200/60'
                 }`}
               >
-                <span className="truncate text-xs font-bold">
+                <span className="shrink-0 text-[10px] font-bold">
                   {activeDictionary ? (
                     <bdi>{activeDictionary.name}</bdi>
                   ) : (
@@ -960,7 +963,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   )}
                 </span>{' '}
                 <span
-                  className={`shrink-0 text-[10px] ${
+                  className={`truncate text-[9px] ${
                     activeDictionary ? 'text-slate-600' : 'text-slate-400'
                   }`}
                 >
@@ -980,8 +983,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           aria-label={STRINGS.lobby.lobbyPresetLabel}
           className={`relative shrink-0 min-w-0 rounded-2xl border px-2 pb-2 pt-1 sm:px-3 ${themeStyles.presetBox}`}
         >
-          <legend className="ms-2 flex flex-wrap items-center gap-1 px-1 text-[11px]">
-            <span className="font-semibold text-slate-700">{STRINGS.lobby.lobbyPresetLabel}</span>
+          <legend className="ms-2 flex flex-wrap items-center gap-1 px-1 text-[9px]">
+            <span className="font-semibold text-slate-700"></span>
             {LOBBY_PRESETS.map((p, i) => (
               <React.Fragment key={p.id}>
                 {i > 0 && <span className="text-slate-400">•</span>}
@@ -993,7 +996,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   onClick={() => applyLobbyPreset(p)}
                   className={`rounded px-1 font-semibold cursor-pointer disabled:cursor-not-allowed ${
                     activePreset === p.id
-                      ? 'text-slate-950 underline underline-offset-2'
+                      ? 'text-slate-950 underline underline-offset-2 hover:font-bold'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -1107,7 +1110,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 currentChallenge.windowMode === 'action'
                   ? STRINGS.lobby.windowShortAction
                   : `${currentChallenge.windowSeconds}s`,
-              desc: 'Window',
+              desc: 'Chlg. Limit',
               onText: () => setActiveModal('rules'),
             })}
           </div>
