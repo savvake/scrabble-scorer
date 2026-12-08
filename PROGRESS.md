@@ -7,6 +7,17 @@
 
 ## Session log
 
+### 2026-12-08 Play View Patch: Cumulative Negative Timer, Floating OSK/Rack Dock & Container-Scaled Board Tiles
+
+- Done:
+  - `SPEC.md` (§8.2): documented that negative overtime clocks count upward cumulatively across turns (`-totalOvertime`) alongside cumulative penalties, and remain visible between exhausted chess turns.
+  - `src/web/components/TimerDisplay.tsx`: updated negative clock computation (`displaySeconds = totalOvertime > 0 && remaining <= 0 ? -totalOvertime : remaining`) and overtime highlighting (`(isActiveOrPausedTurn && turnOvertime > 0) || displaySeconds < 0`) so Fixed and Chess overtime clocks track cumulative overtime alongside `(-N pts)`.
+  - `src/web/screens/GameWorkspace.tsx` & `src/web/strings.ts`: converted the mobile (`< lg`) Play View entry dock (`TilePalette` / `RackDock` / `MovePreview` / privacy curtain) into a floating bottom overlay (`max-lg:absolute` with pass-through gutters and collapsible `Hide tiles` / `Show tiles` toggle) so it no longer shrinks board space vertically; ensured inactive HUD exhausted Chess clocks render in red.
+  - `src/web/components/Board.tsx`: added `@container` on the 15×15 `[role="grid"]` board and scaled tile symbols (`4cqw` / `3cqw` for multi-char), point values (`1.55cqw`), cursor arrows (`3.4cqw`), center star (`3.2cqw`), and premium labels (`1.85cqw`) proportionally with board size in normal and zoomed modes, with `justify-start lg:justify-center` in Play View.
+  - `tests/web/components.test.tsx`: updated `TimerDisplay` cumulative overtime assertions (Fixed active/paused and Chess inactive/active) and added tests for the floating mobile entry dock toggle and `@container` `cqw` font scaling.
+- Tests: `npm run lint`, full `npx vitest run` suite (20 files, 203 tests), and `compile_applet` / `lint_applet` passed.
+- Deviations: None.
+
 ### 2026-12-07 HomeScreen Rejoin Label & Viewport Lock, Early Ending Fix, and Scroll-Free LobbyScreen Palette Hub (NAV-2)
 
 - Done:

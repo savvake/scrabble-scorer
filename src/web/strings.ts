@@ -201,6 +201,8 @@ export const STRINGS = {
     revealRack: 'Reveal Rack',
     hideRack: 'Hide Rack',
     deselectBoard: 'Deselect',
+    hideEntryDock: 'Hide tiles',
+    showEntryDock: 'Show tiles',
     resetLocalGame: 'Reset Single-Device Game',
     spectatorRacksTitle: 'All Player Racks (Big Screen View)',
     playerBigScreenRacksTitle: 'Player Racks (Hidden)',

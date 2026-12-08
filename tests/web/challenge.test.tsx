@@ -276,7 +276,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
 
     // Non-host view shows lobby preset and palettes
     rerender(<LobbyScreen adapter={makeAdapter(false)} />);
-    expect(screen.getByText(STRINGS.lobby.lobbyPresetLabel)).toBeInTheDocument();
+    expect(screen.getByRole('group', {name: STRINGS.lobby.lobbyPresetLabel})).toBeInTheDocument();
     expect(screen.queryByLabelText(STRINGS.lobby.presetLabel)).not.toBeInTheDocument();
   });
 

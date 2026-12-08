@@ -105,6 +105,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('Board & MovePreview: guards keyboard entry against IME composition fragmentation and previews move/errors', () => {
@@ -386,7 +387,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByText(/stored in this browser/i)).toBeInTheDocument();
 
     // Open Timer & Turn Limits modal via Scoreless palette
-    fireEvent.click(screen.getByRole('button', {name: /Scoreless/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Scoreless:/i}));
     const limitInput = screen.getByRole('spinbutton', {name: /Scoreless/i}) as HTMLInputElement;
     fireEvent.focus(limitInput);
     fireEvent.change(limitInput, {target: {value: ''}});
@@ -2730,7 +2731,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByRole('button', {name: 'Early Ending'})).toBeInTheDocument();
   });
 
-  it('TimerDisplay renders total cumulative overtime penalty across turns', () => {
+  it('TimerDisplay renders cumulative overtime clock and penalty across turns in fixed and chess modes', () => {
     const players: PlayerInfo[] = [
       {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
       {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
@@ -2741,6 +2742,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       scorelessTurnLimit: 6,
     };
     const now = Date.now();
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
     const t0 = now - 200_000;
     const evStart = createStartEvent(settings, players, 0, t0);
     // Turn 1 (p1): 100s elapsed -> 40s overtime -> -10 pts penalty, cumulativeOvertime['p1'] = 40
@@ -2751,16 +2754,41 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     if (!r2.ok) throw new Error(r2.message);
 
     // Now at `now = t0 + 200_000`, p1 has 90s elapsed on Turn 3 -> 30s current turn overtime
-    // Cumulative overtime for p1 = 40 + 30 = 70s -> ceil(70/60) * 10 = 20 pts total!
+    // Cumulative overtime for p1 = 40 + 30 = 70s (-01:10) -> ceil(70/60) * 10 = 20 pts total!
     const state = foldEvents([evStart, r1.event, r2.event])!;
     const {rerender} = render(<TimerDisplay game={state} playerId="p1" clockOffsetMs={0} />);
+    expect(screen.getByText(/-01:10/)).toBeInTheDocument();
     expect(screen.getByText('(-20 pts)')).toBeInTheDocument();
 
-    // Also verify cumulative penalty stays displayed when paused in overtime
+    // Also verify cumulative overtime clock and penalty stay displayed when paused
     const pausedRes = pauseCommand(state, 'm1', now);
     if (!pausedRes.ok) throw new Error(pausedRes.message);
     const pausedState = foldEvents([evStart, r1.event, r2.event, pausedRes.event])!;
     rerender(<TimerDisplay game={pausedState} playerId="p1" clockOffsetMs={0} />);
+    expect(screen.getByText(/-01:10/)).toBeInTheDocument();
+    expect(screen.getByText('(-20 pts)')).toBeInTheDocument();
+
+    // Chess mode: exhausted bank displays cumulative overtime even while inactive, then keeps counting down
+    const chessSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'chess', seconds: 60, penaltyPerMinute: 10},
+      scorelessTurnLimit: 6,
+    };
+    const evChessStart = createStartEvent(chessSettings, players, 0, t0);
+    // Turn 1 (p1): 100s elapsed -> bank drops to 0, cumulativeOvertime['p1'] = 40s (-00:40, -10 pts)
+    const c1 = passCommand(foldEvents([evChessStart])!, 'p1', 'm1', t0 + 100_000);
+    if (!c1.ok) throw new Error(c1.message);
+    const chessInactiveP1 = foldEvents([evChessStart, c1.event])!;
+    rerender(<TimerDisplay game={chessInactiveP1} playerId="p1" clockOffsetMs={0} />);
+    expect(screen.getByText(/-00:40/)).toBeInTheDocument();
+    expect(screen.getByText('(-10 pts)')).toBeInTheDocument();
+
+    // Turn 2 (p2): 70s elapsed, back to p1 at t0 + 170_000; by `now = t0 + 200_000`, p1 spent 30s -> -01:10 (-20 pts)
+    const c2 = passCommand(chessInactiveP1, 'p2', 'm2', t0 + 170_000);
+    if (!c2.ok) throw new Error(c2.message);
+    const chessActiveP1 = foldEvents([evChessStart, c1.event, c2.event])!;
+    rerender(<TimerDisplay game={chessActiveP1} playerId="p1" clockOffsetMs={0} />);
+    expect(screen.getByText(/-01:10/)).toBeInTheDocument();
     expect(screen.getByText('(-20 pts)')).toBeInTheDocument();
   });
 
@@ -3624,8 +3652,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const bottomBar = screen.getByTestId('board-bottom-bar');
     const barButtons = within(bottomBar).getAllByRole('button');
     expect(barButtons.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Zoom board',
       'Show scores and log',
+      'Zoom board',
       'Deselect cell',
       'Recall Draft',
       'Pass',
@@ -4239,5 +4267,126 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       URL.createObjectURL = origCreateObjectUrl;
       URL.revokeObjectURL = origRevokeObjectUrl;
     }
+  });
+
+  it('GameWorkspace floats entry dock over Play View on mobile and toggles Hide/Show tiles without shifting board', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+    const settings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+    };
+    const game = foldEvents([createStartEvent(settings, players, 0, 1000)])!;
+    useAppStore.setState({
+      draftTiles: [],
+      draftSlotIndices: [],
+      cursor: {r: 7, c: 7, dir: 'along'},
+      blankPending: false,
+      pendingBlankSlotIndex: null,
+      viewModeOverride: null,
+    });
+
+    render(
+      <GameWorkspace
+        game={game}
+        members={members}
+        myMemberId="m1"
+        myRole="player"
+        isHost={true}
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    const dock = screen.getByTestId('floating-entry-dock');
+    expect(dock).toHaveClass('max-lg:pointer-events-auto');
+    expect(dock.parentElement).toHaveClass('max-lg:absolute', 'max-lg:pointer-events-none');
+
+    const palette = screen.getByRole('group', {name: 'Tile palette'});
+    expect(palette.parentElement).not.toHaveClass('hidden');
+
+    const hideBtn = screen.getByRole('button', {name: STRINGS.play.hideEntryDock});
+    expect(hideBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(hideBtn);
+
+    expect(palette.parentElement).toHaveClass('hidden', 'lg:block');
+    expect(screen.getByText(STRINGS.play.tapToStart)).toBeInTheDocument();
+
+    const showBtn = screen.getByRole('button', {name: STRINGS.play.showEntryDock});
+    expect(showBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(showBtn);
+    expect(palette.parentElement).not.toHaveClass('hidden');
+  });
+
+  it('Board scales tile letters, points, cursor arrow, center star, and premium labels via container query units in normal and zoomed modes', () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const settings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+    };
+    const evStart = createStartEvent(settings, players, 0, 1000);
+    const moveRes = playMoveCommand(
+      foldEvents([evStart])!,
+      'p1',
+      [
+        {r: 7, c: 7, symbol: 'Q', blank: false},
+        {r: 7, c: 8, symbol: 'I', blank: false},
+      ],
+      'm1',
+      2000,
+    );
+    if (!moveRes.ok) throw new Error(moveRes.message);
+    const game = foldEvents([evStart, moveRes.event])!;
+
+    render(
+      <Board
+        game={game}
+        draftTiles={[]}
+        cursor={{r: 7, c: 9, dir: 'along'}}
+        interactive={true}
+        showZoomToggle={true}
+      />,
+    );
+
+    const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
+    expect(grid).toHaveClass('@container');
+
+    const tileLetter = screen.getByText('Q');
+    expect(tileLetter).toHaveClass('text-[clamp(11px,4cqw,40px)]');
+    const tilePoints = screen.getByText('10');
+    expect(tilePoints).toHaveClass('text-[clamp(5px,1.55cqw,14px)]');
+
+    const cursorCell = screen.getByRole('gridcell', {name: 'Row 8 Column 10'});
+    expect(within(cursorCell).getByText('→')).toHaveClass('text-[clamp(11px,3.4cqw,32px)]');
+
+    const twCell = screen.getByRole('gridcell', {name: 'Row 1 Column 1, TW'});
+    expect(within(twCell).getByText('TW')).toHaveClass('text-[clamp(6px,1.85cqw,18px)]');
+
+    // Toggle zoom on and confirm container-relative font classes stay intact while grid expands
+    fireEvent.click(screen.getByRole('button', {name: /Zoom board/i}));
+    expect(screen.getByRole('grid', {name: '15 by 15 Scrabble board'})).toHaveClass('@container');
+    expect(screen.getByText('Q')).toHaveClass('text-[clamp(11px,4cqw,40px)]');
+    expect(screen.getByText('10')).toHaveClass('text-[clamp(5px,1.55cqw,14px)]');
   });
 });

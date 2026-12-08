@@ -278,7 +278,9 @@ export const Board: React.FC<BoardProps> = ({
       ref={stageRef}
       className={
         fitStage
-          ? 'flex h-full w-full min-h-0 flex-col items-center justify-center gap-1.5'
+          ? `flex h-full w-full min-h-0 flex-col items-center ${
+              showZoomToggle ? 'justify-start lg:justify-center' : 'justify-center'
+            } gap-1.5`
           : 'flex flex-col gap-2 max-w-full'
       }
     >
@@ -328,7 +330,7 @@ export const Board: React.FC<BoardProps> = ({
 
           <div
             dir={tileSet.direction}
-            className={`grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 ${
+            className={`@container grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] gap-[1.5px] sm:gap-[2px] bg-emerald-950 ${
               zoomed ? 'aspect-square' : 'h-full w-full aspect-square'
             }`}
             style={
@@ -421,9 +423,9 @@ export const Board: React.FC<BoardProps> = ({
                       <>
                         <span
                           className={`font-bold leading-none ${
-                            zoomed
-                              ? 'text-[25px]'
-                              : 'text-[15px] sm:text-sm md:text-base lg:text-xl xl:text-2xl'
+                            Array.from(cellTile.symbol).length > 1
+                              ? 'text-[clamp(9px,3cqw,30px)]'
+                              : 'text-[clamp(11px,4cqw,40px)]'
                           } ${
                             cellTile.blank
                               ? 'underline decoration-dashed decoration-slate-400 text-slate-700 italic'
@@ -433,28 +435,24 @@ export const Board: React.FC<BoardProps> = ({
                           {cellTile.symbol}
                         </span>
                         {!cellTile.blank && (
-                          <span
-                            className={`absolute end-[1px] bottom-[0.5px] font-mono tabular-nums font-bold leading-none text-slate-600 ${
-                              zoomed ? 'text-[9px]' : 'text-[5px] sm:text-[7px]'
-                            }`}
-                          >
+                          <span className="absolute end-[1px] bottom-[0.5px] font-mono tabular-nums font-bold leading-none text-slate-600 text-[clamp(5px,1.55cqw,14px)]">
                             {cellTile.points}
                           </span>
                         )}
                       </>
                     ) : isCursor ? (
-                      <span className="font-bold text-xs sm:text-base leading-none drop-shadow-xs">
+                      <span className="font-bold text-[clamp(11px,3.4cqw,32px)] leading-none drop-shadow-xs">
                         {cursorArrow}
                       </span>
                     ) : isCenter ? (
                       <span
-                        className="text-[10px] sm:text-sm font-bold leading-none"
+                        className="text-[clamp(10px,3.2cqw,30px)] font-bold leading-none"
                         aria-hidden="true"
                       >
                         ★
                       </span>
                     ) : prem ? (
-                      <span className="text-[7px] sm:text-[9px] font-bold tracking-tight leading-none">
+                      <span className="text-[clamp(6px,1.85cqw,18px)] font-bold tracking-tight leading-none">
                         {prem}
                       </span>
                     ) : null}

@@ -439,7 +439,7 @@ Defaults: `chess` = **1500 s** (25 min bank), `fixed` = **120 s** per turn, `pen
 ### 8.2 Clock Sync, Expiry & Display
 
 - Server broadcasts `serverNowMs` on every `state` snapshot; clients compute `offset = serverNowMs - Date.now()` and tick every **250 ms**. Only the server computes authoritative event penalties.
-- Timer expiry **MUST NOT** auto-skip turns **[D5]**; overtime counts upward in red alongside the player's **total cumulative penalty** `(-N pts)` (shown even when paused in overtime).
+- Timer expiry **MUST NOT** auto-skip turns **[D5]**; overtime counts upward cumulatively in red (accumulating prior turn overtime so returning to negative time resumes from `-totalOvertime`, staying visible between exhausted chess turns) alongside the player's **total cumulative penalty** `(-N pts)` (shown even when paused in overtime).
 - Optional **10s Cue** audio toggle (`useTenSecondAudioCue`): emits a gentle 660 Hz tone once per turn when remaining time hits `<= 10 s`.
 - **`ADJUST_TIME` (Host Only, Both `chess` & `fixed` Modes):**
   - Allowed during `in_progress`, `paused`, and `ending` whenever `timer.mode !== 'none'` (rejected with `BAD_REQUEST` in `'none'`).

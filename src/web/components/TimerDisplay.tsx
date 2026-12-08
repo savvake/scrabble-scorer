@@ -56,7 +56,8 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
   const prevCumulative = game.clock.cumulativeOvertime?.[playerId] ?? 0;
   const totalOvertime = prevCumulative + (isActiveOrPausedTurn ? turnOvertime : 0);
   const totalPenalty = computePenaltyFromOvertime(totalOvertime, timer.penaltyPerMinute);
-  const inOvertime = isActiveOrPausedTurn && turnOvertime > 0;
+  const displaySeconds = totalOvertime > 0 && remaining <= 0 ? -totalOvertime : remaining;
+  const inOvertime = (isActiveOrPausedTurn && turnOvertime > 0) || displaySeconds < 0;
 
   return (
     <span
@@ -70,7 +71,7 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
               : 'text-slate-600'
       }`}
     >
-      {formatClockSeconds(remaining)}
+      {formatClockSeconds(displaySeconds)}
       {totalPenalty > 0 && (
         <span
           className={`ms-1.5 font-sans text-xs font-semibold ${

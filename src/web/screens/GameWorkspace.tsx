@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
   ChevronDown,
+  ChevronUp,
   Clock,
   Crown,
   Eye,
@@ -147,6 +148,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [hostModalFocus, setHostModalFocus] = useState<HostModalFocus>('all');
   const [adjustMoveSeq, setAdjustMoveSeq] = useState<number | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [mobileDockCollapsed, setMobileDockCollapsed] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [dismissedOutModalSeq, setDismissedOutModalSeq] = useState<number | null>(null);
   const [manualOutModalOpen, setManualOutModalOpen] = useState(false);
@@ -239,16 +241,29 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const hudClockOwned =
     Boolean(hudTimerPlayer) && hudTimerPlayer?.id === activePlayer?.id;
   const canAct = game.status === 'in_progress' && isMyTurn;
+  const activeHasCumulativeChessOvertime = Boolean(
+    activePlayer &&
+      game.settings.timer.mode === 'chess' &&
+      (game.clock.banks[activePlayer.id] ?? 0) <= 0 &&
+      (game.clock.cumulativeOvertime?.[activePlayer.id] ?? 0) > 0,
+  );
+  const hudPlayerHasCumulativeOvertime = Boolean(
+    hudTimerPlayer &&
+      game.settings.timer.mode === 'chess' &&
+      (game.clock.banks[hudTimerPlayer.id] ?? 0) <= 0 &&
+      (game.clock.cumulativeOvertime?.[hudTimerPlayer.id] ?? 0) > 0,
+  );
   const inOvertime =
     Boolean(activePlayer) &&
     game.status === 'in_progress' &&
     game.settings.timer.mode !== 'none' &&
-    getOvertimeSeconds(
-      game.clock,
-      activePlayer.id,
-      game.settings.timer,
-      nowBaseMs + clockOffsetMs,
-    ) > 0;
+    (activeHasCumulativeChessOvertime ||
+      getOvertimeSeconds(
+        game.clock,
+        activePlayer.id,
+        game.settings.timer,
+        nowBaseMs + clockOffsetMs,
+      ) > 0);
 
   const isRtl = game.settings.tileSet.direction === 'rtl';
 
@@ -334,7 +349,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         target &&
         typeof target.closest === 'function' &&
         target.closest(
-          'button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="grid"]',
+          'button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="grid"], [data-testid="floating-entry-dock"]',
         )
       ) {
         return;
@@ -646,7 +661,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 compact
                 className={
                   !hudClockOwned
-                    ? 'text-slate-600'
+                    ? hudPlayerHasCumulativeOvertime
+                      ? undefined
+                      : 'text-slate-600'
                     : inOvertime
                       ? 'text-red-400'
                       : 'text-amber-300'
@@ -1062,10 +1079,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       ) : (
         /* PLAY VIEW — VIEWPORT-LOCKED TABLETOP ARENA */
         <>
-          <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-1 gap-2 lg:gap-5 overflow-hidden">
+          <div className="relative flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-1 gap-2 lg:gap-5 overflow-hidden">
             <div
               ref={boardRef}
-              className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden lg:col-span-7 lg:h-full"
+              className="relative flex min-h-0 flex-1 flex-col items-center justify-start lg:justify-center overflow-hidden lg:col-span-7 lg:h-full"
             >
               <Board
                 game={game}
@@ -1114,109 +1131,150 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               />
             </div>
 
-            <div className="shrink-0 lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-3 lg:overflow-visible overflow-hidden">
+            <div className="max-lg:pointer-events-none max-lg:absolute max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:px-2 max-lg:pb-2 shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-3 lg:overflow-visible overflow-hidden">
               {isDesktop && hudWithNotice}
-              <div className="shrink-0 p-1 rounded-xl">
-                <MovePreview game={game} draftTiles={draftTiles} entryError={entryError} />
-              </div>
-
-              {isStrictRack &&
-                currentPlayingPlayer &&
-                (rackLocked ? (
-                  <section
-                    role="region"
-                    aria-label={STRINGS.play.curtainAriaLabel}
-                    className="mx-auto flex w-full max-w-lg shrink-0 flex-col items-center gap-3 rounded-2xl border-2 border-slate-700 bg-slate-900 p-4 text-center text-white shadow-xl lg:max-w-none"
-                  >
-                    <p className="text-sm font-semibold">
-                      {STRINGS.play.passDeviceTo}{' '}
-                      <strong className="font-bold text-emerald-300">
-                        <bdi>{currentPlayingPlayer.name}</bdi>
-                      </strong>{' '}
-                      — {STRINGS.play.curtainPromptSuffix}
-                    </p>
+              <div
+                data-testid="floating-entry-dock"
+                className={
+                  rackLocked
+                    ? 'max-lg:pointer-events-auto flex flex-col gap-1.5 lg:gap-3'
+                    : 'max-lg:pointer-events-auto max-lg:mx-auto max-lg:w-full max-lg:max-w-lg max-lg:rounded-2xl max-lg:border max-lg:border-slate-300/90 max-lg:bg-white/92 max-lg:p-1.5 max-lg:shadow-2xl max-lg:backdrop-blur-md flex flex-col gap-1.5 lg:gap-3'
+                }
+              >
+                <div className="flex items-center gap-1.5 shrink-0 px-0.5 lg:p-1 rounded-xl">
+                  <div className="min-w-0 flex-1">
+                    <MovePreview game={game} draftTiles={draftTiles} entryError={entryError} />
+                  </div>
+                  {!rackLocked && (
                     <button
                       type="button"
-                      onClick={onRevealRack}
-                      aria-label={`Reveal ${currentPlayingPlayer.name}'s Rack`}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-emerald-950 bg-emerald-700 px-6 text-sm font-bold text-white shadow-sm hover:bg-emerald-600 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                      {STRINGS.play.revealRack}
-                    </button>
-                  </section>
-                ) : (
-                  <RackDock
-                    settings={game.settings}
-                    board={game.board}
-                    myRack={myRack}
-                    unseenCounts={game.unseenCounts}
-                    bagTotal={game.bagTotal ?? 0}
-                    draftTiles={draftTiles}
-                    draftSlotIndices={draftSlotIndices}
-                    entryError={entryError}
-                    canAct={canAct}
-                    canEditRack={canEditMyRack}
-                    hasCursor={Boolean(cursor)}
-                    playerName={currentPlayingPlayer.name}
-                    playerColor={currentPlayingPlayer.color}
-                    waitingForName={!isMyTurn && activePlayer ? activePlayer.name : undefined}
-                    onLockRack={onLockRack}
-                    onPlaceTile={(sym, slotIndex) => {
-                      placeFromRackSlot(game, sym, slotIndex);
-                      setFocusTick((t) => t + 1);
-                    }}
-                    onRecallDraft={() => {
-                      clearDraft();
-                      setFocusTick((t) => t + 1);
-                    }}
-                    onSetRack={(syms) => {
-                      if (!onSetRack) return;
-                      if (localMode || myPlayers.length >= 2 || currentPlayingPlayer?.isLocal) {
-                        onSetRack(syms, currentPlayingPlayer?.id);
-                      } else {
-                        onSetRack(syms);
+                      onClick={() => setMobileDockCollapsed((c) => !c)}
+                      aria-expanded={!mobileDockCollapsed}
+                      aria-label={
+                        mobileDockCollapsed
+                          ? STRINGS.play.showEntryDock
+                          : STRINGS.play.hideEntryDock
                       }
-                    }}
-                    onReorderRack={
-                      onReorderRack
-                        ? (syms) => {
-                            if (
-                              localMode ||
-                              myPlayers.length >= 2 ||
-                              currentPlayingPlayer?.isLocal
-                            ) {
-                              onReorderRack(syms, currentPlayingPlayer?.id);
-                            } else {
-                              onReorderRack(syms);
-                            }
-                          }
-                        : undefined
-                    }
-                    onSubmit={() => onSubmitMove(draftTiles)}
-                    onPass={onPass}
-                    onExchange={onExchange}
-                  />
-                ))}
-
-              {!isStrictRack && (
-                <div className="shrink-0 max-h-[26dvh] lg:max-h-none overflow-y-auto rounded-xl border border-slate-300 bg-white p-1.5 lg:p-3">
-                  <TilePalette
-                    tileSet={game.settings.tileSet}
-                    blankPending={blankPending}
-                    disabled={!canAct}
-                    onSelectSymbol={(sym) => {
-                      placeFromPalette(game, sym);
-                    }}
-                    onToggleBlank={() => {
-                      toggleBlankPending();
-                    }}
-                    onBackspace={() => {
-                      backspaceDraft();
-                    }}
-                  />
+                      title={
+                        mobileDockCollapsed
+                          ? STRINGS.play.showEntryDock
+                          : STRINGS.play.hideEntryDock
+                      }
+                      className="lg:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                    >
+                      {mobileDockCollapsed ? (
+                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
                 </div>
-              )}
+
+                {isStrictRack &&
+                  currentPlayingPlayer &&
+                  (rackLocked ? (
+                    <section
+                      role="region"
+                      aria-label={STRINGS.play.curtainAriaLabel}
+                      className="mx-auto flex w-full max-w-lg shrink-0 flex-col items-center gap-3 rounded-2xl border-2 border-slate-700 bg-slate-900 p-4 text-center text-white shadow-xl lg:max-w-none"
+                    >
+                      <p className="text-sm font-semibold">
+                        {STRINGS.play.passDeviceTo}{' '}
+                        <strong className="font-bold text-emerald-300">
+                          <bdi>{currentPlayingPlayer.name}</bdi>
+                        </strong>{' '}
+                        — {STRINGS.play.curtainPromptSuffix}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={onRevealRack}
+                        aria-label={`Reveal ${currentPlayingPlayer.name}'s Rack`}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-emerald-950 bg-emerald-700 px-6 text-sm font-bold text-white shadow-sm hover:bg-emerald-600 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                        {STRINGS.play.revealRack}
+                      </button>
+                    </section>
+                  ) : (
+                    <div className={mobileDockCollapsed ? 'hidden lg:block' : ''}>
+                      <RackDock
+                        settings={game.settings}
+                        board={game.board}
+                        myRack={myRack}
+                        unseenCounts={game.unseenCounts}
+                        bagTotal={game.bagTotal ?? 0}
+                        draftTiles={draftTiles}
+                        draftSlotIndices={draftSlotIndices}
+                        entryError={entryError}
+                        canAct={canAct}
+                        canEditRack={canEditMyRack}
+                        hasCursor={Boolean(cursor)}
+                        playerName={currentPlayingPlayer.name}
+                        playerColor={currentPlayingPlayer.color}
+                        waitingForName={!isMyTurn && activePlayer ? activePlayer.name : undefined}
+                        onLockRack={onLockRack}
+                        onPlaceTile={(sym, slotIndex) => {
+                          placeFromRackSlot(game, sym, slotIndex);
+                          setFocusTick((t) => t + 1);
+                        }}
+                        onRecallDraft={() => {
+                          clearDraft();
+                          setFocusTick((t) => t + 1);
+                        }}
+                        onSetRack={(syms) => {
+                          if (!onSetRack) return;
+                          if (localMode || myPlayers.length >= 2 || currentPlayingPlayer?.isLocal) {
+                            onSetRack(syms, currentPlayingPlayer?.id);
+                          } else {
+                            onSetRack(syms);
+                          }
+                        }}
+                        onReorderRack={
+                          onReorderRack
+                            ? (syms) => {
+                                if (
+                                  localMode ||
+                                  myPlayers.length >= 2 ||
+                                  currentPlayingPlayer?.isLocal
+                                ) {
+                                  onReorderRack(syms, currentPlayingPlayer?.id);
+                                } else {
+                                  onReorderRack(syms);
+                                }
+                              }
+                            : undefined
+                        }
+                        onSubmit={() => onSubmitMove(draftTiles)}
+                        onPass={onPass}
+                        onExchange={onExchange}
+                      />
+                    </div>
+                  ))}
+
+                {!isStrictRack && (
+                  <div
+                    className={`${
+                      mobileDockCollapsed ? 'hidden lg:block' : ''
+                    } shrink-0 max-h-[24dvh] lg:max-h-none overflow-y-auto rounded-xl border border-slate-300 bg-white p-1.5 lg:p-3`}
+                  >
+                    <TilePalette
+                      tileSet={game.settings.tileSet}
+                      blankPending={blankPending}
+                      disabled={!canAct}
+                      onSelectSymbol={(sym) => {
+                        placeFromPalette(game, sym);
+                      }}
+                      onToggleBlank={() => {
+                        toggleBlankPending();
+                      }}
+                      onBackspace={() => {
+                        backspaceDraft();
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
