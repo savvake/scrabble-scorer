@@ -4,7 +4,6 @@
 
 import {
   BUILTIN_WESPA_DICTIONARY_ID,
-  BUILTIN_WESPA_DICTIONARY_META,
   CHALLENGE_PRESET_RULES,
   DEFAULT_CHALLENGE_SETTINGS,
   MAX_CHALLENGE_WINDOW_SECONDS,
@@ -12,7 +11,6 @@ import {
   OFFICIAL_TOURNAMENT_CHALLENGE_SETTINGS,
   normalizeChallengeSettings,
 } from './dictionary.ts';
-import {BUILTIN_ENGLISH_SET} from './tileset.ts';
 import type {
   ChallengeJudgeMode,
   ChallengeRules,
@@ -124,6 +122,15 @@ export function withDictionary(c: Challenge, d: DictionaryMeta): Challenge {
   return coherent({...c, dictionaryId: d.id, dictionaryMeta: toDictionaryMeta(d)});
 }
 
+export function selectDictionary(c: Challenge, d: DictionaryMeta): Challenge {
+  return coherent({
+    ...c,
+    judgeMode: 'dictionary',
+    dictionaryId: d.id,
+    dictionaryMeta: toDictionaryMeta(d),
+  });
+}
+
 function withoutDictionary(c: Challenge): Challenge {
   return coherent({...c, judgeMode: 'manual', dictionaryId: undefined, dictionaryMeta: undefined});
 }
@@ -228,7 +235,6 @@ export function setRulesMode(
 export interface LobbyRules {
   timer: TimerSettings;
   scorelessTurnLimit: number;
-  distributionMode: DistributionMode;
   challenge: Challenge;
 }
 
@@ -237,8 +243,6 @@ export interface LobbyPresetDef {
   label: string;
   description: string;
   rules: LobbyRules;
-  // Optional: if set, applying the preset also sets these. Otherwise the host's choice is kept.
-  pins?: {tileSetId?: string; dictionaryId?: string};
 }
 
 export type LobbyPresetId = LobbyPresetDef['id'] | 'custom';
@@ -248,14 +252,12 @@ export type LobbyPresetId = LobbyPresetDef['id'] | 'custom';
 export const OFFICIAL_PRESET: LobbyPresetDef = {
   id: 'official',
   label: 'Official',
-  description: 'Tournament rules: chess clock, dictionary judging, WESPA.',
+  description: 'Tournament rules: chess clock, auto-judge, action challenges.',
   rules: {
     timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 0},
     scorelessTurnLimit: 6,
-    distributionMode: 'off',
     challenge: normalizeChallengeSettings(OFFICIAL_TOURNAMENT_CHALLENGE_SETTINGS),
   },
-  pins: {tileSetId: BUILTIN_ENGLISH_SET.id, dictionaryId: BUILTIN_WESPA_DICTIONARY_ID},
 };
 
 export const CASUAL_PRESET: LobbyPresetDef = {
@@ -265,7 +267,6 @@ export const CASUAL_PRESET: LobbyPresetDef = {
   rules: {
     timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
     scorelessTurnLimit: 0,
-    distributionMode: 'off',
     challenge: normalizeChallengeSettings({
       ...DEFAULT_CHALLENGE_SETTINGS,
       enabled: true,
@@ -286,13 +287,12 @@ export function rulesOf(s: LobbySettings): LobbyRules {
   return {
     timer: s.timer,
     scorelessTurnLimit: s.scorelessTurnLimit,
-    distributionMode: s.distributionMode ?? 'off',
     challenge: normalizeChallengeSettings(s.challenge),
   };
 }
 
-// Only fields that define the rules are compared. The dictionary name, word count,
-// and the derived `preset` field are left out.
+// Only the 8 preset-governed rule fields are compared; distributionMode, tileSet,
+// dictionary selection, players, and turn order stay completely independent.
 function canonical(r: LobbyRules): string {
   const c = r.challenge;
   return JSON.stringify({
@@ -305,7 +305,6 @@ function canonical(r: LobbyRules): string {
             penaltyPerMinute: r.timer.penaltyPerMinute,
           },
     scorelessTurnLimit: r.scorelessTurnLimit,
-    distributionMode: r.distributionMode,
     challenge: {
       enabled: c.enabled,
       strictReject: Boolean(c.strictReject),
@@ -326,10 +325,7 @@ function canonical(r: LobbyRules): string {
 
 export function matchesPreset(p: LobbyPresetDef, s: LobbySettings): boolean {
   const current = rulesOf(s);
-  if (canonical(current) !== canonical(p.rules)) return false;
-  if (p.pins?.tileSetId && s.tileSet.id !== p.pins.tileSetId) return false;
-  if (p.pins?.dictionaryId && current.challenge.dictionaryId !== p.pins.dictionaryId) return false;
-  return true;
+  return canonical(current) === canonical(p.rules);
 }
 
 export function detectLobbyPreset(
@@ -340,26 +336,49 @@ export function detectLobbyPreset(
 }
 
 export interface RulesPatch {
-  tileSetId?: string;
   timer: TimerSettings;
   scorelessTurnLimit: number;
-  distributionMode: DistributionMode;
   challenge: Challenge;
 }
 
-function findDictionary(id: string, dicts: readonly DictionaryMeta[]): DictionaryMeta | undefined {
-  const found = dicts.find((d) => d.id === id);
-  if (found) return toDictionaryMeta(found);
-  return id === BUILTIN_WESPA_DICTIONARY_ID ? BUILTIN_WESPA_DICTIONARY_META : undefined;
-}
-
-export function applyPreset(p: LobbyPresetDef, dicts: readonly DictionaryMeta[]): RulesPatch {
-  const pinned = p.pins?.dictionaryId ? findDictionary(p.pins.dictionaryId, dicts) : undefined;
+export function applyPreset(
+  p: LobbyPresetDef,
+  dicts: readonly DictionaryMeta[],
+  locale = 'en',
+  currentChallenge?: Challenge,
+): RulesPatch {
+  const matches = dictionariesForLocale(dicts, locale);
+  if (p.rules.challenge.judgeMode === 'dictionary') {
+    if (matches.length === 0) {
+      return {
+        timer: p.rules.timer,
+        scorelessTurnLimit: p.rules.scorelessTurnLimit,
+        challenge: withoutDictionary(p.rules.challenge),
+      };
+    }
+    const preferred =
+      (currentChallenge?.dictionaryId
+        ? matches.find((d) => d.id === currentChallenge.dictionaryId)
+        : undefined) ??
+      matches.find((d) => d.id === BUILTIN_WESPA_DICTIONARY_ID) ??
+      matches[0]!;
+    return {
+      timer: p.rules.timer,
+      scorelessTurnLimit: p.rules.scorelessTurnLimit,
+      challenge: selectDictionary(p.rules.challenge, preferred),
+    };
+  }
+  const keptDict = currentChallenge?.dictionaryId
+    ? matches.find((d) => d.id === currentChallenge.dictionaryId)
+    : undefined;
   return {
-    ...(p.pins?.tileSetId ? {tileSetId: p.pins.tileSetId} : {}),
     timer: p.rules.timer,
     scorelessTurnLimit: p.rules.scorelessTurnLimit,
-    distributionMode: p.rules.distributionMode,
-    challenge: pinned ? withDictionary(p.rules.challenge, pinned) : coherent(p.rules.challenge),
+    challenge: coherent({
+      ...p.rules.challenge,
+      ...(keptDict
+        ? {dictionaryId: keptDict.id, dictionaryMeta: toDictionaryMeta(keptDict)}
+        : {}),
+    }),
   };
 }

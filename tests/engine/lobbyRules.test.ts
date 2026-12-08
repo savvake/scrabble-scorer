@@ -30,14 +30,19 @@ function lobby(overrides: Partial<LobbySettings> = {}): LobbySettings {
   };
 }
 
-function withPreset(p: R.LobbyPresetDef): LobbySettings {
-  const patch = R.applyPreset(p, DICTS);
-  return lobby({
+function withPreset(
+  p: R.LobbyPresetDef,
+  dicts: readonly DictionaryMeta[] = DICTS,
+  locale = 'en',
+): LobbySettings {
+  const base = lobby();
+  const patch = R.applyPreset(p, dicts, locale, base.challenge);
+  return {
+    ...base,
     timer: patch.timer,
     scorelessTurnLimit: patch.scorelessTurnLimit,
-    distributionMode: patch.distributionMode,
     challenge: patch.challenge,
-  });
+  };
 }
 
 describe('parseDraftNumber', () => {
@@ -154,6 +159,18 @@ describe('rules mode', () => {
     expect(next.enabled).toBe(true);
     expect(next.strictReject).toBeFalsy();
   });
+
+  it('selectDictionary sets dictionary metadata and forces dictionary judge mode', () => {
+    const manual = {
+      ...DEFAULT_CHALLENGE_SETTINGS,
+      judgeMode: 'manual' as const,
+      dictionaryId: undefined,
+      dictionaryMeta: undefined,
+    };
+    const next = R.selectDictionary(manual, DE);
+    expect(next.judgeMode).toBe('dictionary');
+    expect(next.dictionaryId).toBe('user-de');
+  });
 });
 
 describe('presets', () => {
@@ -161,22 +178,47 @@ describe('presets', () => {
     expect(R.detectLobbyPreset(lobby())).toBe('custom');
   });
 
-  it('detects official after it is applied', () => {
-    expect(R.detectLobbyPreset(withPreset(R.OFFICIAL_PRESET))).toBe('official');
+  it('detects official after it is applied with a matching dictionary', () => {
+    expect(R.detectLobbyPreset(withPreset(R.OFFICIAL_PRESET, DICTS, 'en'))).toBe('official');
   });
 
   it('detects casual after it is applied', () => {
     expect(R.detectLobbyPreset(withPreset(R.CASUAL_PRESET))).toBe('casual');
   });
 
-  it('becomes custom when one field is edited', () => {
+  it('becomes custom when one preset-governed field is edited', () => {
     const s = withPreset(R.OFFICIAL_PRESET);
     expect(R.detectLobbyPreset({...s, scorelessTurnLimit: 5})).toBe('custom');
   });
 
-  it('official pins the English tile set and WESPA dictionary', () => {
-    const patch = R.applyPreset(R.OFFICIAL_PRESET, DICTS);
-    expect(patch.tileSetId).toBe(BUILTIN_ENGLISH_SET.id);
-    expect(patch.challenge.dictionaryId).toBe(BUILTIN_WESPA_DICTIONARY_ID);
+  it('ignores distributionMode, tileSet, and matching dictionaryId in detection and application', () => {
+    const customTileSet = {...BUILTIN_ENGLISH_SET, id: 'custom-en', locale: 'de'};
+    const base = withPreset(R.OFFICIAL_PRESET, DICTS, 'de');
+    const modified: LobbySettings = {
+      ...base,
+      tileSet: customTileSet,
+      distributionMode: 'auto',
+      challenge: R.withDictionary(base.challenge!, DE),
+    };
+    expect(R.detectLobbyPreset(modified)).toBe('official');
+
+    const patch = R.applyPreset(R.OFFICIAL_PRESET, DICTS, 'de', modified.challenge);
+    expect('tileSetId' in patch).toBe(false);
+    expect('distributionMode' in patch).toBe(false);
+    expect(patch.challenge.dictionaryId).toBe('user-de');
+    expect(patch.challenge.judgeMode).toBe('dictionary');
+  });
+
+  it('falls back to manual judge and cancels official preset when no dictionary matches locale', () => {
+    const patch = R.applyPreset(R.OFFICIAL_PRESET, DICTS, 'ja');
+    expect(patch.challenge.judgeMode).toBe('manual');
+    expect(patch.challenge.dictionaryId).toBeUndefined();
+    const resulting = lobby({
+      tileSet: {...BUILTIN_ENGLISH_SET, locale: 'ja'},
+      timer: patch.timer,
+      scorelessTurnLimit: patch.scorelessTurnLimit,
+      challenge: patch.challenge,
+    });
+    expect(R.detectLobbyPreset(resulting)).toBe('custom');
   });
 });

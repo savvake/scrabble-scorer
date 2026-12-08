@@ -707,7 +707,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               : 'flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200/80 pt-1.5 text-xs text-slate-700'
           }
         >
-          {game.settings.timer.mode !== 'none' && (
+          {(game.settings.timer.mode !== 'none' || showEarlyEndingButton) && (
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               {showEarlyEndingButton && (
                 <button
@@ -726,20 +726,22 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                   {STRINGS.play.earlyEnding}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setSoundEnabled(!soundEnabled)}
-                aria-pressed={soundEnabled}
-                aria-label="Toggle 10-second audio alert"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer"
-              >
-                {soundEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-                )}
-                <span>10s Cue ({soundEnabled ? 'On' : 'Off'})</span>
-              </button>
+              {game.settings.timer.mode !== 'none' && (
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled(!soundEnabled)}
+                  aria-pressed={soundEnabled}
+                  aria-label="Toggle 10-second audio alert"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer"
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                  )}
+                  <span>10s Cue ({soundEnabled ? 'On' : 'Off'})</span>
+                </button>
+              )}
             </div>
           )}
 

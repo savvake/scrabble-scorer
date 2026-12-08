@@ -180,11 +180,14 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     const {rerender} = render(<LobbyScreen adapter={makeAdapter(true)} />);
     await waitFor(() => expect(dictionaryStore.listOfflineDictionaries).toHaveBeenCalled());
 
+    // Open Word Rules & Challenges modal and enable Challenge
+    fireEvent.click(screen.getByRole('button', {name: /^Free\b/i}));
     const challengeButton = screen.getByRole('radio', {name: STRINGS.lobby.rulesChallenge});
     fireEvent.click(challengeButton);
 
     expect(onUpdateSettings).toHaveBeenCalled();
     expect(lobbySettings.challenge?.enabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
 
@@ -193,12 +196,14 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(screen.queryByLabelText(STRINGS.lobby.presetLabel)).not.toBeInTheDocument();
 
     // Selecting Official preset applies official defaults (15m chess clock, any opponent, action window)
+    // without touching distributionMode or tileSet
     fireEvent.change(screen.getByLabelText(STRINGS.lobby.lobbyPresetLabel), {
       target: {value: 'official'},
     });
     expect(onUpdateSettings).toHaveBeenCalledWith(
       expect.objectContaining({
         timer: expect.objectContaining({mode: 'chess', seconds: 900}),
+        distributionMode: 'off',
       }),
     );
     lobbySettings.timer = {mode: 'chess', seconds: 900, penaltyPerMinute: 0};
@@ -214,28 +219,34 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     });
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
 
-    // Strict Reject: clicking "Valid only" disables challenges entirely and shows active note
+    // Strict Reject: toggle Valid-only inside Rules modal
+    fireEvent.click(screen.getByRole('button', {name: /Post-play/i}));
     const validOnlyButton = screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly});
     fireEvent.click(validOnlyButton);
 
     expect(lobbySettings.challenge?.strictReject).toBe(true);
     expect(lobbySettings.challenge?.enabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
-
-
-    // Switching tile set to Arabic triggers noMatchingDictWarning and switches judgeMode to manual
-    fireEvent.change(screen.getByLabelText(STRINGS.lobby.tileSetLabel), {
+    // Switching tile set to Arabic inside Tile Set modal drops judgeMode to manual & shows warning in Dictionary modal
+    fireEvent.click(screen.getByRole('button', {name: /tiles ·/i}));
+    const tileSetSelect = within(
+      screen.getByRole('dialog', {name: STRINGS.lobby.modalTileSetTitle}),
+    ).getByRole('combobox', {name: STRINGS.lobby.tileSetLabel});
+    fireEvent.change(tileSetSelect, {
       target: {value: BUILTIN_ARABIC_SET.id},
     });
     expect(lobbySettings.tileSet.id).toBe(BUILTIN_ARABIC_SET.id);
     expect(lobbySettings.challenge?.judgeMode).toBe('manual');
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
+    fireEvent.click(screen.getByRole('button', {name: /No ar dictionary/i}));
     expect(screen.getByText(STRINGS.lobby.noMatchingDictWarning)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
-    // Non-host view shows concise challenge summary text and lobby preset
+    // Non-host view shows lobby preset and palettes
     rerender(<LobbyScreen adapter={makeAdapter(false)} />);
-    expect(screen.getByText(STRINGS.lobby.challengeSectionTitle)).toBeInTheDocument();
     expect(screen.getByText(STRINGS.lobby.lobbyPresetLabel)).toBeInTheDocument();
     expect(screen.queryByLabelText(STRINGS.lobby.presetLabel)).not.toBeInTheDocument();
   });
@@ -302,22 +313,37 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     await waitFor(() => expect(dictionaryStore.listOfflineDictionaries).toHaveBeenCalled());
 
     // 1. Switch to Arabic (no dictionaries): judgeMode falls back to manual and Valid-only is disabled
-    fireEvent.change(screen.getByLabelText(STRINGS.lobby.tileSetLabel), {
-      target: {value: BUILTIN_ARABIC_SET.id},
-    });
+    fireEvent.click(screen.getByRole('button', {name: /tiles ·/i}));
+    fireEvent.change(
+      within(screen.getByRole('dialog', {name: STRINGS.lobby.modalTileSetTitle})).getByRole(
+        'combobox',
+        {name: STRINGS.lobby.tileSetLabel},
+      ),
+      {target: {value: BUILTIN_ARABIC_SET.id}},
+    );
     expect(lobbySettings.challenge?.judgeMode).toBe('manual');
     expect(lobbySettings.challenge?.dictionaryId).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
     rerender(<LobbyScreen adapter={makeAdapter()} />);
+    fireEvent.click(screen.getByRole('button', {name: /^Free\b/i}));
     expect(screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly})).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
-    // 2. Switch back to English (has WESPA): judgeMode stays manual, Challenge preserves manual judging, Valid-only is enabled
-    fireEvent.change(screen.getByLabelText(STRINGS.lobby.tileSetLabel), {
-      target: {value: BUILTIN_ENGLISH_SET.id},
-    });
+    // 2. Switch back to English (has WESPA): judgeMode stays manual until Challenge/Valid-only or dictionary chosen
+    fireEvent.click(screen.getByRole('button', {name: /tiles ·/i}));
+    fireEvent.change(
+      within(screen.getByRole('dialog', {name: STRINGS.lobby.modalTileSetTitle})).getByRole(
+        'combobox',
+        {name: STRINGS.lobby.tileSetLabel},
+      ),
+      {target: {value: BUILTIN_ENGLISH_SET.id}},
+    );
     expect(lobbySettings.challenge?.judgeMode).toBe('manual');
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
     rerender(<LobbyScreen adapter={makeAdapter()} />);
+    fireEvent.click(screen.getByRole('button', {name: /^Free\b/i}));
     const validOnlyRadio = screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly});
     expect(validOnlyRadio).not.toBeDisabled();
 
@@ -330,6 +356,25 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     fireEvent.click(screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly}));
     expect(lobbySettings.challenge?.strictReject).toBe(true);
     expect(lobbySettings.challenge?.enabled).toBe(false);
+    expect(lobbySettings.challenge?.judgeMode).toBe('dictionary');
+    expect(lobbySettings.challenge?.dictionaryId).toBe('builtin-en-wespa');
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
+
+    // 4. Switching dictionary judge off via Manual, then picking WESPA in Dictionary modal auto-enables judgeMode: 'dictionary'
+    rerender(<LobbyScreen adapter={makeAdapter()} />);
+    fireEvent.click(screen.getByRole('button', {name: /279,076 words|Host ruling/i}));
+    const dictDialog = screen.getByRole('dialog', {name: STRINGS.lobby.modalDictionaryTitle});
+    const dictSelect = within(dictDialog).getByRole('combobox', {name: STRINGS.lobby.dictionaryLabel});
+    fireEvent.change(dictSelect, {target: {value: ''}});
+    expect(lobbySettings.challenge?.judgeMode).toBe('manual');
+    rerender(<LobbyScreen adapter={makeAdapter()} />);
+    fireEvent.change(
+      within(screen.getByRole('dialog', {name: STRINGS.lobby.modalDictionaryTitle})).getByRole(
+        'combobox',
+        {name: STRINGS.lobby.dictionaryLabel},
+      ),
+      {target: {value: 'builtin-en-wespa'}},
+    );
     expect(lobbySettings.challenge?.judgeMode).toBe('dictionary');
     expect(lobbySettings.challenge?.dictionaryId).toBe('builtin-en-wespa');
   });

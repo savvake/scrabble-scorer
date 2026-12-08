@@ -7,6 +7,19 @@
 
 ## Session log
 
+### 2026-12-07 HomeScreen Rejoin Label & Viewport Lock, Early Ending Fix, and Scroll-Free LobbyScreen Palette Hub (NAV-2)
+
+- Done:
+  - `SPEC.md` (§§10.1, 15.1) & `DECISIONS.md` (`NAV-2`): documented the `HomeScreen` Single-Device active-game rejoin button label, viewport lock/overscroll elimination on mobile, keeping Challenge in all modes, and reworking `LobbyScreen` into a scroll-free (`100dvh`) palette-and-modal configuration hub with standalone Distribution/Tile Set/Dictionary controls and scoped Lobby Presets (`Official`, `Casual`, `Custom`).
+  - `index.html`, `src/index.css`, `src/App.tsx`: added `interactive-widget=resizes-visual` to `<meta name="viewport">`, set `overscroll-behavior: none`, locked viewport on `/lobby/*` & `/local/lobby`, and anchored the root container with `fixed inset-0 h-dvh overflow-hidden overscroll-none`.
+  - `src/web/screens/HomeScreen.tsx` & `src/web/strings.ts`: displayed `"Rejoin active game (X players • Turn N)"` on the Single-Device launcher when an unfinished local game exists, preserved the `bg-amber-100` wrapper, and fixed inverted `isActive` card highlight styling.
+  - `src/engine/lobbyRules.ts`: added `selectDictionary()`, decoupled `LobbyRules` / `applyPreset()` / `detectLobbyPreset()` from `distributionMode`, `tileSet`, and `dictionaryId`, and handled unavailable-dictionary fallback cleanly (`judgeMode: 'manual'`, cancelling `Official` to `custom`).
+  - `src/web/screens/LobbyScreen.tsx`: replaced all scrollable setting sections with a compact non-scrolling configuration hub (`100dvh`) featuring a prominent standalone Distribution tile (`<Scroll />` / `<Gamepad2 />` icon toggle `off ↔ auto` + `with rack` checkbox `off ↔ manual`), standalone Tile Set and Dictionary palettes, a Lobby Preset container with interactive child palettes (Timer, Scoreless, Word Rules, Who, When), compact mobile room invite strip, desktop QR/Members column, pinned `Start Game` footer, and five `Popup` modals (`tileset`, `dictionary`, `timer`, `rules`, `members`).
+  - `src/web/screens/GameWorkspace.tsx`: guarded the timer/ending action row with `(game.settings.timer.mode !== 'none' || showEarlyEndingButton)` so `Early Ending` remains accessible when timers are disabled.
+  - `tests/engine/lobbyRules.test.ts`, `tests/web/components.test.tsx`, `tests/web/challenge.test.tsx`: added/updated tests covering scoped presets, unavailable-dictionary fallback, Distribution mode toggles, modal-based settings flows, and `HomeScreen` rejoin label.
+- Tests: `npm run lint`, full `npx vitest run` suite, and `npm run build` / `lint_applet` all passed.
+- Deviations: None.
+
 ### 2026-12-06 TopBar Deprecation, Unified Scroll-Free Card-Screens & Bottom Icon-Grid Nav (NAV-1)
 
 - Done:

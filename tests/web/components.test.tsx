@@ -56,6 +56,7 @@ import {LocalGameScreen} from '../../src/web/screens/LocalGameScreen.tsx';
 import {ResultsView} from '../../src/web/screens/ResultsView.tsx';
 import {TileSetEditorScreen, TileSetsLibraryScreen} from '../../src/web/screens/TileSetsScreen.tsx';
 import {createDefaultLocalLobby, useAppStore} from '../../src/web/store/appStore.ts';
+import {STRINGS} from '../../src/web/strings.ts';
 import {
   cacheTileSet,
   loadCachedTileSets,
@@ -384,7 +385,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByRole('button', {name: 'Make Host'})).toBeInTheDocument();
     expect(screen.getByText(/stored in this browser/i)).toBeInTheDocument();
 
-    // Clearing numeric field mid-edit does not snap back or spam UPDATE_SETTINGS
+    // Open Timer & Turn Limits modal via Scoreless palette
+    fireEvent.click(screen.getByRole('button', {name: /Scoreless/i}));
     const limitInput = screen.getByLabelText(/Scoreless/i) as HTMLInputElement;
     fireEvent.focus(limitInput);
     fireEvent.change(limitInput, {target: {value: ''}});
@@ -397,7 +399,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       expect.objectContaining({type: 'UPDATE_SETTINGS', scorelessTurnLimit: 8}),
     );
 
-    // Non-host view displays Scoreless-Turn Warning Limit
+    // Non-host view displays disabled Scoreless-Turn Warning Limit inside modal
     rerender(
       <MemoryRouter>
         <LobbyScreen snapshot={makeSnapshot(false)} />
@@ -1082,6 +1084,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', {name: /tiles ·/i}));
     await waitFor(() => {
       expect(screen.getByRole('option', {name: /Français Custom/i})).toBeInTheDocument();
     });
@@ -1112,12 +1115,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       </MemoryRouter>,
     );
 
-    const tileSetSelect = screen.getByLabelText(/Tile Set/i);
+    fireEvent.click(screen.getByRole('button', {name: /tiles ·/i}));
+    const tileSetDialog = screen.getByRole('dialog', {name: STRINGS.lobby.modalTileSetTitle});
+    const tileSetSelect = within(tileSetDialog).getByRole('combobox', {name: /Tile Set/i});
     await waitFor(() => {
       expect(within(tileSetSelect).getByRole('option', {name: /Nordic Pack/i})).toBeInTheDocument();
     });
 
     fireEvent.change(tileSetSelect, {target: {value: cachedSet.id}});
+    fireEvent.click(within(tileSetDialog).getByRole('button', {name: 'Close'}));
     fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
 
     await waitFor(() => {
@@ -1339,15 +1345,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     const mainEl = document.querySelector('[data-lobby-theme]') as HTMLElement;
     expect(mainEl).toHaveAttribute('data-lobby-theme', 'score-tracker');
-    expect(screen.getByText(/Score Tracker · Manual \(Rack Off\)/i)).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.lobby.modeScoreTracker)).toBeInTheDocument();
 
-    const modeGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
-    expect(within(modeGroup).getByRole('radio', {name: /Score Tracker/i})).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    const rackGroup = screen.getByRole('radiogroup', {name: /^Rack$/i});
-    fireEvent.click(within(rackGroup).getByRole('radio', {name: /^On$/i}));
+    const withRackCheckbox = screen.getByRole('checkbox', {name: STRINGS.lobby.withRackLabel});
+    expect(withRackCheckbox).not.toBeChecked();
+    fireEvent.click(withRackCheckbox);
 
     expect(sendIntentSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1361,15 +1363,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         <LobbyScreen snapshot={makeSnapshot(false, 'manual')} />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Score Tracker · Manual \(Rack On\)/i)).toBeInTheDocument();
-    const roModeGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
-    expect(within(roModeGroup).getByRole('radio', {name: /Score Tracker/i})).toBeDisabled();
-    const roRackGroup = screen.getByRole('radiogroup', {name: /^Rack$/i});
-    expect(within(roRackGroup).getByRole('radio', {name: /^On$/i})).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    expect(within(roRackGroup).getByRole('radio', {name: /^On$/i})).toBeDisabled();
+    expect(screen.getByText(STRINGS.lobby.modeScoreTracker)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Toggle mode:/i})).toBeDisabled();
+    const roWithRack = screen.getByRole('checkbox', {name: STRINGS.lobby.withRackLabel});
+    expect(roWithRack).toBeChecked();
+    expect(roWithRack).toBeDisabled();
     vi.unstubAllGlobals();
   });
 
@@ -1965,11 +1963,10 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       'data-lobby-theme',
       'score-tracker',
     );
-    expect(screen.getByRole('radiogroup', {name: /^Rack$/i})).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', {name: STRINGS.lobby.withRackLabel})).toBeInTheDocument();
 
-    const modeGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
-    const fullGameBtn = within(modeGroup).getByRole('radio', {name: /Full Game/i});
-    fireEvent.click(fullGameBtn);
+    const toggleModeBtn = screen.getByRole('button', {name: /Toggle mode: currently Score Tracker/i});
+    fireEvent.click(toggleModeBtn);
     expect(sendIntentSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'UPDATE_SETTINGS',
@@ -1992,24 +1989,21 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       'data-lobby-theme',
       'full-game',
     );
-    expect(screen.getByText(/Full Game · Auto Deal/i)).toBeInTheDocument();
-    expect(screen.queryByRole('radiogroup', {name: /^Rack$/i})).not.toBeInTheDocument();
+    expect(screen.getByText(STRINGS.lobby.modeFullGame)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('checkbox', {name: STRINGS.lobby.withRackLabel}),
+    ).not.toBeInTheDocument();
     unmount();
 
-    // Single-Device uses identical unified LobbyScreen distribution toggle (Score Tracker + Rack On/Off + Full Game)
+    // Single-Device uses identical unified LobbyScreen standalone Distribution tile
     useAppStore.getState().clearLocalGame();
     useAppStore.getState().resetLocalLobby();
     render(<LocalGameScreen />);
-    const localModeGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
-    expect(within(localModeGroup).getByRole('radio', {name: /Score Tracker/i})).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    expect(within(localModeGroup).getByRole('radio', {name: /Full Game/i})).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
-    expect(screen.getByRole('radiogroup', {name: /^Rack$/i})).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.lobby.modeScoreTracker)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', {name: STRINGS.lobby.withRackLabel})).not.toBeChecked();
+    expect(
+      screen.getByRole('button', {name: /Toggle mode: currently Score Tracker/i}),
+    ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -2206,12 +2200,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const getRandomValuesSpy = vi.spyOn(window.crypto, 'getRandomValues');
 
     const {unmount} = render(<LocalGameScreen />);
-    const distGroup = screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i});
-    expect(within(distGroup).getByRole('radio', {name: /Score Tracker/i})).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    fireEvent.click(within(distGroup).getByRole('radio', {name: /Full Game/i}));
+    expect(screen.getByText(STRINGS.lobby.modeScoreTracker)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Toggle mode: currently Score Tracker/i}));
     fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
 
     const startState = useAppStore.getState().localGame!;
@@ -2391,9 +2381,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     useAppStore.getState().resetLocalLobby();
     const autoRender = render(<LocalGameScreen />);
     fireEvent.click(
-      within(screen.getByRole('radiogroup', {name: /Tile Distribution Mode/i})).getByRole('radio', {
-        name: /Full Game/i,
-      }),
+      screen.getByRole('button', {name: /Toggle mode: currently Score Tracker/i}),
     );
     fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
     const autoCurtain = screen.getByRole('region', {name: /privacy curtain/i});
@@ -3019,7 +3007,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       </MemoryRouter>,
     );
     const homeNav = screen.getByRole('navigation', {name: /Home navigation/i});
-    expect(within(homeNav).getByRole('button', {name: 'Play'})).toBeInTheDocument();
+    expect(within(homeNav).getByRole('button', {name: 'Create'})).toBeInTheDocument();
     expect(within(homeNav).getByRole('button', {name: 'Join'})).toBeInTheDocument();
     expect(within(homeNav).getByRole('button', {name: 'Tile Sets'})).toBeInTheDocument();
     expect(within(homeNav).getByRole('button', {name: 'Words'})).toBeInTheDocument();
@@ -3067,6 +3055,17 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ]);
     singleRender.unmount();
 
+    // 2b. HomeScreen displays Rejoin active game (X players • Turn N) on Single-Device tile when active
+    const rejoinHome = render(
+      <MemoryRouter initialEntries={['/']}>
+        <HomeScreen />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole('link', {name: 'Rejoin active game (3 players • Turn 1)'}),
+    ).toBeInTheDocument();
+    rejoinHome.unmount();
+
     // 3. Multi-Device Lobby uses same LobbyScreen UI with ADD_LOCAL_PLAYER, REMOVE_LOCAL_PLAYER, and combined Turn Order
     const sendIntentSpy = vi.fn().mockResolvedValue({ok: true});
     useAppStore.setState({sendIntent: sendIntentSpy} as Partial<
@@ -3096,7 +3095,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     );
 
     expect(screen.getByText('Multi-Device')).toBeInTheDocument();
-    expect(screen.getByText('MULTI')).toBeInTheDocument();
+    expect(screen.getAllByText('MULTI').length).toBeGreaterThan(0);
     expect(screen.getByText('1')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('New player name'), {target: {value: 'Guest 2'}});

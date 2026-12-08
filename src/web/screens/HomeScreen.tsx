@@ -36,7 +36,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const {createRoom, joinRoom, actionError, clearActionError} = useAppStore();
+  const {localGame, createRoom, joinRoom, actionError, clearActionError} = useAppStore();
+  const hasActiveLocalGame = Boolean(localGame && localGame.status !== 'finished');
+  const singleDeviceLabel =
+    hasActiveLocalGame && localGame
+      ? STRINGS.home.offlineRejoinAction(localGame.players.length, localGame.turnNumber)
+      : STRINGS.home.offlineAction;
 
   const [createName, setCreateName] = useState('');
   const [playingToo, setPlayingToo] = useState(false);
@@ -234,7 +239,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <div className="pt-2 border-t border-[#4d3320]/70 flex flex-col gap-1.5">
                 <Link
                   to="/single"
-                  aria-label="Open Single-Device Lobby"
+                  aria-label={singleDeviceLabel}
                   className="flex items-center justify-between rounded-xl border border-[#5c3e27] bg-[#24170f] p-2.5 hover:border-emerald-500 transition-colors cursor-pointer text-left group"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -243,8 +248,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       <div className="text-xs font-bold text-white truncate">
                         {STRINGS.home.offlineTitle}
                       </div>
-                      <div className="text-[10px] text-[#a89078] truncate">
-                        {STRINGS.home.offlineAction}
+                      <div
+                        className={`text-[10px] truncate ${
+                          hasActiveLocalGame ? 'font-semibold text-emerald-300' : 'text-[#a89078]'
+                        }`}
+                      >
+                        {singleDeviceLabel}
                       </div>
                     </div>
                   </div>
@@ -381,8 +390,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onClick={() => scrollToIndex(idx)}
               className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition-all cursor-pointer ${
                 isActive
-                  ? 'border-[#523927] bg-[#24170f] text-[#a89078] hover:text-[#f4ebd0]'
-                  : 'border-emerald-500 bg-emerald-800 text-white shadow-md'
+                  ? 'border-emerald-500 bg-emerald-800 text-white shadow-md'
+                  : 'border-[#523927] bg-[#24170f] text-[#a89078] hover:text-[#f4ebd0]'
               }`}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}

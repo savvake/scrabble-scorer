@@ -14,6 +14,7 @@ function AppShell() {
   const location = useLocation();
   const localGame = useAppStore((s) => s.localGame);
   const room = useAppStore((s) => s.room);
+  const kickedReason = useAppStore((s) => s.kickedReason);
 
   const isLocalActive =
     (location.pathname.startsWith('/single') || location.pathname.startsWith('/local')) &&
@@ -24,19 +25,23 @@ function AppShell() {
   const isPreview = location.pathname === '/preview' || location.pathname === '/preview2';
 
   const isInGame = isLocalActive || isRoomActive;
+  const isLobby =
+    ((location.pathname.startsWith('/single') || location.pathname.startsWith('/local')) &&
+      !localGame) ||
+    (location.pathname.startsWith('/r/') && !room?.game && !kickedReason);
   const isHomeHub =
     location.pathname === '/' ||
     location.pathname === '/tilesets' ||
     location.pathname === '/dictionaries';
-  const lockViewport = isInGame || isPreview || isHomeHub;
+  const lockViewport = isInGame || isPreview || isHomeHub || isLobby;
 
   return (
     <div
       className={
         lockViewport
-          ? `h-dvh overflow-hidden flex flex-col bg-amber-100 text-[#f4ebd0] ${
-              isInGame ? 'game-mode' : ''
-            }`
+          ? `fixed inset-0 h-dvh overflow-hidden overscroll-none flex flex-col ${
+              isLobby ? 'bg-slate-50 text-slate-900' : 'bg-amber-100 text-[#f4ebd0]'
+            } ${isInGame ? 'game-mode' : ''}`
           : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
       }
     >
