@@ -220,7 +220,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     value={createName}
                     onChange={(e) => setCreateName(e.target.value)}
                     placeholder="e.g. Host Tablet"
-                    className="mt-1 w-full min-h-[38px] rounded-xl border border-[#5c3e27] bg-[#1a110a] px-3 text-xs text-white placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
+                    className="mt-1 w-full min-h-[38px] rounded-xl bg-amber-100 px-3 text-xs text-slate-900 placeholder-[#88705c] focus:border-emerald-500 focus:outline-none shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)]"
                   />
                 </label>
 
@@ -240,24 +240,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <Link
                   to="/single"
                   aria-label={singleDeviceLabel}
-                  className="flex items-center justify-between rounded-xl border border-[#5c3e27] bg-[#24170f] p-2.5 hover:border-emerald-500 transition-colors cursor-pointer text-left group"
+                  className="flex items-center justify-between rounded-xl border border-[#5c3e27] bg-emerald-800 p-2.5 hover:border-emerald-500 hover:bg-emerald-700 transition-colors cursor-pointer text-left group"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <Smartphone className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-white truncate">
                         {STRINGS.home.offlineTitle}
                       </div>
                       <div
                         className={`text-[10px] truncate ${
-                          hasActiveLocalGame ? 'font-semibold text-emerald-300' : 'text-[#a89078]'
+                          hasActiveLocalGame ? 'font-semibold text-amber-300' : 'text-[#a89078]'
                         }`}
                       >
                         {singleDeviceLabel}
                       </div>
                     </div>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#a89078] group-hover:text-emerald-400 shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 text-emerald-200 group-hover:text-emerald-400 shrink-0" />
                 </Link>
               </div>
             </div>
@@ -304,7 +304,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                     placeholder="ABCDE"
-                    className="mt-1 w-full min-h-[38px] rounded-xl border border-[#5c3e27] bg-[#1a110a] px-3 font-mono text-sm tracking-widest uppercase text-white placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
+                    className="mt-1 w-full min-h-[38px] rounded-xl bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] px-3 font-mono text-sm tracking-widest uppercase text-white placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
                   />
                 </label>
 
@@ -317,7 +317,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     value={joinName}
                     onChange={(e) => setJoinName(e.target.value)}
                     placeholder="e.g. Maya"
-                    className="mt-1 w-full min-h-[38px] rounded-xl border border-[#5c3e27] bg-[#1a110a] px-3 text-xs text-white placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
+                    className="mt-1 w-full min-h-[38px] rounded-xl bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] px-3 text-xs text-white placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
                   />
                 </label>
               </div>
@@ -326,7 +326,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <label className="block text-[11px] font-semibold text-[#a89078] mb-1">
                   Join Role
                 </label>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#5c3e27] bg-[#1a110a] p-1">
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] p-1">
                   <button
                     type="button"
                     onClick={() => setJoinRole('player')}
@@ -390,8 +390,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onClick={() => scrollToIndex(idx)}
               className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition-all cursor-pointer ${
                 isActive
-                  ? 'border-emerald-500 bg-emerald-800 text-white shadow-md'
-                  : 'border-[#523927] bg-[#24170f] text-[#a89078] hover:text-[#f4ebd0]'
+                  ? ' border-[#5c3e27] bg-[#1a110a] text-white shadow-md'
+                  : 'border-amber-300 bg-amber-100 text-[#a89078] hover:text-[#f4ebd0] hover:bg-[#382518]/95'
               }`}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
