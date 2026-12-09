@@ -308,7 +308,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                     placeholder="ABCDE"
-                    className="mt-1 w-full min-h-[38px] rounded-xl bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] px-3 font-mono text-sm tracking-widest uppercase text-white placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
+                    className="mt-1 w-full min-h-[38px] rounded-xl bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] px-3 font-mono text-sm tracking-widest uppercase text-slate-900 placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
                   />
                 </label>
 
@@ -321,7 +321,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     value={joinName}
                     onChange={(e) => setJoinName(e.target.value)}
                     placeholder="e.g. Maya"
-                    className="mt-1 w-full min-h-[38px] rounded-xl bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] px-3 text-xs text-white placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
+                    className="mt-1 w-full min-h-[38px] rounded-xl bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] px-3 text-xs text-slate-900 placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
                   />
                 </label>
               </div>

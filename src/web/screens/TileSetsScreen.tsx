@@ -346,7 +346,7 @@ export const TileSetsLibraryScreen: React.FC = () => {
                 </Link>
                 <div className="flex items-center gap-1 shrink-0 text-[10px]">
                   {ts.builtIn ? (
-                    <span className="rounded bg-amber-800 border border-amber-100 px-1.5 py-0.5 text-white font-semibold">
+                    <span className="rounded bg-amber-800 border border-amber-500 px-1.5 py-0.5 text-white font-semibold">
                       {STRINGS.tileSets.builtIn}
                     </span>
                   ) : (
@@ -385,7 +385,7 @@ export const TileSetsLibraryScreen: React.FC = () => {
 
                 <Link
                   to={`/tilesets/${ts.id}`}
-                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-[#1a110a] bg-[#5c3e27] px-2 text-[10px] font-semibold text-[#f4ebd0] hover:bg-[#2e1d13]"
+                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-emerald-600 bg-emerald-700 px-2 text-[10px] font-semibold text-white hover:bg-emerald-600"
                 >
                   <Edit3 className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>{ts.canEdit ? STRINGS.tileSets.edit : 'View'}</span>
@@ -394,7 +394,7 @@ export const TileSetsLibraryScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleDuplicate(ts.id)}
-                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-[#1a110a] bg-[#5c3e27] px-2 text-[10px] font-semibold text-[#f4ebd0] hover:bg-[#2e1d13] cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-emerald-600 bg-emerald-700 px-2 text-[10px] font-semibold text-white hover:bg-emerald-600 cursor-pointer"
                 >
                   <Copy className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>{STRINGS.tileSets.duplicate}</span>
@@ -403,7 +403,7 @@ export const TileSetsLibraryScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleExport(ts.id)}
-                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-[#1a110a] bg-[#5c3e27] px-2 text-[10px] font-semibold text-[#f4ebd0] hover:bg-[#2e1d13] cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-[28px] rounded-lg border border-emerald-600 bg-emerald-700 px-2 text-[10px] font-semibold text-white hover:bg-emerald-600 cursor-pointer"
                 >
                   <Upload className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>Export</span>

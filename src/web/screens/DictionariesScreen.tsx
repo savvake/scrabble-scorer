@@ -420,7 +420,7 @@ export const DictionariesScreen: React.FC = () => {
                   setQuickResult(null);
                 }}
                 aria-label="Target dictionary"
-                className="w-1/2 min-h-[34px] rounded-lg border border-[#5c3e27] bg-[#1a110a] px-2 text-xs text-[#f4ebd0] focus:border-emerald-500 focus:outline-none truncate"
+                className="w-1/2 min-h-[34px] rounded-lg border border-[#5c3e27] bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] text-slate-900 italic px-2 text-xs focus:border-emerald-500 focus:outline-none truncate"
               >
                 {dictionaries.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -438,7 +438,7 @@ export const DictionariesScreen: React.FC = () => {
                   }}
                   placeholder={STRINGS.dictionaries.testWordPlaceholder}
                   aria-label="Test word"
-                  className="flex-1 min-w-0 min-h-[34px] rounded-lg border border-[#5c3e27] bg-[#1a110a] px-2 text-xs text-white uppercase placeholder-[#88705c] focus:border-emerald-500 focus:outline-none font-mono"
+                  className="flex-1 min-w-0 min-h-[34px] rounded-lg border border-[#5c3e27] bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] text-slate-900 px-2 text-xs uppercase placeholder-[#88705c] focus:border-emerald-500 focus:outline-none font-mono"
                 />
                 <button
                   type="submit"
@@ -454,14 +454,14 @@ export const DictionariesScreen: React.FC = () => {
               <div
                 className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 ${
                   quickResult.valid
-                    ? 'border-emerald-700 bg-emerald-950/80 text-emerald-200'
-                    : 'border-red-700 bg-red-950/80 text-red-200'
+                    ? 'border-emerald-700 bg-emerald-400 text-emerald-900'
+                    : 'border-red-700 bg-red-500 text-white'
                 }`}
               >
                 {quickResult.valid ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-900 shrink-0" />
                 ) : (
-                  <XCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                  <XCircle className="w-3.5 h-3.5 text-white shrink-0" />
                 )}
                 <span>
                   <bdi>{quickResult.normalized}</bdi>:{' '}
@@ -508,7 +508,7 @@ export const DictionariesScreen: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={STRINGS.dictionaries.searchPlaceholder}
                   aria-label={STRINGS.dictionaries.searchPlaceholder}
-                  className="w-full min-h-[30px] rounded-lg border border-[#5c3e27] bg-[#1a110a] ps-7 pe-2 text-xs text-[#f4ebd0] placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
+                  className="w-full min-h-[30px] rounded-lg border border-[#5c3e27] bg-amber-100 shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] text-slate-900 ps-7 pe-2 text-xs placeholder-[#88705c] focus:border-emerald-500 focus:outline-none"
                 />
               </div>
               {locales.length > 1 && (
@@ -553,7 +553,7 @@ export const DictionariesScreen: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-1 shrink-0 text-[10px]">
                         {dict.builtIn ? (
-                          <span className="rounded bg-emerald-950/80 border border-emerald-700 px-1.5 py-0.5 text-emerald-300 font-semibold">
+                          <span className="rounded bg-amber-800 border border-amber-500 px-1.5 py-0.5 text-white font-semibold">
                             {STRINGS.dictionaries.builtIn}
                           </span>
                         ) : (
