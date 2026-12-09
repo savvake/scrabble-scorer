@@ -5,10 +5,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  DoorOpen,
   FileUp,
   Flag,
   History,
+  Home,
   Layers,
+  ListOrdered,
   Pause,
   Play,
   RefreshCw,
@@ -21,6 +24,7 @@ import {
   Trash2,
   Trophy,
   UserMinus,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -140,6 +144,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
   const [parseError, setParseError] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(() => !seedGame);
   const [dragOver, setDragOver] = useState(false);
+  const [logDrawerOpen, setLogDrawerOpen] = useState(false);
   const [archivedEntries, setArchivedEntries] = useState<ArchivedReplayEntry[]>(() =>
     loadArchivedReplays(),
   );
@@ -271,22 +276,11 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
 
   const renderHeaderSummary = () => {
     if (!timeline) return null;
-    const playersText = timeline.game.players.map((p) => p.name).join(', ');
-    const tileSetName = timeline.game.settings.tileSet.name;
+    const playersText = timeline.game.players.map((p) => p.name).join(' vs ');
     return (
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-        <span className="font-semibold text-slate-800">
-          <bdi>{playersText}</bdi>
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          <bdi>{tileSetName}</bdi>
-        </span>
-        <span aria-hidden="true">·</span>
-        <span className="font-mono tabular-nums">
-          {timeline.game.turnNumber} turns · {steps.length} events
-        </span>
-      </div>
+      <span className="hidden sm:inline text-xs text-slate-500 truncate">
+        · <bdi>{playersText}</bdi> ({timeline.game.turnNumber} turns · {steps.length} events)
+      </span>
     );
   };
 
@@ -302,59 +296,218 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
     return g.players;
   }, [activeStep]);
 
+  const renderTimelineEvents = (onSelectStep?: () => void) => (
+    <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
+      {steps.map((s) => {
+        const isActive = s.index === clampedStepIndex;
+        const dimmed = s.banner.isUndoneLater || s.banner.isRetractedLater;
+        return (
+          <button
+            key={`${s.seq}-${s.index}`}
+            ref={isActive ? activeRowRef : undefined}
+            type="button"
+            onClick={() => {
+              setIsPlaying(false);
+              setCurrentStep(s.index);
+              onSelectStep?.();
+            }}
+            aria-current={isActive ? 'step' : undefined}
+            className={`w-full text-start px-3 py-2 flex items-start justify-between gap-2.5 transition-colors cursor-pointer ${
+              isActive
+                ? 'bg-emerald-50 ring-1 ring-inset ring-emerald-700'
+                : 'hover:bg-slate-50'
+            } ${dimmed && !isActive ? 'opacity-65' : ''}`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="font-mono tabular-nums text-slate-500">
+                  #{s.seq}
+                </span>
+                <span className="font-bold text-slate-900">{s.banner.badge}</span>
+              </div>
+              <div
+                className={`mt-0.5 text-xs text-slate-700 truncate ${
+                  dimmed ? 'line-through' : ''
+                }`}
+              >
+                {s.banner.actorName && (
+                  <>
+                    <bdi>{s.banner.actorName}</bdi>{' '}
+                  </>
+                )}
+                <span>{s.banner.headline}</span>
+                {s.banner.words && s.banner.words.length > 0 && (
+                  <span dir={s.game.settings.tileSet.direction} className="ms-1 font-semibold">
+                    ({s.banner.words.map((w) => w.text).join(', ')})
+                  </span>
+                )}
+              </div>
+            </div>
+            {s.banner.scoreDelta !== undefined && s.banner.scoreDelta !== 0 && (
+              <span
+                className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
+                  s.banner.scoreDelta > 0 ? 'text-emerald-800' : 'text-rose-700'
+                }`}
+              >
+                {s.banner.scoreDelta > 0
+                  ? `+${s.banner.scoreDelta}`
+                  : s.banner.scoreDelta}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderStandingsStrip = () => {
+    if (!activeStep) return null;
+    return (
+      <div className="shrink-0 flex items-center justify-between gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border border-slate-200 bg-white/95 shadow-xs overflow-x-auto scrollbar-none mb-1">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none min-w-0">
+          {standingsPlayers.map((p, idx) => {
+            const score = activeStep.game.scores[p.id] ?? 0;
+            const delta = activeStep.scoreDeltas[p.id] ?? 0;
+            const isAbandoned = (activeStep.game.abandonedPlayerIds ?? []).includes(p.id);
+            const activeTurnPlayer = activeStep.game.players[activeStep.game.turnIndex];
+            const isNextTurn =
+              (activeStep.game.status === 'in_progress' ||
+                activeStep.game.status === 'paused') &&
+              activeTurnPlayer?.id === p.id &&
+              !isAbandoned;
+            const rank = activeStep.game.result?.ranking.find(
+              (r) => r.playerId === p.id,
+            )?.rank;
+
+            return (
+              <React.Fragment key={p.id}>
+                {idx > 0 && (
+                  <span className="text-slate-300 text-xs shrink-0 select-none" aria-hidden="true">
+                    |
+                  </span>
+                )}
+                <div
+                  className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-xs shrink-0 ${
+                    isNextTurn
+                      ? 'bg-emerald-50 ring-1 ring-emerald-600/40 font-semibold'
+                      : isAbandoned
+                      ? 'opacity-60 bg-slate-50'
+                      : ''
+                  }`}
+                >
+                  {rank !== undefined && (
+                    <span className="font-mono tabular-nums text-[11px] font-bold text-slate-500 shrink-0">
+                      #{rank}
+                    </span>
+                  )}
+                  <span
+                    className="w-2.5 h-2.5 rounded-xs shrink-0"
+                    style={{backgroundColor: p.color}}
+                    aria-hidden="true"
+                  />
+                  <span className="font-medium text-slate-900 truncate max-w-[85px] sm:max-w-[120px]">
+                    <bdi>{p.name}</bdi>
+                  </span>
+                  {delta !== 0 && (
+                    <span
+                      className={`font-mono tabular-nums text-[11px] font-bold shrink-0 ${
+                        delta > 0 ? 'text-emerald-700' : 'text-rose-700'
+                      }`}
+                    >
+                      {delta > 0 ? `+${delta}` : delta}
+                    </span>
+                  )}
+                  <span className="font-mono tabular-nums font-bold text-slate-950 shrink-0">
+                    {score}
+                  </span>
+                  {isNextTurn && (
+                    <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider shrink-0 bg-emerald-100/70 px-1 rounded-xs">
+                      {STRINGS.replay.activeTurnTag}
+                    </span>
+                  )}
+                  {isAbandoned && (
+                    <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider shrink-0 bg-rose-100/70 px-1 rounded-xs">
+                      {STRINGS.replay.abandonedTag}
+                    </span>
+                  )}
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+        <span className="text-[11px] font-medium text-slate-500 capitalize shrink-0 ml-1 hidden xs:inline">
+          {activeStep.game.status.replace('_', ' ')}
+        </span>
+      </div>
+    );
+  };
+
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-5 sm:py-7 flex flex-col gap-4 text-slate-900">
-      {/* Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
+    <main className="h-full w-full max-w-7xl mx-auto flex flex-col overflow-hidden p-1.5 sm:p-2 lg:p-3 text-slate-900 select-none">
+      {/* Top Bar - Minimal & compact, icon buttons only */}
+      <header className="h-9 sm:h-10 shrink-0 flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5 sm:pb-2">
+        <div className="flex items-center gap-1.5 min-w-0">
           {returnTo && returnTo !== '/?card=replay' ? (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <Link
                 to={returnTo}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                title={STRINGS.replay.backToResults}
+                aria-label={STRINGS.replay.backToResults}
+                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
               >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span>{STRINGS.replay.backToResults}</span>
+                <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                <span className="sr-only">{STRINGS.replay.backToResults}</span>
               </Link>
               <Link
                 to={lobbyPath ?? (returnTo.startsWith('/r/') ? returnTo : '/local/lobby')}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                title={STRINGS.replay.backToLobby}
+                aria-label={STRINGS.replay.backToLobby}
+                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
               >
-                <span>{STRINGS.replay.backToLobby}</span>
+                <DoorOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                <span className="sr-only">{STRINGS.replay.backToLobby}</span>
               </Link>
               <Link
                 to="/"
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                title={STRINGS.replay.backHome}
+                aria-label={STRINGS.replay.backHome}
+                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
               >
-                <span>{STRINGS.replay.backHome}</span>
+                <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                <span className="sr-only">{STRINGS.replay.backHome}</span>
               </Link>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <Link
                 to="/?card=replay"
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                title={STRINGS.replay.backToReplays}
+                aria-label={STRINGS.replay.backToReplays}
+                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
               >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span>{STRINGS.replay.backToReplays}</span>
+                <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                <span className="sr-only">{STRINGS.replay.backToReplays}</span>
               </Link>
               <Link
                 to="/"
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                title={STRINGS.replay.backHome}
+                aria-label={STRINGS.replay.backHome}
+                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
               >
-                <span>{STRINGS.replay.backHome}</span>
+                <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                <span className="sr-only">{STRINGS.replay.backHome}</span>
               </Link>
             </div>
           )}
-          <div className="min-w-0">
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-950 truncate">
+          <div className="min-w-0 flex items-baseline gap-1.5 truncate">
+            <h1 className="font-display text-sm sm:text-base font-bold text-slate-950 truncate shrink-0">
               {STRINGS.replay.title}
             </h1>
             {!showPicker && renderHeaderSummary()}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <input
             ref={fileInputRef}
             type="file"
@@ -371,23 +524,29 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
           />
           <button
             type="button"
+            title="Import Replay File"
+            aria-label="Import Replay File"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 cursor-pointer shrink-0"
           >
-            <FileUp className="w-4 h-4" aria-hidden="true" />
-            <span>{STRINGS.replay.openJson}</span>
+            <FileUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+            <span className="sr-only">Import Replay File</span>
           </button>
           {timeline && (
             <button
               type="button"
+              title={showPicker ? 'Back to Replay' : STRINGS.replay.switchGame}
+              aria-label={showPicker ? 'Back to Replay' : STRINGS.replay.switchGame}
               onClick={() => {
                 setArchivedEntries(loadArchivedReplays());
                 setShowPicker((prev) => !prev);
               }}
-              className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
             >
-              <History className="w-4 h-4" aria-hidden="true" />
-              <span>{showPicker ? 'Back to Replay' : STRINGS.replay.switchGame}</span>
+              <History className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+              <span className="sr-only">
+                {showPicker ? 'Back to Replay' : STRINGS.replay.switchGame}
+              </span>
             </button>
           )}
         </div>
@@ -396,13 +555,13 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
       {parseError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900"
+          className="shrink-0 flex items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-900 mt-1 mb-1"
         >
           <span>{parseError}</span>
           <button
             type="button"
             onClick={() => setParseError(null)}
-            className="text-xs font-semibold underline cursor-pointer shrink-0 min-h-[36px] px-2"
+            className="font-semibold underline cursor-pointer shrink-0 min-h-[30px] px-1"
           >
             Dismiss
           </button>
@@ -411,212 +570,224 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
 
       {/* Source Picker View */}
       {showPicker || !activeStep ? (
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              const file = e.dataTransfer.files?.[0];
-              if (file) {
-                void handleFile(file);
-              }
-            }}
-            className={`lg:col-span-5 rounded-xl border-2 border-dashed p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-4 transition-colors ${
-              dragOver
-                ? 'border-emerald-700 bg-emerald-50/70'
-                : 'border-slate-300 bg-white'
-            }`}
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <FileUp className="w-6 h-6" aria-hidden="true" />
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="font-display text-lg font-bold text-slate-950">
-                {STRINGS.replay.emptyTitle}
-              </h2>
-              <p className="text-sm text-slate-600 max-w-sm">
-                {STRINGS.replay.dropHint}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 min-h-[44px] rounded-lg bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
+        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 pt-2">
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) {
+                  void handleFile(file);
+                }
+              }}
+              className={`lg:col-span-5 rounded-xl border-2 border-dashed p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-4 transition-colors ${
+                dragOver
+                  ? 'border-emerald-700 bg-emerald-50/70'
+                  : 'border-slate-300 bg-white'
+              }`}
             >
-              <FileUp className="w-4 h-4" aria-hidden="true" />
-              <span>{STRINGS.replay.openJson}</span>
-            </button>
-          </div>
-
-          <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-              <h2 className="font-display text-sm font-bold text-slate-900">
-                {STRINGS.replay.savedGamesTitle}
-              </h2>
-              <span className="text-xs text-slate-500 tabular-nums">
-                {archivedEntries.length} saved
-              </span>
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <FileUp className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="font-display text-lg font-bold text-slate-950">
+                  {STRINGS.replay.emptyTitle}
+                </h2>
+                <p className="text-sm text-slate-600 max-w-sm">
+                  {STRINGS.replay.dropHint}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 min-h-[44px] rounded-lg bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <FileUp className="w-4 h-4" aria-hidden="true" />
+                <span>{STRINGS.replay.openJson}</span>
+              </button>
             </div>
 
-            {archivedEntries.length === 0 ? (
-              <div className="px-4 py-8 text-center text-sm text-slate-500">
-                {STRINGS.replay.savedGamesEmpty}
-              </div>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {archivedEntries.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="font-semibold text-sm text-slate-950 truncate">
-                        <bdi>{entry.playerNames.join(', ')}</bdi>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums">
-                        {entry.winnerName && (
-                          <span>
-                            Winner: <strong className="text-emerald-900"><bdi>{entry.winnerName}</bdi></strong>
-                            {entry.topScore !== null ? ` (${entry.topScore} pts)` : ''}
-                          </span>
-                        )}
-                        {entry.winnerName && <span aria-hidden="true">·</span>}
-                        <span><bdi>{entry.tileSetName}</bdi></span>
-                        <span aria-hidden="true">·</span>
-                        <span>{entry.turnCount} turns</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{formatShortDate(entry.savedAtMs)}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => loadGameIntoReplay(entry.game)}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{STRINGS.replay.replaySavedAction}</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`${STRINGS.replay.deleteSavedAction} ${entry.playerNames.join(', ')}`}
-                        onClick={() => setArchivedEntries(deleteArchivedReplay(entry.id))}
-                        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-700 hover:border-rose-300 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-      ) : (
-        /* Active Replay Workspace */
-        <div className="flex flex-col gap-4">
-          {/* Prominent Event Notification Banner */}
-          <section
-            data-testid="replay-event-banner"
-            role="status"
-            aria-live="polite"
-            className={`rounded-xl border px-4 py-3.5 transition-colors ${BANNER_STYLES[activeStep.banner.severity]}`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-              <div className="flex flex-wrap items-center gap-2">
-                {renderCategoryIcon(activeStep.banner.category)}
-                <span
-                  className={`rounded px-2 py-0.5 text-xs font-bold ${BADGE_STYLES[activeStep.banner.severity]}`}
-                >
-                  {activeStep.banner.badge}
+            <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                <h2 className="font-display text-sm font-bold text-slate-900">
+                  {STRINGS.replay.savedGamesTitle}
+                </h2>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  {archivedEntries.length} saved
                 </span>
-                <span className="font-mono text-xs tabular-nums opacity-75">
-                  #{activeStep.seq}
-                </span>
-                {activeStep.banner.isHostOverride && (
-                  <span className="text-xs font-semibold underline decoration-dotted">
-                    {STRINGS.replay.hostOverrideTag}
-                  </span>
-                )}
-                {activeStep.banner.isUndoneLater && (
-                  <span className="text-xs font-semibold text-amber-900">
-                    ({STRINGS.replay.undoneLaterTag})
-                  </span>
-                )}
-                {activeStep.banner.isRetractedLater && (
-                  <span className="text-xs font-semibold text-rose-900">
-                    ({STRINGS.replay.retractedLaterTag})
-                  </span>
-                )}
               </div>
-              <span className="font-mono text-xs tabular-nums opacity-75">
-                {STRINGS.replay.turnLabel(activeStep.game.turnNumber)}
-              </span>
-            </div>
 
-            <div className="text-base sm:text-lg font-bold leading-snug">
-              {activeStep.banner.actorName && (
-                <>
-                  <bdi>{activeStep.banner.actorName}</bdi>{' '}
-                </>
-              )}
-              <span>{activeStep.banner.headline}</span>
-              {activeStep.banner.words && activeStep.banner.words.length > 0 && (
-                <span
-                  dir={activeStep.game.settings.tileSet.direction}
-                  className="ms-2 inline-flex flex-wrap items-baseline gap-2"
-                >
-                  {activeStep.banner.words.map((w, idx) => (
-                    <span key={idx} className="inline-flex items-baseline gap-1 font-extrabold">
-                      {idx > 0 && <span aria-hidden="true">,</span>}
-                      <bdi>{w.text}</bdi>
-                      {w.score !== undefined && (
-                        <span className="font-mono text-xs tabular-nums font-semibold opacity-80">
-                          +{w.score}
-                        </span>
-                      )}
-                      {w.valid !== undefined && (
-                        <span className="text-xs font-semibold opacity-80">
-                          ({w.valid ? 'OK' : 'Invalid'})
-                        </span>
-                      )}
-                    </span>
+              {archivedEntries.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-500">
+                  {STRINGS.replay.savedGamesEmpty}
+                </div>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {archivedEntries.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="font-semibold text-sm text-slate-950 truncate">
+                          <bdi>{entry.playerNames.join(', ')}</bdi>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums">
+                          {entry.winnerName && (
+                            <span>
+                              Winner: <strong className="text-emerald-900"><bdi>{entry.winnerName}</bdi></strong>
+                              {entry.topScore !== null ? ` (${entry.topScore} pts)` : ''}
+                            </span>
+                          )}
+                          {entry.winnerName && <span aria-hidden="true">·</span>}
+                          <span><bdi>{entry.tileSetName}</bdi></span>
+                          <span aria-hidden="true">·</span>
+                          <span>{entry.turnCount} turns</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatShortDate(entry.savedAtMs)}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => loadGameIntoReplay(entry.game)}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{STRINGS.replay.replaySavedAction}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${STRINGS.replay.deleteSavedAction} ${entry.playerNames.join(', ')}`}
+                          onClick={() => setArchivedEntries(deleteArchivedReplay(entry.id))}
+                          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-700 hover:border-rose-300 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
                   ))}
-                </span>
+                </ul>
               )}
             </div>
-
-            {activeStep.banner.detail && (
-              <p className="mt-1 text-xs sm:text-sm font-medium opacity-85">
-                <bdi>{activeStep.banner.detail}</bdi>
-              </p>
-            )}
           </section>
+        </div>
+      ) : (
+        /* Active Replay Workspace - Scroll-Free Mobile Arena & Desktop Split */
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden pt-1">
+          <div className="lg:grid lg:grid-cols-12 lg:gap-4 h-full min-h-0 flex-1 flex flex-col overflow-hidden">
+            {/* Arena Column: Standings + Board + Banner + Transport */}
+            <section className="lg:col-span-8 flex flex-col h-full min-h-0 overflow-hidden">
+              {/* Standings Strip above board */}
+              {renderStandingsStrip()}
 
-          {/* Board + Transport Left, Standings + Chronological Log Right */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <section className="lg:col-span-7 flex flex-col gap-3">
-              <div className="w-full max-w-[600px] mx-auto lg:mx-0">
+              {/* Board Stage - dynamic flex container, fits exactly */}
+              <div className="flex-1 min-h-0 flex flex-col items-center justify-center overflow-hidden w-full relative mb-1">
                 <Board
                   game={activeStep.game}
                   draftTiles={[]}
                   cursor={null}
                   interactive={false}
+                  fitStage
                 />
               </div>
 
-              {/* Transport & Scrubber */}
+              {/* Prominent Event Notification Banner - positioned directly above bottom transport dock */}
+              <section
+                data-testid="replay-event-banner"
+                role="status"
+                aria-live="polite"
+                className={`shrink-0 rounded-xl border px-3 py-1.5 sm:py-2 transition-colors ${
+                  BANNER_STYLES[activeStep.banner.severity]
+                } shadow-xs mb-1.5`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-0.5">
+                  <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+                    {renderCategoryIcon(activeStep.banner.category)}
+                    <span
+                      className={`rounded px-1.5 py-0.2 text-[11px] font-bold shrink-0 ${
+                        BADGE_STYLES[activeStep.banner.severity]
+                      }`}
+                    >
+                      {activeStep.banner.badge}
+                    </span>
+                    <span className="font-mono text-xs tabular-nums opacity-75 shrink-0">
+                      #{activeStep.seq}
+                    </span>
+                    {activeStep.banner.isHostOverride && (
+                      <span className="text-xs font-semibold underline decoration-dotted shrink-0">
+                        {STRINGS.replay.hostOverrideTag}
+                      </span>
+                    )}
+                    {activeStep.banner.isUndoneLater && (
+                      <span className="text-xs font-semibold text-amber-900 shrink-0">
+                        ({STRINGS.replay.undoneLaterTag})
+                      </span>
+                    )}
+                    {activeStep.banner.isRetractedLater && (
+                      <span className="text-xs font-semibold text-rose-900 shrink-0">
+                        ({STRINGS.replay.retractedLaterTag})
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-mono text-xs tabular-nums opacity-75 shrink-0">
+                    {STRINGS.replay.turnLabel(activeStep.game.turnNumber)}
+                  </span>
+                </div>
+
+                <div className="text-sm sm:text-base font-bold leading-tight truncate">
+                  {activeStep.banner.actorName && (
+                    <>
+                      <bdi>{activeStep.banner.actorName}</bdi>{' '}
+                    </>
+                  )}
+                  <span>{activeStep.banner.headline}</span>
+                  {activeStep.banner.words && activeStep.banner.words.length > 0 && (
+                    <span
+                      dir={activeStep.game.settings.tileSet.direction}
+                      className="ms-2 inline-flex flex-wrap items-baseline gap-1.5"
+                    >
+                      {activeStep.banner.words.map((w, idx) => (
+                        <span key={idx} className="inline-flex items-baseline gap-1 font-extrabold">
+                          {idx > 0 && <span aria-hidden="true">,</span>}
+                          <bdi>{w.text}</bdi>
+                          {w.score !== undefined && (
+                            <span className="font-mono text-xs tabular-nums font-semibold opacity-80">
+                              +{w.score}
+                            </span>
+                          )}
+                          {w.valid !== undefined && (
+                            <span className="text-xs font-semibold opacity-80">
+                              ({w.valid ? 'OK' : 'Invalid'})
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </div>
+
+                {activeStep.banner.detail && (
+                  <p className="mt-0.5 text-xs font-medium opacity-85 truncate">
+                    <bdi>{activeStep.banner.detail}</bdi>
+                  </p>
+                )}
+              </section>
+
+              {/* Compact Bottom Transport Dock */}
               <div
                 data-testid="replay-transport"
-                className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col gap-3"
+                className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 sm:p-2.5 shadow-xs flex flex-col gap-1.5"
               >
-                <div className="flex items-center gap-3">
+                {/* Row 1: Scrubber + Step Counter + Mobile Timeline Drawer Button */}
+                <div className="flex items-center gap-2">
                   <input
                     type="range"
                     min={0}
@@ -627,15 +798,26 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                       setIsPlaying(false);
                       setCurrentStep(Number(e.target.value));
                     }}
-                    className="w-full accent-emerald-800 cursor-pointer"
+                    className="flex-1 accent-emerald-800 cursor-pointer h-4"
                   />
                   <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap shrink-0">
                     {STRINGS.replay.stepCounter(clampedStepIndex + 1, totalSteps)}
                   </span>
+                  <button
+                    type="button"
+                    aria-label={STRINGS.replay.timelineTitle}
+                    title={STRINGS.replay.timelineTitle}
+                    onClick={() => setLogDrawerOpen(true)}
+                    className="lg:hidden inline-flex items-center justify-center h-7 w-7 rounded-md border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer shrink-0"
+                  >
+                    <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="sr-only">{STRINGS.replay.timelineTitle}</span>
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                {/* Row 2: Transport Controls + Speed */}
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1 sm:gap-1.5">
                     <button
                       type="button"
                       aria-label={STRINGS.replay.firstStep}
@@ -645,9 +827,9 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                         setIsPlaying(false);
                         setCurrentStep(0);
                       }}
-                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      className="inline-flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer shrink-0"
                     >
-                      <SkipBack className="w-4 h-4" aria-hidden="true" />
+                      <SkipBack className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -658,26 +840,26 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                         setIsPlaying(false);
                         setCurrentStep((prev) => Math.max(0, prev - 1));
                       }}
-                      className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1 h-8 px-2 sm:h-9 sm:px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                      <span>Prev</span>
+                      <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                      <span className="hidden xs:inline">Prev</span>
                     </button>
                     <button
                       type="button"
                       aria-label={effectivePlaying ? STRINGS.replay.pause : STRINGS.replay.play}
                       disabled={totalSteps <= 1}
                       onClick={handleTogglePlay}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-lg bg-emerald-800 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 sm:h-9 sm:px-4 rounded-lg bg-emerald-800 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {effectivePlaying ? (
                         <>
-                          <Pause className="w-4 h-4" aria-hidden="true" />
+                          <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                           <span>{STRINGS.replay.pause}</span>
                         </>
                       ) : (
                         <>
-                          <Play className="w-4 h-4" aria-hidden="true" />
+                          <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                           <span>{STRINGS.replay.play}</span>
                         </>
                       )}
@@ -691,10 +873,10 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                         setIsPlaying(false);
                         setCurrentStep((prev) => Math.min(totalSteps - 1, prev + 1));
                       }}
-                      className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1 h-8 px-2 sm:h-9 sm:px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <span>Next</span>
-                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                      <span className="hidden xs:inline">Next</span>
+                      <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -705,9 +887,9 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                         setIsPlaying(false);
                         setCurrentStep(totalSteps - 1);
                       }}
-                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      className="inline-flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer shrink-0"
                     >
-                      <SkipForward className="w-4 h-4" aria-hidden="true" />
+                      <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                     </button>
                   </div>
 
@@ -715,7 +897,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                     type="button"
                     aria-label="Toggle playback speed"
                     onClick={() => setSpeedMultiplier((s) => (s === 1 ? 2 : 1))}
-                    className="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                    className="inline-flex items-center justify-center h-8 px-2.5 sm:h-9 sm:px-3 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
                   >
                     {speedMultiplier === 1 ? STRINGS.replay.speed1x : STRINGS.replay.speed2x}
                   </button>
@@ -723,89 +905,10 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
               </div>
             </section>
 
-            {/* Standings + Timeline List */}
-            <section className="lg:col-span-5 flex flex-col gap-4">
-              {/* Standings */}
-              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <div className="border-b border-slate-100 px-4 py-3 flex items-center justify-between">
-                  <h2 className="font-display text-sm font-bold text-slate-900">
-                    {STRINGS.replay.scoresTitle}
-                  </h2>
-                  <span className="text-xs text-slate-500 capitalize">
-                    {activeStep.game.status.replace('_', ' ')}
-                  </span>
-                </div>
-                <ul className="divide-y divide-slate-100">
-                  {standingsPlayers.map((p) => {
-                    const score = activeStep.game.scores[p.id] ?? 0;
-                    const delta = activeStep.scoreDeltas[p.id] ?? 0;
-                    const isAbandoned = (activeStep.game.abandonedPlayerIds ?? []).includes(p.id);
-                    const activeTurnPlayer = activeStep.game.players[activeStep.game.turnIndex];
-                    const isNextTurn =
-                      (activeStep.game.status === 'in_progress' ||
-                        activeStep.game.status === 'paused') &&
-                      activeTurnPlayer?.id === p.id &&
-                      !isAbandoned;
-                    const rank = activeStep.game.result?.ranking.find(
-                      (r) => r.playerId === p.id,
-                    )?.rank;
-
-                    return (
-                      <li
-                        key={p.id}
-                        className={`px-4 py-2.5 flex items-center justify-between gap-3 ${
-                          isNextTurn ? 'bg-emerald-50/60' : isAbandoned ? 'opacity-65 bg-slate-50' : ''
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {rank !== undefined && (
-                            <span className="font-mono tabular-nums text-xs font-bold text-slate-500 w-5 shrink-0">
-                              #{rank}
-                            </span>
-                          )}
-                          <span
-                            className="w-3 h-3 rounded-xs shrink-0"
-                            style={{backgroundColor: p.color}}
-                            aria-hidden="true"
-                          />
-                          <div className="min-w-0 flex flex-wrap items-baseline gap-x-2">
-                            <span className="text-sm font-semibold text-slate-950 truncate">
-                              <bdi>{p.name}</bdi>
-                            </span>
-                            {isNextTurn && (
-                              <span className="text-xs font-semibold text-emerald-800">
-                                {STRINGS.replay.activeTurnTag}
-                              </span>
-                            )}
-                            {isAbandoned && (
-                              <span className="text-xs font-semibold text-rose-700">
-                                {STRINGS.replay.abandonedTag}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-baseline gap-2 shrink-0 font-mono tabular-nums">
-                          {delta !== 0 && (
-                            <span
-                              className={`text-xs font-bold ${
-                                delta > 0 ? 'text-emerald-700' : 'text-rose-700'
-                              }`}
-                            >
-                              {delta > 0 ? `+${delta}` : delta}
-                            </span>
-                          )}
-                          <span className="text-base font-bold text-slate-950">{score}</span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-
-              {/* Chronological Events List */}
-              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <div className="border-b border-slate-100 px-4 py-3 flex items-center justify-between">
+            {/* Desktop Chronological Events List */}
+            <section className="hidden lg:flex lg:col-span-4 h-full min-h-0 flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 rounded-xl border border-slate-200 bg-white flex flex-col overflow-hidden">
+                <div className="border-b border-slate-100 px-3.5 py-2.5 flex items-center justify-between shrink-0">
                   <h2 className="font-display text-sm font-bold text-slate-900">
                     {STRINGS.replay.timelineTitle}
                   </h2>
@@ -813,70 +916,51 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                     {steps.length} events
                   </span>
                 </div>
-                <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
-                  {steps.map((s) => {
-                    const isActive = s.index === clampedStepIndex;
-                    const dimmed = s.banner.isUndoneLater || s.banner.isRetractedLater;
-                    return (
-                      <button
-                        key={`${s.seq}-${s.index}`}
-                        ref={isActive ? activeRowRef : undefined}
-                        type="button"
-                        onClick={() => {
-                          setIsPlaying(false);
-                          setCurrentStep(s.index);
-                        }}
-                        aria-current={isActive ? 'step' : undefined}
-                        className={`w-full text-start px-4 py-2.5 flex items-start justify-between gap-3 transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-emerald-50 ring-1 ring-inset ring-emerald-700'
-                            : 'hover:bg-slate-50'
-                        } ${dimmed && !isActive ? 'opacity-65' : ''}`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 text-xs">
-                            <span className="font-mono tabular-nums text-slate-500">
-                              #{s.seq}
-                            </span>
-                            <span className="font-bold text-slate-900">{s.banner.badge}</span>
-                          </div>
-                          <div
-                            className={`mt-0.5 text-xs text-slate-700 truncate ${
-                              dimmed ? 'line-through' : ''
-                            }`}
-                          >
-                            {s.banner.actorName && (
-                              <>
-                                <bdi>{s.banner.actorName}</bdi>{' '}
-                              </>
-                            )}
-                            <span>{s.banner.headline}</span>
-                            {s.banner.words && s.banner.words.length > 0 && (
-                              <span dir={s.game.settings.tileSet.direction} className="ms-1 font-semibold">
-                                ({s.banner.words.map((w) => w.text).join(', ')})
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {s.banner.scoreDelta !== undefined && s.banner.scoreDelta !== 0 && (
-                          <span
-                            className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
-                              s.banner.scoreDelta > 0 ? 'text-emerald-800' : 'text-rose-700'
-                            }`}
-                          >
-                            {s.banner.scoreDelta > 0
-                              ? `+${s.banner.scoreDelta}`
-                              : s.banner.scoreDelta}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                {renderTimelineEvents()}
               </div>
             </section>
           </div>
         </div>
+      )}
+
+      {/* Mobile Event Timeline Drawer */}
+      {logDrawerOpen && (
+        <>
+          <div
+            className="lg:hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-xs transition-opacity"
+            onClick={() => setLogDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={STRINGS.replay.timelineTitle}
+            className="lg:hidden fixed left-0 top-0 bottom-0 z-50 flex w-80 max-w-[85vw] flex-col border-r border-slate-300 bg-white shadow-2xl animate-in slide-in-from-left duration-200"
+          >
+            <div className="border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between shrink-0 bg-slate-50">
+              <div className="flex items-center gap-2">
+                <ListOrdered className="w-4 h-4 text-slate-700" aria-hidden="true" />
+                <h2 className="font-display text-sm font-bold text-slate-900">
+                  {STRINGS.replay.timelineTitle}
+                </h2>
+                <span className="text-xs text-slate-500 tabular-nums font-mono">
+                  ({steps.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLogDrawerOpen(false)}
+                aria-label="Close event timeline"
+                className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              {renderTimelineEvents(() => setLogDrawerOpen(false))}
+            </div>
+          </aside>
+        </>
       )}
     </main>
   );

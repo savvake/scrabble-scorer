@@ -4819,6 +4819,67 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByText(STRINGS.replay.savedGamesEmpty)).toBeInTheDocument();
   });
 
+  it('REPLAY-2 Mobile Scroll-Free Layout: renders compact icon header, prominent standings, fitStage board, banner above bottom dock, and opens/closes mobile LogDrawer', () => {
+    let g = makeGame('none', 10_000);
+    const m1 = playMoveCommand(
+      g,
+      'p1',
+      [
+        {r: 7, c: 7, symbol: 'O', blank: false},
+        {r: 7, c: 8, symbol: 'X', blank: false},
+      ],
+      'm1',
+      11_000,
+    );
+    expect(m1.ok).toBe(true);
+    if (!m1.ok) throw new Error(m1.message);
+    g = foldEvents([...g.events, m1.event])!;
+
+    render(
+      <MemoryRouter initialEntries={['/replay']}>
+        <Routes>
+          <Route path="/replay" element={<ReplayScreen initialGame={g} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Header has compact icon navigation links and title
+    expect(screen.getByRole('link', {name: STRINGS.replay.backToReplays})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: STRINGS.replay.backHome})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: STRINGS.replay.title})).toBeInTheDocument();
+
+    // Prominent standings strip above board is visible
+    expect(screen.getAllByText('Alice').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Bob').length).toBeGreaterThan(0);
+
+    // Event notification banner is rendered
+    expect(screen.getByTestId('replay-event-banner')).toBeInTheDocument();
+
+    // Bottom transport dock is rendered with scrubber, step counter, and tiny drawer button
+    const dock = screen.getByTestId('replay-transport');
+    expect(dock).toBeInTheDocument();
+
+    // LogDrawer button opens the slide-out event drawer
+    const openDrawerBtn = screen.getByRole('button', {name: STRINGS.replay.timelineTitle});
+    fireEvent.click(openDrawerBtn);
+
+    const dialog = screen.getByRole('dialog', {name: STRINGS.replay.timelineTitle});
+    expect(dialog).toBeInTheDocument();
+
+    // Close button closes the drawer
+    const closeBtn = screen.getByRole('button', {name: 'Close event timeline'});
+    fireEvent.click(closeBtn);
+    expect(screen.queryByRole('dialog', {name: STRINGS.replay.timelineTitle})).not.toBeInTheDocument();
+
+    // Re-open drawer and select a step
+    fireEvent.click(openDrawerBtn);
+    expect(screen.getByRole('dialog', {name: STRINGS.replay.timelineTitle})).toBeInTheDocument();
+    const stepButtons = within(screen.getByRole('dialog', {name: STRINGS.replay.timelineTitle})).getAllByRole('button');
+    // First button is Close, subsequent are step events
+    fireEvent.click(stepButtons[1]);
+    expect(screen.queryByRole('dialog', {name: STRINGS.replay.timelineTitle})).not.toBeInTheDocument();
+  });
+
   it('REPLAY-1 ReplayHistoryCard: handles dropzone, file upload, error alerts, JSON export, and delete', async () => {
     let finished = makeGame('none', 40_000);
     const beg = beginEndingCommand(finished, undefined, 'm1', 41_000);

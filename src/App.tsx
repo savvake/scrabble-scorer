@@ -60,14 +60,15 @@ export function AppShell() {
     location.pathname === '/' ||
     location.pathname === '/tilesets' ||
     location.pathname === '/dictionaries';
-  const lockViewport = isPlayGame || isPreview || isHomeHub || isLobby;
+  const isReplay = location.pathname.startsWith('/replay');
+  const lockViewport = isPlayGame || isPreview || isHomeHub || isLobby || isReplay;
 
   return (
     <div
       className={
         lockViewport
           ? `fixed inset-0 h-dvh overflow-hidden overscroll-none flex flex-col ${
-              isLobby ? 'bg-slate-50 text-slate-900' : 'bg-amber-100 text-[#f4ebd0]'
+              isLobby || isReplay ? 'bg-slate-50 text-slate-900' : 'bg-amber-100 text-[#f4ebd0]'
             } ${isPlayGame ? 'game-mode' : ''}`
           : 'min-h-dvh flex flex-col bg-slate-50 text-slate-900'
       }
