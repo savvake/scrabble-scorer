@@ -7,6 +7,23 @@
 
 ## Session log
 
+### 2026-12-09 Scroll-Free Mobile ReplayScreen Layout & LogDrawer (`REPLAY-3`)
+
+- Done:
+  - `src/App.tsx`: updated viewport lock condition (`isReplay = location.pathname.startsWith('/replay')`) so that `/replay` uses `fixed inset-0 h-dvh overflow-hidden overscroll-none` matching `GameWorkspace.tsx`.
+  - `src/web/screens/ReplayScreen.tsx`:
+    - Reworked into a 100% scroll-free arena on mobile devices (`h-full w-full max-w-7xl mx-auto flex flex-col overflow-hidden p-1.5 sm:p-2 lg:p-3 text-slate-900 select-none`).
+    - Built ultra-compact, icon-only header (`h-9 sm:h-10 shrink-0`) minimizing horizontal and vertical space, with accessible icon navigation (`ArrowLeft` back to results/replays, `DoorOpen` back to lobby, `Home` back to home), minimal title, `FileUp` JSON upload, and `History` switch match button.
+    - Pinned prominent Standings strip directly above the board (`shrink-0 overflow-x-auto scrollbar-none mb-1`) with color chips, player names, rank badges, delta indicators, and active turn highlights.
+    - Integrated `<Board fitStage />` stage with flex-1 dynamic shrinking inside the viewport box with zero page scrolling.
+    - Pinned prominent Event Notification Banner directly above the bottom compact transport dock.
+    - Built compact bottom transport dock containing scrubber slider, step counter, and tiny `ListOrdered` timeline toggle button on Row 1, and transport controls (`SkipBack`, `ChevronLeft`, `Play`/`Pause`, `ChevronRight`, `SkipForward`, `1x`/`2x`) on Row 2.
+    - Built mobile `LogDrawer` (`role="dialog"` slide-out sheet) with backdrop, close button, and clickable step buttons that navigate directly to any event and close the drawer.
+    - Preserved 12-column desktop split (`lg:col-span-8` arena and `lg:col-span-4` persistent chronological events list).
+  - `tests/web/components.test.tsx`: added unit test `REPLAY-2 Mobile Scroll-Free Layout` verifying compact icon header, prominent standings, fitStage board, banner above dock, and mobile LogDrawer open/close/jump navigation.
+- Tests: `npm run lint` (`tsc --noEmit && eslint .`), `npm test` (21 files, 216 tests), and `npm run build` (`vite build`) passed.
+- Deviations: None.
+
 ### 2026-12-09 In-Card Replay History & Direct Arena Launch (`REPLAY-2`)
 
 - Done:
