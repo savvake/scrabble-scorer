@@ -63,6 +63,7 @@ export interface CoreMutableState {
   queuedTurnBurns: Record<PlayerId, number>;
   retractedMoveSeqs: number[];
   lastChallengeOutcome: ChallengeResolutionSummary | null;
+  abandonedPlayerIds: PlayerId[];
   ending?: {
     finisherId?: PlayerId;
     leftovers: Record<PlayerId, string[]>;
@@ -135,15 +136,28 @@ function cloneClockWith(clock: ClockState, patch: Partial<ClockState>): ClockSta
 
 function advanceTurnWithBurns(state: CoreMutableState): PlayerId[] {
   if (state.players.length === 0) return [];
+  const abandonedSet = new Set(state.abandonedPlayerIds);
   state.turnIndex = (state.turnIndex + 1) % state.players.length;
   state.turnNumber += 1;
 
   const autoBurned: PlayerId[] = [];
   const maxSkips = state.players.length * 4;
   let steps = 0;
+  let skippedAbandoned = 0;
   while (steps < maxSkips) {
     const candidateId = state.players[state.turnIndex]?.id;
     if (!candidateId) break;
+    if (abandonedSet.has(candidateId)) {
+      delete state.queuedTurnBurns[candidateId];
+      skippedAbandoned += 1;
+      if (skippedAbandoned >= state.players.length) {
+        break;
+      }
+      state.turnIndex = (state.turnIndex + 1) % state.players.length;
+      steps += 1;
+      continue;
+    }
+    skippedAbandoned = 0;
     const burnCount = state.queuedTurnBurns[candidateId] ?? 0;
     if (burnCount <= 0) break;
 
@@ -596,6 +610,38 @@ export function applySingleEffectiveEvent(
       }
       break;
     }
+    case 'ABANDON': {
+      const existing = new Set(state.abandonedPlayerIds);
+      for (const pid of event.playerIds) {
+        if (state.players.some((p) => p.id === pid)) {
+          existing.add(pid);
+        }
+        delete state.queuedTurnBurns[pid];
+      }
+      state.abandonedPlayerIds = Array.from(existing);
+
+      if (state.status === 'in_progress' || state.status === 'paused') {
+        const activePlayer = state.players[state.turnIndex];
+        if (activePlayer && existing.has(activePlayer.id)) {
+          if (state.status === 'in_progress') {
+            const {nextClock} = applyTurnEndClock(
+              state.clock,
+              activePlayer.id,
+              state.settings.timer,
+              event.atMs,
+            );
+            state.clock = nextClock;
+          } else {
+            state.clock = cloneClockWith(state.clock, {
+              carrySeconds: 0,
+              turnStartedAtMs: null,
+            });
+          }
+          advanceTurnWithBurns(state);
+        }
+      }
+      break;
+    }
     case 'FINALIZE': {
       if (state.status === 'ending' && state.ending) {
         const {finalScores, ranking} = computeEndgameRanking(
@@ -658,6 +704,7 @@ export function initFromStart(start: Extract<GameEvent, {type: 'START'}>): CoreM
     queuedTurnBurns: {},
     retractedMoveSeqs: [],
     lastChallengeOutcome: null,
+    abandonedPlayerIds: [],
     ...(bag !== undefined ? {bag} : {}),
     ...(racks ? {racks} : {}),
   };

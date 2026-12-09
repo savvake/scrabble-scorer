@@ -109,6 +109,10 @@ class SocketClient {
     });
   }
 
+  isConnected(): boolean {
+    return Boolean(this.socket?.connected);
+  }
+
   disconnect(): void {
     if (this.socket) {
       this.socket.disconnect();

@@ -300,6 +300,15 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
                       </>
                     )}
 
+                    {ev.type === 'ABANDON' && (
+                      <>
+                        <span className="font-semibold text-slate-900">
+                          <bdi>{ev.playerIds.map((id) => playerName(id)).join(', ')}</bdi>
+                        </span>{' '}
+                        <span className="text-slate-700">{STRINGS.history.abandonedGame}</span>
+                      </>
+                    )}
+
                     {ev.type === 'ADJUST' && (
                       <>
                         <span className="font-semibold text-slate-900">

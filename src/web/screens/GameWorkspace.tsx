@@ -10,8 +10,6 @@ import {
   Pause,
   ShieldAlert,
   Smartphone,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
@@ -19,7 +17,6 @@ import {getOvertimeSeconds} from '../../engine/timer.ts';
 import type {GameState, Member, PlacedTile, PlayerId} from '../../engine/types.ts';
 import {isStrictRackMode, normalizeChallengeSettings} from '../../engine/index.ts';
 import type {EarlyEndingVoteState} from '../../protocol/state.ts';
-import {GameSidePanel} from '../components/GameSidePanel.tsx';
 import {useBoardCenter} from '../hooks/useBoardCenter.ts';
 import {AdjustMoveModal} from '../components/AdjustMoveModal.tsx';
 import {Board} from '../components/Board.tsx';
@@ -132,7 +129,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     viewModeOverride,
     setViewModeOverride,
     soundEnabled,
-    setSoundEnabled,
     tapCell,
     moveCursorStep,
     placeFromPalette,
@@ -743,22 +739,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                   {STRINGS.play.earlyEnding}
                 </button>
               )}
-              {game.settings.timer.mode !== 'none' && (
-                <button
-                  type="button"
-                  onClick={() => setSoundEnabled(!soundEnabled)}
-                  aria-pressed={soundEnabled}
-                  aria-label="Toggle 10-second audio alert"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer"
-                >
-                  {soundEnabled ? (
-                    <Volume2 className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
-                  ) : (
-                    <VolumeX className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-                  )}
-                  <span>10s Cue ({soundEnabled ? 'On' : 'Off'})</span>
-                </button>
-              )}
             </div>
           )}
 
@@ -879,8 +859,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       <div className="sr-only" aria-live="polite">
         {liveAnnouncement}
       </div>
-
-      <GameSidePanel />
 
       {showAutoOutModal && emptiedByLastMove && lastEffectiveMove && (
         <div

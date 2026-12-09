@@ -66,6 +66,7 @@ import {
   saveRoomSession,
   type StoredLocalLobby,
 } from '../ownerKey.ts';
+import {archiveFinishedGame} from '../gameHistoryCache.ts';
 import {cacheTileSet} from '../tileSetCache.ts';
 
 export type ViewMode = 'board' | 'play';
@@ -110,7 +111,7 @@ interface AppStoreState {
     role: 'player' | 'spectator',
   ) => Promise<AckResponse<JoinRoomAckData>>;
   resumeStoredSession: (expectedCode?: string) => Promise<boolean>;
-  leaveRoom: () => void;
+  leaveRoom: () => Promise<void>;
   sendIntent: (intent: ClientIntent) => Promise<AckResponse>;
   clearActionError: () => void;
   clearKickedReason: () => void;
@@ -284,6 +285,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         }
         if (snap.game?.settings.tileSet && !snap.game.settings.tileSet.builtIn) {
           cacheTileSet(snap.game.settings.tileSet);
+        }
+        if (snap.game?.status === 'finished') {
+          archiveFinishedGame(snap.game);
         }
         lastConfirmedRoomGame = snap.game;
         const prevRoom = get().room;
@@ -459,7 +463,19 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     return res.ok;
   },
 
-  leaveRoom: () => {
+  leaveRoom: async () => {
+    const canSend =
+      Boolean(get().room) && (get().connectionStatus === 'connected' || socketClient.isConnected());
+    if (canSend) {
+      try {
+        await Promise.race([
+          get().sendIntent({type: 'LEAVE_ROOM'}),
+          new Promise((resolve) => setTimeout(resolve, 600)),
+        ]);
+      } catch {
+        // Proceed with local session cleanup even if network fails
+      }
+    }
     saveRoomSession(null);
     socketClient.disconnect();
     networkInitialized = false;
@@ -467,6 +483,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     lastConfirmedRoomGame = null;
     set({
       room: null,
+      sidePanelOpen: false,
       connectionStatus: 'disconnected',
       draftTiles: [],
       draftSlotIndices: [],
@@ -1454,10 +1471,14 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       return;
     }
     const nextEvents = [...localEvents, outcome.event];
+    const nextGame = foldLocalGame(nextEvents, localRackOrders);
+    if (nextGame?.status === 'finished') {
+      archiveFinishedGame(nextGame);
+    }
     saveLocalGame({settings: localGame.settings, players: localGame.players, events: nextEvents});
     set({
       localEvents: nextEvents,
-      localGame: foldLocalGame(nextEvents, localRackOrders),
+      localGame: nextGame,
       actionError: null,
     });
   },

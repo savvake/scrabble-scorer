@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type Database from 'better-sqlite3';
 import {
+  abandonCommand,
   adjustMoveCommand,
   adjustScoreCommand,
   adjustTimeCommand,
@@ -87,6 +88,7 @@ export interface IntentDispatchResult {
   ack: AckResponse;
   broadcastRoomCode?: string;
   kickedMember?: {roomCode: string; memberId: MemberId};
+  leftMember?: {roomCode: string; memberId: MemberId};
   sessionUpdate?: {roomCode: string; memberId: MemberId};
   rackOrderUpdate?: {
     roomCode: string;
@@ -318,8 +320,12 @@ export class RoomManager {
   }
 
   private controlsAnyPlayer(game: GameState, member: InternalMember): boolean {
+    const abandoned = new Set(game.abandonedPlayerIds ?? []);
     return game.players.some(
-      (p) => p.memberId === member.id && (member.role === 'player' || Boolean(p.isLocal)),
+      (p) =>
+        !abandoned.has(p.id) &&
+        p.memberId === member.id &&
+        (member.role === 'player' || Boolean(p.isLocal)),
     );
   }
 
@@ -1645,12 +1651,9 @@ export class RoomManager {
         if (!actor.isHost) {
           return {ack: err('FORBIDDEN', 'Only the host can return to the lobby.')};
         }
-        if (!room.game || room.game.status !== 'finished') {
+        if (!room.game) {
           return {
-            ack: err(
-              'WRONG_PHASE',
-              'Returning to the lobby is only available after a game finishes.',
-            ),
+            ack: err('WRONG_PHASE', 'No active or finished game to exit from.'),
           };
         }
         const nextVersion = room.version + 1;
@@ -1667,6 +1670,129 @@ export class RoomManager {
         room.version = nextVersion;
         room.updatedAt = nowMs;
         return {ack: ok(), broadcastRoomCode: room.code};
+      }
+
+      case 'LEAVE_ROOM': {
+        const remainingMembers = room.members.filter((m) => m.id !== actor.id);
+        if (remainingMembers.length === 0) {
+          const tx = this.db.transaction(() => {
+            this.db.prepare('DELETE FROM events WHERE room_code = ?').run(room.code);
+            this.db.prepare('DELETE FROM members WHERE room_code = ?').run(room.code);
+            this.db.prepare('DELETE FROM rooms WHERE code = ?').run(room.code);
+          });
+          tx();
+          this.rooms.delete(room.code);
+          return {
+            ack: ok(),
+            leftMember: {roomCode: room.code, memberId: actor.id},
+          };
+        }
+
+        const nextHost = actor.isHost
+          ? (remainingMembers.find((m) => m.connected && m.role === 'player') ??
+            remainingMembers.find((m) => m.connected) ??
+            remainingMembers.find((m) => m.role === 'player') ??
+            remainingMembers[0])
+          : undefined;
+
+        const existingLocal = room.lobbySettings.localPlayers ?? [];
+        const nextTurnOrder = room.lobbySettings.turnOrder.filter((id) => id !== actor.id);
+        const nextSettings: LobbySettings = {
+          ...room.lobbySettings,
+          turnOrder: nextTurnOrder,
+          ...(nextHost && existingLocal.length > 0
+            ? {
+                localPlayers: existingLocal.map((lp) => ({
+                  ...lp,
+                  controllerMemberId:
+                    lp.controllerMemberId === actor.id ? nextHost.id : lp.controllerMemberId,
+                })),
+              }
+            : {}),
+        };
+
+        const alreadyAbandoned = new Set(room.game?.abandonedPlayerIds ?? []);
+        const ownedSeatIds =
+          room.game && room.game.status !== 'finished'
+            ? room.game.players
+                .filter((p) => p.memberId === actor.id && !alreadyAbandoned.has(p.id))
+                .map((p) => p.id)
+            : [];
+
+        let abandonEvent: GameEvent | null = null;
+        let nextEvents = room.events;
+        let nextGame = room.game;
+        if (room.game && ownedSeatIds.length > 0) {
+          const outcome = abandonCommand(room.game, ownedSeatIds, actor.id, nowMs);
+          if (!outcome.ok) {
+            return {ack: err(outcome.code, outcome.message)};
+          }
+          abandonEvent = outcome.event;
+          nextEvents = [...room.events, abandonEvent];
+          nextGame = foldEvents(nextEvents);
+        }
+
+        const nextVersion = room.version + 1;
+        const tx = this.db.transaction(() => {
+          this.db
+            .prepare('DELETE FROM members WHERE room_code = ? AND member_id = ?')
+            .run(room.code, actor.id);
+          if (nextHost) {
+            this.db
+              .prepare('UPDATE members SET is_host = 1 WHERE room_code = ? AND member_id = ?')
+              .run(room.code, nextHost.id);
+          }
+          if (abandonEvent) {
+            this.db
+              .prepare('INSERT INTO events (room_code, seq, json) VALUES (?, ?, ?)')
+              .run(room.code, abandonEvent.seq, JSON.stringify(abandonEvent));
+          }
+          this.persistRoomMeta(room, nextVersion, nowMs, nextSettings);
+        });
+        tx();
+
+        actor.isHost = false;
+        if (nextHost) {
+          nextHost.isHost = true;
+        }
+        room.members = remainingMembers;
+        room.lobbySettings = nextSettings;
+        if (abandonEvent) {
+          for (const pid of ownedSeatIds) {
+            room.rackOrders.delete(pid);
+          }
+          if (!nextGame?.racks) {
+            room.rackOrders.clear();
+          }
+          room.events = nextEvents;
+          room.game = nextGame;
+          room.earlyEndingVote = undefined;
+        } else if (
+          room.earlyEndingVote &&
+          room.game &&
+          (room.game.status === 'in_progress' || room.game.status === 'paused')
+        ) {
+          room.earlyEndingVote = {
+            ...room.earlyEndingVote,
+            confirmedMemberIds: room.earlyEndingVote.confirmedMemberIds.filter(
+              (id) => id !== actor.id,
+            ),
+          };
+          this.resolveEarlyEndingConsensus(
+            room,
+            room.earlyEndingVote.proposedByMemberId === actor.id
+              ? (nextHost?.id ?? remainingMembers[0]!.id)
+              : room.earlyEndingVote.proposedByMemberId,
+            nowMs,
+          );
+        }
+        room.version = nextVersion;
+        room.updatedAt = nowMs;
+        return {
+          ack: ok(),
+          broadcastRoomCode: room.code,
+          leftMember: {roomCode: room.code, memberId: actor.id},
+        };
       }
 
       default:

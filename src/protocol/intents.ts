@@ -238,6 +238,10 @@ export const IntentSchema = z.discriminatedUnion('type', [
     type: z.literal('BACK_TO_LOBBY'),
     clientIntentId: z.string().max(64).optional(),
   }),
+  z.object({
+    type: z.literal('LEAVE_ROOM'),
+    clientIntentId: z.string().max(64).optional(),
+  }),
 ]);
 
 export type ClientIntent = z.infer<typeof IntentSchema>;

@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  abandonCommand,
   adjustMoveCommand,
   adjustScoreCommand,
   adjustTimeCommand,
@@ -16,6 +17,7 @@ import {
   setRackCommand,
   undoCommand,
 } from '../../src/engine/events.ts';
+import {getEligibleChallengerIds} from '../../src/engine/dictionary.ts';
 import {foldEvents, isUndoableEvent} from '../../src/engine/reducer.ts';
 import {getAllowedSeconds, getElapsedSeconds} from '../../src/engine/timer.ts';
 import {BUILTIN_ENGLISH_SET} from '../../src/engine/tileset.ts';
@@ -457,4 +459,101 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
     if (!editOk.ok) return;
     expect(editOk.nextState.racks?.p1).toEqual(['L']);
   });
+
+  it('ABANDON marks player seats abandoned, advances active turn immediately, auto-skips on subsequent rounds, and excludes from challenges', () => {
+    const t0 = 900_000;
+    const threePlayers = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+      {id: 'p3', memberId: 'm3', name: 'Carol', color: '#B45309'},
+    ];
+    const events: GameEvent[] = [
+      createStartEvent(
+        {
+          tileSet: BUILTIN_ENGLISH_SET,
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          scorelessTurnLimit: 6,
+          distributionMode: 'off',
+          challenge: {
+            enabled: true,
+            challengerScope: 'any_opponent',
+            windowMode: 'action',
+            windowSeconds: 30,
+            judgeMode: 'manual',
+            preset: 'double',
+            rules: {
+              validChallengerPts: 0,
+              validChallengerBurn: true,
+              validChallengedPts: 0,
+              invalidChallengerPts: 0,
+              invalidChallengedPts: 0,
+            },
+          },
+        },
+        threePlayers,
+        0,
+        t0,
+      ),
+    ];
+
+    // 1. Alice (p1) plays AT -> turn advances to Bob (p2)
+    const m2 = playMoveCommand(
+      foldEvents(events)!,
+      'p1',
+      [
+        {r: 7, c: 6, symbol: 'A', blank: false},
+        {r: 7, c: 7, symbol: 'T', blank: false},
+      ],
+      'm1',
+      t0 + 1000,
+    );
+    if (!m2.ok) throw new Error(m2.message);
+    events.push(m2.event);
+    let state = foldEvents(events)!;
+    expect(state.players[state.turnIndex]?.id).toBe('p2');
+
+    // 2. Bob (p2) abandons while it is his turn -> advances immediately to Carol (p3), consecutiveScoreless stays 0
+    const ab = abandonCommand(state, ['p2'], 'm2', t0 + 2000);
+    expect(ab.ok).toBe(true);
+    if (!ab.ok) return;
+    events.push(ab.event);
+    expect(isUndoableEvent(ab.event)).toBe(false);
+
+    state = foldEvents(events)!;
+    expect(state.abandonedPlayerIds).toEqual(['p2']);
+    expect(state.players[state.turnIndex]?.id).toBe('p3');
+    expect(state.consecutiveScoreless).toBe(0);
+    // Challenge eligibility excludes abandoned Bob (p2), leaving only Carol (p3)
+    expect(getEligibleChallengerIds(state, t0 + 2500)).toEqual(['p3']);
+
+    // 3. Carol (p3) passes -> advances past abandoned p2 directly to p1 (scoreless increments by 1, not 2)
+    const p3Pass = passCommand(state, 'p3', 'm3', t0 + 3000);
+    if (!p3Pass.ok) throw new Error(p3Pass.message);
+    events.push(p3Pass.event);
+    state = foldEvents(events)!;
+    expect(state.players[state.turnIndex]?.id).toBe('p1');
+    expect(state.consecutiveScoreless).toBe(1);
+
+    // 4. Alice (p1) plays E -> advances past abandoned p2 directly to Carol (p3)
+    const m5 = playMoveCommand(
+      state,
+      'p1',
+      [{r: 7, c: 8, symbol: 'E', blank: false}],
+      'm1',
+      t0 + 4000,
+    );
+    if (!m5.ok) throw new Error(m5.message);
+    events.push(m5.event);
+    state = foldEvents(events)!;
+    expect(state.players[state.turnIndex]?.id).toBe('p3');
+    expect(state.consecutiveScoreless).toBe(0);
+
+    // 5. Undoing Carol's earlier pass or Alice's move never leaves turnIndex stuck on abandoned Bob
+    const undoRes = undoCommand(state, 'm1', t0 + 5000);
+    if (!undoRes.ok) throw new Error(undoRes.message);
+    events.push(undoRes.event);
+    state = foldEvents(events)!;
+    expect(state.players[state.turnIndex]?.id).toBe('p1');
+  });
 });
+

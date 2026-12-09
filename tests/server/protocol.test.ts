@@ -1881,11 +1881,34 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
     await startWait;
 
-    // Rejected during active play
-    expect(await emitIntent(hostSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({
+    // Non-host player & spectator are forbidden during active play too
+    expect(await emitIntent(bobSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({
       ok: false,
-      code: 'WRONG_PHASE',
+      code: 'FORBIDDEN',
     });
+    expect(await emitIntent(specSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({
+      ok: false,
+      code: 'FORBIDDEN',
+    });
+
+    // Host can exit to lobby mid-game, returning all devices cleanly while keeping settings & members
+    const activeExitHostWait = waitForState(hostSock, (s) => s.game === null);
+    const activeExitBobWait = waitForState(bobSock, (s) => s.game === null);
+    const activeExitSpecWait = waitForState(specSock, (s) => s.game === null);
+    expect(await emitIntent(hostSock, {type: 'BACK_TO_LOBBY'})).toMatchObject({ok: true});
+    const [activeHostLobby, activeBobLobby, activeSpecLobby] = await Promise.all([
+      activeExitHostWait,
+      activeExitBobWait,
+      activeExitSpecWait,
+    ]);
+    expect(activeHostLobby.game).toBeNull();
+    expect(activeBobLobby.game).toBeNull();
+    expect(activeSpecLobby.game).toBeNull();
+
+    // Restart and finish the game to confirm BACK_TO_LOBBY also works post-game
+    const postActiveRestartWait = waitForState(bobSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    await postActiveRestartWait;
 
     // Finish the game
     expect(await emitIntent(hostSock, {type: 'BEGIN_ENDING'})).toMatchObject({ok: true});
@@ -2085,5 +2108,116 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     expect(
       await emitIntent(hostSock, {type: 'ADJUST_MOVE', targetSeq: 2, tiles: []}),
     ).toMatchObject({ok: false, code: 'BAD_REQUEST'});
+  });
+
+  it('LEAVE-1: LEAVE_ROOM abandons player seats, auto-skips turns, transfers Host on Host departure, and deletes empty rooms', async () => {
+    const {url} = await startTestServer(true);
+    const hostSock = await connectClient(url);
+    const bobSock = await connectClient(url);
+    const carolSock = await connectClient(url);
+    const specSock = await connectClient(url);
+
+    const createRes = await emitIntent<{roomCode: string; sessionToken: string; memberId: string}>(
+      hostSock,
+      {type: 'CREATE_ROOM', name: 'Alice', playing: true},
+    );
+    if (!createRes.ok) throw new Error(createRes.message);
+    const code = createRes.data!.roomCode;
+    const aliceToken = createRes.data!.sessionToken;
+    const aliceId = createRes.data!.memberId;
+
+    const bobJoin = await emitIntent<{memberId: string; sessionToken: string}>(bobSock, {
+      type: 'JOIN_ROOM',
+      code,
+      name: 'Bob',
+      role: 'player',
+    });
+    if (!bobJoin.ok) throw new Error(bobJoin.message);
+    const bobId = bobJoin.data!.memberId;
+    const bobToken = bobJoin.data!.sessionToken;
+
+    const carolJoin = await emitIntent<{memberId: string}>(carolSock, {
+      type: 'JOIN_ROOM',
+      code,
+      name: 'Carol',
+      role: 'player',
+    });
+    if (!carolJoin.ok) throw new Error(carolJoin.message);
+    const carolId = carolJoin.data!.memberId;
+
+    const specJoin = await emitIntent<{memberId: string}>(specSock, {
+      type: 'JOIN_ROOM',
+      code,
+      name: 'TV',
+      role: 'spectator',
+    });
+    if (!specJoin.ok) throw new Error(specJoin.message);
+
+    // Ensure turn order is Alice -> Bob -> Carol
+    expect(
+      await emitIntent(hostSock, {type: 'SET_TURN_ORDER', playerIds: [aliceId, bobId, carolId]}),
+    ).toMatchObject({ok: true});
+
+    const startWait = waitForState(bobSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    await startWait;
+
+    // Spectator leaves without emitting an ABANDON event
+    const specLeaveWait = waitForState(hostSock, (s) => s.members.length === 3);
+    expect(await emitIntent(specSock, {type: 'LEAVE_ROOM'})).toMatchObject({ok: true});
+    const afterSpecLeave = await specLeaveWait;
+    expect(afterSpecLeave.game?.abandonedPlayerIds ?? []).toEqual([]);
+
+    // Alice plays AT -> Bob becomes active
+    const bobTurnWait = waitForState(
+      carolSock,
+      (s) => s.game?.players[s.game.turnIndex]?.id === bobId,
+    );
+    expect(
+      await emitIntent(hostSock, {
+        type: 'PLAY_MOVE',
+        tiles: [
+          {r: 7, c: 6, symbol: 'A', blank: false},
+          {r: 7, c: 7, symbol: 'T', blank: false},
+        ],
+      }),
+    ).toMatchObject({ok: true});
+    await bobTurnWait;
+
+    // Bob leaves room mid-turn -> Bob seat abandoned, turn auto-skips to Carol immediately, and Bob's token becomes invalid
+    const afterBobLeaveWait = waitForState(
+      carolSock,
+      (s) =>
+        (s.game?.abandonedPlayerIds ?? []).includes(bobId) &&
+        s.game?.players[s.game.turnIndex]?.id === carolId,
+    );
+    expect(await emitIntent(bobSock, {type: 'LEAVE_ROOM'})).toMatchObject({ok: true});
+    const afterBobLeave = await afterBobLeaveWait;
+    expect(afterBobLeave.members.map((m) => m.id)).toEqual([aliceId, carolId]);
+    expect(
+      await emitIntent(bobSock, {type: 'RESUME_SESSION', code, sessionToken: bobToken}),
+    ).toMatchObject({ok: false, code: 'FORBIDDEN'});
+
+    // Host (Alice) leaves room while Carol remains -> Host transfers to Carol and Alice's seat is abandoned
+    const afterHostLeaveWait = waitForState(
+      carolSock,
+      (s) =>
+        s.me.isHost &&
+        s.members.length === 1 &&
+        (s.game?.abandonedPlayerIds ?? []).includes(aliceId) &&
+        (s.game?.abandonedPlayerIds ?? []).includes(bobId),
+    );
+    expect(await emitIntent(hostSock, {type: 'LEAVE_ROOM'})).toMatchObject({ok: true});
+    const afterHostLeave = await afterHostLeaveWait;
+    expect(afterHostLeave.me.isHost).toBe(true);
+    expect(
+      await emitIntent(hostSock, {type: 'RESUME_SESSION', code, sessionToken: aliceToken}),
+    ).toMatchObject({ok: false, code: 'FORBIDDEN'});
+
+    // Carol (now Host & last member) leaves -> room is deleted cleanly
+    expect(await emitIntent(carolSock, {type: 'LEAVE_ROOM'})).toMatchObject({ok: true});
+    expect(
+      await emitIntent(carolSock, {type: 'RESUME_SESSION', code, sessionToken: aliceToken}),
+    ).toMatchObject({ok: false, code: 'ROOM_NOT_FOUND'});
   });
 });

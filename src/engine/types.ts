@@ -399,6 +399,13 @@ export type GameEvent =
   | {
       seq: number;
       atMs: number;
+      type: 'ABANDON';
+      playerIds: PlayerId[];
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
       type: 'FINALIZE';
       byMemberId: MemberId;
     };
@@ -438,6 +445,7 @@ export interface GameState {
   queuedTurnBurns?: Record<PlayerId, number>;
   retractedMoveSeqs?: number[];
   lastChallengeOutcome?: ChallengeResolutionSummary | null;
+  abandonedPlayerIds?: PlayerId[];
   ending?: {
     finisherId?: PlayerId;
     leftovers: Record<PlayerId, string[]>;

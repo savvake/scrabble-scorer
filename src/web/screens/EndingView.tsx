@@ -200,6 +200,11 @@ export const EndingView: React.FC<EndingViewProps> = ({
                     {isFinisher && (
                       <span className="text-xs font-semibold text-emerald-800">· Finisher</span>
                     )}
+                    {(game.abandonedPlayerIds ?? []).includes(p.id) && (
+                      <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                        {STRINGS.play.abandonedBadge}
+                      </span>
+                    )}
                   </div>
                   <span className="font-mono tabular-nums text-sm font-bold text-slate-700">
                     -{pts} pts ({syms.length} tiles)

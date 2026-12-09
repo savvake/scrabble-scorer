@@ -1,5 +1,6 @@
 import React from 'react';
-import {Download, RotateCcw, Trophy} from 'lucide-react';
+import {useInRouterContext, useLocation, useNavigate} from 'react-router-dom';
+import {Download, History, RotateCcw, Trophy} from 'lucide-react';
 import {stripBagSecretsFromGame} from '../../engine/index.ts';
 import type {GameState, Member} from '../../engine/types.ts';
 import {Board} from '../components/Board.tsx';
@@ -29,6 +30,29 @@ function downloadBlob(filename: string, content: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
+const ResultsReplayLink: React.FC<{game: GameState}> = ({game}) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        navigate('/replay', {
+          state: {
+            game: stripBagSecretsFromGame(game),
+            returnTo: location.pathname,
+            lobbyPath: location.pathname.startsWith('/r/') ? location.pathname : '/local/lobby',
+          },
+        })
+      }
+      className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg border border-emerald-700 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
+    >
+      <History className="w-3.5 h-3.5" aria-hidden="true" />
+      <span>{STRINGS.results.replayGame}</span>
+    </button>
+  );
+};
+
 export const ResultsView: React.FC<ResultsViewProps> = ({
   game,
   members = [],
@@ -38,6 +62,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   onRematch,
   onBackToLobby,
 }) => {
+  const inRouter = useInRouterContext();
   const ranking = game.result?.ranking ?? [];
   const undoneSet = new Set(game.undoneSeqs);
   const retractedSet = new Set(game.retractedMoveSeqs ?? []);
@@ -154,6 +179,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         lines.push(
           `${ev.seq},CHALLENGE_RESOLVED,"${cName}","${byName}","${csvEscape(details)}",0,0,${status}`,
         );
+      } else if (ev.type === 'ABANDON') {
+        const names = csvEscape(ev.playerIds.map((id) => playerName(id)).join(', '));
+        lines.push(`${ev.seq},ABANDON,"${names}","${byName}","abandoned",0,0,${status}`);
       } else {
         lines.push(`${ev.seq},${ev.type},"","${byName}","",0,0,${status}`);
       }
@@ -212,6 +240,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             {STRINGS.results.exportJson}
           </button>
+          {inRouter && <ResultsReplayLink game={game} />}
           {isHost && onRematch && (
             <button
               type="button"

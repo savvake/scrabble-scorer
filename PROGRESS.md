@@ -7,6 +7,39 @@
 
 ## Session log
 
+### 2026-12-09 In-Card Replay History & Direct Arena Launch (`REPLAY-2`)
+
+- Done:
+  - `src/web/screens/ReplayHistoryCard.tsx`: built modular, self-contained `ReplayHistoryCard` embedded inside `HomeScreen` Card 5 featuring JSON file dropzone / browse picker, inline error handling, scrollable browser-saved match list with winner & score metadata, instant JSON export download, entry deletion, and direct launch into `ReplayScreen` arena.
+  - `src/web/screens/HomeScreen.tsx`: embedded `ReplayHistoryCard` into Card 5 and synced mobile navigation.
+  - `src/web/screens/ResultsView.tsx`: configured `Replay Game` to launch `ReplayScreen` directly with game state, return path to results, and lobby path.
+  - `src/web/screens/ReplayScreen.tsx`: updated header to provide multi-option back navigation (`Back to Results`, `Back to Lobby`, `Back to Replays`, and `Back to Home`).
+  - `tests/web/components.test.tsx`: added unit and integration tests verifying `ReplayHistoryCard` in-card dropzone/import/export/delete interactions and `ResultsView` direct arena launch with return navigation options.
+- Tests: `npm run lint` (`tsc --noEmit && eslint .`), `npm test` (21 files, 215 tests), and `npm run build` (`vite build`) passed.
+- Deviations: None.
+
+### 2026-12-09 Simple History Replayer from Exported Files & Browser Archive (`REPLAY-1`)
+
+- Done:
+  - `SPEC.md` (§§9.3, 10.1, 10.5) & `DECISIONS.md` (`REPLAY-1`): specified `/replay`, browser-saved finished game archive (`scrabble.gameHistory.v1`, 15-game LRU cap), JSON export parsing with `auto`-mode redacted bag leftover/ranking preservation, full chronological stepping including `UNDO`/retractions/host overrides with prominent per-event banners, transport controls (`First`, `Prev`, `Play`/`Pause`, `Next`, `Last`, `1x`/`2x`, scrubber, keyboard shortcuts), and entry points on `HomeScreen` and `ResultsView`.
+  - `src/engine/replay.ts` & `src/engine/index.ts`: implemented pure `parseExportedGameJson` and `buildReplayTimeline` precomputing `ReplayStep[0..N]`, score deltas, highlighted board coordinates, and `ReplayEventBanner` metadata (`isUndoneLater`, `isRetractedLater`, `isHostOverride`, RTL/LTR word telemetry).
+  - `src/web/gameHistoryCache.ts` & `src/web/store/appStore.ts`: implemented deduplicated 15-game browser history archive and auto-archived finished Multi-Device and Single-Device games upon reaching `'finished'`.
+  - `src/web/screens/ReplayScreen.tsx`, `src/web/screens/HomeScreen.tsx`, `src/web/screens/ResultsView.tsx`, `src/web/strings.ts`, `src/App.tsx`: built `ReplayScreen` (drag-and-drop/file `.json` loader + inline error alert + saved archive picker + prominent `replay-event-banner` + non-interactive `Board` + transport/scrubber + live standings deltas + clickable chronological event list) and wired `/replay` launchers from `HomeScreen` and `ResultsView`.
+  - `tests/engine/replay.test.ts` & `tests/web/components.test.tsx`: added unit tests for JSON parsing, full multi-event replay timelines, bag-stripped `'auto'` exports, `gameHistoryCache` LRU/deduplication, `HomeScreen`/`ResultsView` `/replay` navigation, and `ReplayScreen` transport/upload/banner interactions.
+- Tests: `npm run lint` (`tsc --noEmit && eslint .`), `npm test` (21 files, 214 tests), and `npm run build` (`vite build`) passed.
+- Deviations: None.
+
+### 2026-12-09 Active-Game Exit to Lobby, Minimal Side Panel, Leave Room & Anti-Peek Session Trap (`LEAVE-1`)
+
+- Done:
+  - `SPEC.md` (§§4.4, 9.3, 10.1, 10.2, 11.2) & `DECISIONS.md` (`LEAVE-1`): documented host active-game `Exit to Lobby` (`BACK_TO_LOBBY` across active/ending/finished states), `GameSidePanel` removal of outward navigation links, `LEAVE_ROOM` with player seat abandonment (`ABANDON` event, auto-skipped turns without incrementing `consecutiveScoreless`, host handoff, empty room cleanup), and anti-peek session trap redirects with auto-rejoin.
+  - `src/engine/` (`types.ts`, `reducer.ts`, `events.ts`, `dictionary.ts`): added `ABANDON` event & `abandonedPlayerIds`, auto-skipping abandoned seats in `advanceTurnWithBurns` without incrementing `consecutiveScoreless`, clearing queued turn burns on abandoned seats, excluding abandoned seats from `getEligibleChallengerIds`, and keeping `ABANDON` non-undoable.
+  - `src/protocol/intents.ts`, `src/server/rooms.ts`, `src/server/socket.ts`: added `LEAVE_ROOM` intent; expanded host `BACK_TO_LOBBY` to active/paused/ending games; implemented transactional `LEAVE_ROOM` handler (empty room deletion, host handoff + `localPlayers` controller transfer, `ABANDON` emission for active seats, active `earlyEndingVote` update/resolution, session invalidation, and socket detachment).
+  - `src/web/` (`App.tsx`, `GameSidePanel.tsx`, `GameWorkspace.tsx`, `LobbyScreen.tsx`, `Scoreboard.tsx`, `EndingView.tsx`, `MoveHistory.tsx`, `ResultsView.tsx`, `appStore.ts`, `socketClient.ts`, `strings.ts`): added `SessionTrapGuard` redirecting `/`, `/tilesets*`, and `/dictionaries` to active `/r/:code` or unfinished `/single`; stripped outward navigation links from `GameSidePanel` leaving only `Settings` (`10s Audio Cue` toggle), Host `Exit to Lobby`, and Multi-Device `Leave Room` (both with `ConfirmDialog`); rendered `Abandoned` non-hue badges in `Scoreboard` / `EndingView` and `ABANDON` entries in `MoveHistory` / CSV export.
+  - `tests/` (`engine/reducer.test.ts`, `server/protocol.test.ts`, `web/components.test.tsx`): updated `PARITY-1` test and added `LEAVE-1` unit, server protocol, and UI integration tests (`GameSidePanel`, `Scoreboard` badge, `SessionTrapGuard`).
+- Tests: `npm run lint` (`tsc --noEmit && eslint .`), `npm test` (20 files, 208 tests), and `npm run build` (`vite build`) passed.
+- Deviations: None.
+
 ### 2026-12-08 Play View Patch: Cumulative Negative Timer, Floating OSK/Rack Dock & Container-Scaled Board Tiles
 
 - Done:

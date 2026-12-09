@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   DoorOpen,
+  History,
   Layers,
   Smartphone,
   Gamepad2,
@@ -14,15 +15,17 @@ import {loadRoomSession} from '../ownerKey.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {STRINGS} from '../strings.ts';
 import {DictionariesScreen} from './DictionariesScreen.tsx';
+import {ReplayHistoryCard} from './ReplayHistoryCard.tsx';
 import {TileSetsLibraryScreen} from './TileSetsScreen.tsx';
 
-export type HomeScreenCardId = 'play' | 'join' | 'tilesets' | 'dictionaries';
+export type HomeScreenCardId = 'play' | 'join' | 'tilesets' | 'dictionaries' | 'replay';
 
 const CARD_INDEX_MAP: Record<HomeScreenCardId, number> = {
   play: 0,
   join: 1,
   tilesets: 2,
   dictionaries: 3,
+  replay: 4,
 };
 
 interface HomeScreenProps {
@@ -123,6 +126,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     {id: 'join', label: STRINGS.home.navGridJoin, icon: DoorOpen},
     {id: 'tilesets', label: STRINGS.home.navGridTileSets, icon: Layers},
     {id: 'dictionaries', label: STRINGS.home.navGridDictionaries, icon: BookOpen},
+    {id: 'replay', label: STRINGS.home.navGridReplays, icon: History},
   ];
 
   return (
@@ -185,12 +189,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             const target = e.currentTarget;
             if (target.clientWidth > 0) {
               const idx = Math.round(target.scrollLeft / target.clientWidth);
-              if (idx !== activeCardIndex && idx >= 0 && idx <= 3) {
+              if (idx !== activeCardIndex && idx >= 0 && idx <= 4) {
                 setActiveCardIndex(idx);
               }
             }
           }}
-          className="flex-1 min-h-0 flex lg:grid lg:grid-cols-4 gap-3 sm:gap-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory scrollbar-none items-stretch"
+          className="flex-1 min-h-0 flex lg:grid lg:grid-cols-5 gap-3 sm:gap-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory scrollbar-none items-stretch"
         >
           {/* Card 1: Play & Host (Multi-Device + Single-Device launcher) */}
           <section
@@ -372,13 +376,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="w-full shrink-0 lg:w-auto snap-start h-full min-h-0">
             <DictionariesScreen />
           </div>
+
+          {/* Card 5: Replays (Self-contained scroll-free card) */}
+          <div className="w-full shrink-0 lg:w-auto snap-start h-full min-h-0">
+            <ReplayHistoryCard />
+          </div>
         </div>
       </main>
 
       {/* Bottom Icon-Grid Nav: 4 tactile wooden tiles (Hidden on desktop lg:hidden as cards are side-by-side) */}
       <nav
         aria-label="Home navigation"
-        className="lg:hidden shrink-0 grid grid-cols-4 gap-1.5 pt-2 border-t border-[#4d3320]"
+        className="lg:hidden shrink-0 grid grid-cols-5 gap-1.5 pt-2 border-t border-[#4d3320]"
       >
         {navItems.map((item, idx) => {
           const Icon = item.icon;

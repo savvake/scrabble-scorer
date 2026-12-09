@@ -397,6 +397,43 @@ export function skipTurnCommand(
   };
 }
 
+export function abandonCommand(
+  state: GameState,
+  playerIds: PlayerId[],
+  byMemberId: MemberId,
+  nowMs: number,
+): CommandOutcome {
+  if (state.status === 'lobby' || state.status === 'finished') {
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'Cannot abandon seats unless a game is active.',
+    };
+  }
+  const alreadyAbandoned = new Set(state.abandonedPlayerIds ?? []);
+  const validIds = new Set(state.players.map((p) => p.id));
+  const uniqueIds = Array.from(
+    new Set(playerIds.filter((pid) => validIds.has(pid) && !alreadyAbandoned.has(pid))),
+  );
+  if (uniqueIds.length === 0) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'No active player seats to abandon.',
+    };
+  }
+  return {
+    ok: true,
+    event: {
+      seq: nextSeq(state),
+      atMs: nowMs,
+      type: 'ABANDON',
+      playerIds: uniqueIds,
+      byMemberId,
+    },
+  };
+}
+
 export function adjustScoreCommand(
   state: GameState,
   playerId: PlayerId,

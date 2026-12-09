@@ -300,10 +300,13 @@ export function getEligibleChallengerIds(state: GameState, nowMs?: number): Play
   }
 
   const moverId = win.playerId;
+  const abandoned = new Set(state.abandonedPlayerIds ?? []);
   if (challenge.challengerScope === 'next_player') {
     const activeId = state.players[state.turnIndex]?.id;
-    if (!activeId || activeId === moverId) return [];
+    if (!activeId || activeId === moverId || abandoned.has(activeId)) return [];
     return [activeId];
   }
-  return state.players.filter((p) => p.id !== moverId).map((p) => p.id);
+  return state.players
+    .filter((p) => p.id !== moverId && !abandoned.has(p.id))
+    .map((p) => p.id);
 }

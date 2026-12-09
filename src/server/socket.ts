@@ -132,6 +132,17 @@ export function attachSocketServer(
       if (result.kickedMember) {
         kickMemberSockets(result.kickedMember.roomCode, result.kickedMember.memberId);
       }
+      if (result.leftMember) {
+        for (const sess of socketToSession.values()) {
+          if (
+            sess.roomCode === result.leftMember.roomCode &&
+            sess.memberId === result.leftMember.memberId
+          ) {
+            sess.roomCode = null;
+            sess.memberId = null;
+          }
+        }
+      }
       if (result.broadcastRoomCode) {
         broadcastRoomState(result.broadcastRoomCode);
       }

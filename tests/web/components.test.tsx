@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
-import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   adjustMoveCommand,
@@ -39,17 +39,28 @@ import type {
   TileSet,
 } from '../../src/engine/types.ts';
 import type {RoomStateSnapshot} from '../../src/protocol/state.ts';
+import {AppShell} from '../../src/App.tsx';
 import {Board} from '../../src/web/components/Board.tsx';
+import {GameSidePanel} from '../../src/web/components/GameSidePanel.tsx';
 import {HostControls} from '../../src/web/components/HostControls.tsx';
 import {MoveHistory} from '../../src/web/components/MoveHistory.tsx';
 import {MovePreview} from '../../src/web/components/MovePreview.tsx';
 import {RackDock} from '../../src/web/components/RackDock.tsx';
+import {Scoreboard} from '../../src/web/components/Scoreboard.tsx';
 import {TimerDisplay} from '../../src/web/components/TimerDisplay.tsx';
 import * as tilesetApi from '../../src/web/net/tilesetApi.ts';
-import {loadLocalLobby} from '../../src/web/ownerKey.ts';
+import {loadLocalLobby, saveRoomSession} from '../../src/web/ownerKey.ts';
+import {
+  archiveFinishedGame,
+  clearArchivedReplays,
+  deleteArchivedReplay,
+  loadArchivedReplays,
+} from '../../src/web/gameHistoryCache.ts';
 import {EndingView} from '../../src/web/screens/EndingView.tsx';
 import {GameWorkspace} from '../../src/web/screens/GameWorkspace.tsx';
 import {HomeScreen} from '../../src/web/screens/HomeScreen.tsx';
+import {ReplayHistoryCard} from '../../src/web/screens/ReplayHistoryCard.tsx';
+import {ReplayScreen} from '../../src/web/screens/ReplayScreen.tsx';
 import {RoomScreen} from '../../src/web/screens/RoomScreen.tsx';
 import {LobbyScreen} from '../../src/web/screens/LobbyScreen.tsx';
 import {LocalGameScreen} from '../../src/web/screens/LocalGameScreen.tsx';
@@ -4388,5 +4399,480 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByRole('grid', {name: '15 by 15 Scrabble board'})).toHaveClass('@container');
     expect(screen.getByText('Q')).toHaveClass('text-[clamp(11px,4cqw,40px)]');
     expect(screen.getByText('10')).toHaveClass('text-[clamp(5px,1.55cqw,14px)]');
+  });
+
+  it('GameSidePanel removes Home/library links, exposes Settings (10s Cue), Leave Room, and Host-only Exit to Lobby with confirmation', async () => {
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+    ];
+    const startEv = createStartEvent(
+      {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 10},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+      },
+      players,
+      0,
+      1000,
+    );
+    const activeGame = foldEvents([startEv])!;
+    const sendIntentSpy = vi.fn().mockResolvedValue({ok: true});
+    const leaveRoomSpy = vi.fn().mockResolvedValue(undefined);
+    const snap: RoomStateSnapshot = {
+      roomCode: 'LOCK1',
+      version: 1,
+      serverNowMs: Date.now(),
+      me: {memberId: 'm1', role: 'player', isHost: true},
+      members: [
+        {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+        {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      ],
+      lobbySettings: {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 10},
+        scorelessTurnLimit: 6,
+        turnOrder: ['m1', 'm2'],
+        distributionMode: 'off',
+      },
+      game: activeGame,
+    };
+
+    useAppStore.setState({
+      room: snap,
+      localGame: null,
+      sidePanelOpen: false,
+      soundEnabled: false,
+      sendIntent: sendIntentSpy,
+      leaveRoom: leaveRoomSpy,
+    } as Partial<ReturnType<typeof useAppStore.getState>>);
+
+    const {rerender} = render(
+      <MemoryRouter initialEntries={['/r/LOCK1']}>
+        <Routes>
+          <Route path="/r/:code" element={<GameSidePanel />} />
+          <Route path="/" element={<div data-testid="home-landed">Home</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.sidePanel.openLabel}));
+    const panel = screen.getByRole('complementary', {name: 'Side panel'});
+    expect(within(panel).queryByRole('link', {name: STRINGS.nav.home})).not.toBeInTheDocument();
+    expect(
+      within(panel).queryByRole('link', {name: STRINGS.nav.localPlay}),
+    ).not.toBeInTheDocument();
+    expect(
+      within(panel).queryByRole('link', {name: STRINGS.nav.tileSets}),
+    ).not.toBeInTheDocument();
+
+    // Settings houses 10s Audio Cue toggle
+    const cueBtn = within(panel).getByRole('button', {name: STRINGS.sidePanel.soundCueLabel});
+    expect(cueBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(cueBtn);
+    expect(useAppStore.getState().soundEnabled).toBe(true);
+
+    // Host Exit to Lobby asks for confirmation before dispatching BACK_TO_LOBBY
+    fireEvent.click(within(panel).getByRole('button', {name: STRINGS.sidePanel.exitToLobby}));
+    const exitDialog = screen.getByRole('dialog', {name: STRINGS.sidePanel.exitLobbyConfirmTitle});
+    fireEvent.click(within(exitDialog).getByRole('button', {name: STRINGS.sidePanel.exitToLobby}));
+    await waitFor(() => {
+      expect(sendIntentSpy).toHaveBeenCalledWith({type: 'BACK_TO_LOBBY'});
+    });
+
+    // Non-host hides Exit to Lobby but retains Leave Room with confirmation
+    useAppStore.setState({
+      room: {...snap, me: {memberId: 'm2', role: 'player', isHost: false}},
+      sidePanelOpen: true,
+    } as Partial<ReturnType<typeof useAppStore.getState>>);
+    rerender(
+      <MemoryRouter initialEntries={['/r/LOCK1']}>
+        <Routes>
+          <Route path="/r/:code" element={<GameSidePanel />} />
+          <Route path="/" element={<div data-testid="home-landed">Home</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('button', {name: STRINGS.sidePanel.exitToLobby})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.sidePanel.leaveRoom}));
+    const leaveDialog = screen.getByRole('dialog', {name: STRINGS.sidePanel.leaveRoomConfirmTitle});
+    fireEvent.click(within(leaveDialog).getByRole('button', {name: STRINGS.sidePanel.leaveRoom}));
+    await waitFor(() => {
+      expect(leaveRoomSpy).toHaveBeenCalled();
+      expect(screen.getByTestId('home-landed')).toBeInTheDocument();
+    });
+  });
+
+  it('Scoreboard displays non-hue Abandoned badge for departed players', () => {
+    const game: GameState = {
+      ...foldEvents([
+        createStartEvent(
+          {
+            tileSet: BUILTIN_ENGLISH_SET,
+            timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+            scorelessTurnLimit: 6,
+            distributionMode: 'off',
+          },
+          [
+            {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+            {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+          ],
+          0,
+          1000,
+        ),
+      ])!,
+      abandonedPlayerIds: ['p2'],
+    };
+
+    const {rerender} = render(<Scoreboard game={game} clockOffsetMs={0} compact />);
+    expect(screen.getByText(STRINGS.play.abandonedBadge)).toBeInTheDocument();
+    rerender(<Scoreboard game={game} clockOffsetMs={0} />);
+    expect(screen.getByText(STRINGS.play.abandonedBadge)).toBeInTheDocument();
+  });
+
+  it('SessionTrapGuard redirects /, /tilesets, and /dictionaries back into active Multi-Device or Single-Device sessions and auto-rejoins', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify([]), {status: 200})),
+    );
+    const resumeSpy = vi.fn().mockResolvedValue(true);
+
+    // 1. Multi-Device stored session traps /, /tilesets, /dictionaries -> auto-rejoins /r/ABC12
+    saveRoomSession({roomCode: 'ABC12', sessionToken: 'tok123', memberId: 'm1'});
+    useAppStore.setState({
+      room: null,
+      localGame: null,
+      resumeStoredSession: resumeSpy,
+    } as Partial<ReturnType<typeof useAppStore.getState>>);
+
+    for (const path of ['/', '/tilesets', '/dictionaries']) {
+      resumeSpy.mockClear();
+      const {unmount} = render(
+        <MemoryRouter initialEntries={[path]}>
+          <AppShell />
+        </MemoryRouter>,
+      );
+      await waitFor(() => {
+        expect(resumeSpy).toHaveBeenCalledWith('ABC12');
+      });
+      unmount();
+    }
+
+    // 2. Active unfinished Single-Device game traps /dictionaries -> redirects to /single
+    saveRoomSession(null);
+    const localStart = createStartEvent(
+      {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+      },
+      [
+        {id: 'l1', memberId: 'local', name: 'Solo 1', color: '#0F5132', isLocal: true},
+        {id: 'l2', memberId: 'local', name: 'Solo 2', color: '#1D4ED8', isLocal: true},
+      ],
+      0,
+      1000,
+    );
+    useAppStore.setState({
+      room: null,
+      localGame: foldEvents([localStart]),
+      localEvents: [localStart],
+    } as Partial<ReturnType<typeof useAppStore.getState>>);
+
+    const localTrap = render(
+      <MemoryRouter initialEntries={['/dictionaries']}>
+        <AppShell />
+      </MemoryRouter>,
+    );
+    // Lands on Single-Device GameWorkspace (shows side panel trigger & scoreboard)
+    expect(screen.getByRole('button', {name: STRINGS.sidePanel.openLabel})).toBeInTheDocument();
+    localTrap.unmount();
+
+    // 3. Clearing localGame restores direct access to /dictionaries without redirect
+    useAppStore.setState({
+      localGame: null,
+      localEvents: [],
+    } as Partial<ReturnType<typeof useAppStore.getState>>);
+    render(
+      <MemoryRouter initialEntries={['/dictionaries']}>
+        <AppShell />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(STRINGS.dictionaries.title)).toBeInTheDocument();
+  });
+
+  it('REPLAY-1 gameHistoryCache: deduplicates identical finished games, enforces 15-game LRU cap, and supports delete/clear', () => {
+    const makeFinished = (startMs: number): GameState => {
+      let g = makeGame('none', startMs);
+      const beg = beginEndingCommand(g, undefined, 'm1', startMs + 1000);
+      expect(beg.ok).toBe(true);
+      if (!beg.ok) throw new Error(beg.message);
+      g = foldEvents([...g.events, beg.event])!;
+      const fin = finalizeCommand(g, 'm1', startMs + 2000);
+      expect(fin.ok).toBe(true);
+      if (!fin.ok) throw new Error(fin.message);
+      return foldEvents([...g.events, fin.event])!;
+    };
+
+    const g1 = makeFinished(10_000);
+    archiveFinishedGame(g1);
+    archiveFinishedGame(g1);
+    expect(loadArchivedReplays()).toHaveLength(1);
+
+    for (let i = 1; i <= 16; i++) {
+      archiveFinishedGame(makeFinished(10_000 + i * 5000));
+    }
+    const capped = loadArchivedReplays();
+    expect(capped).toHaveLength(15);
+    expect(capped[0].id.startsWith('90000:')).toBe(true);
+
+    const firstId = capped[0].id;
+    const afterDelete = deleteArchivedReplay(firstId);
+    expect(afterDelete).toHaveLength(14);
+    expect(afterDelete.some((e) => e.id === firstId)).toBe(false);
+
+    clearArchivedReplays();
+    expect(loadArchivedReplays()).toHaveLength(0);
+  });
+
+  it('REPLAY-1 Launchers: HomeScreen ReplayHistoryCard and ResultsView Replay Game open /replay with return paths', () => {
+    let finished = makeGame('none', 20_000);
+    const beg = beginEndingCommand(finished, undefined, 'm1', 21_000);
+    expect(beg.ok).toBe(true);
+    if (!beg.ok) throw new Error(beg.message);
+    finished = foldEvents([...finished.events, beg.event])!;
+    const fin = finalizeCommand(finished, 'm1', 22_000);
+    expect(fin.ok).toBe(true);
+    if (!fin.ok) throw new Error(fin.message);
+    finished = foldEvents([...finished.events, fin.event])!;
+    archiveFinishedGame(finished);
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<HomeScreen />} />
+          <Route path="/replay" element={<ReplayScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const replayCard = screen.getByRole('article', {name: STRINGS.home.replayTitle});
+    expect(replayCard).toBeInTheDocument();
+    const replayBtn = within(replayCard).getByRole('button', {name: STRINGS.replay.replaySavedAction});
+    fireEvent.click(replayBtn);
+    expect(screen.getByRole('heading', {name: STRINGS.replay.title})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: STRINGS.replay.backToReplays})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: STRINGS.replay.backHome})).toBeInTheDocument();
+    cleanup();
+
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+    ];
+
+    render(
+      <MemoryRouter initialEntries={['/r/ABC12']}>
+        <Routes>
+          <Route
+            path="/r/:code"
+            element={<ResultsView game={finished} members={members} isHost={true} />}
+          />
+          <Route path="/replay" element={<ReplayScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.results.replayGame}));
+    expect(screen.getByRole('link', {name: STRINGS.replay.backToResults})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: STRINGS.replay.backToLobby})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: STRINGS.replay.backHome})).toBeInTheDocument();
+    expect(screen.getByTestId('replay-event-banner')).toBeInTheDocument();
+  });
+
+  it('REPLAY-1 ReplayScreen: loads browser archive & JSON files, handles invalid JSON cleanly, and drives transport + banner', async () => {
+    let g = makeGame('none', 30_000);
+    const m1 = playMoveCommand(
+      g,
+      'p1',
+      [
+        {r: 7, c: 7, symbol: 'C', blank: false},
+        {r: 7, c: 8, symbol: 'A', blank: false},
+        {r: 7, c: 9, symbol: 'T', blank: false},
+      ],
+      'm1',
+      31_000,
+    );
+    expect(m1.ok).toBe(true);
+    if (!m1.ok) throw new Error(m1.message);
+    g = foldEvents([...g.events, m1.event])!;
+
+    const p2Pass = passCommand(g, 'p2', 'm2', 32_000);
+    expect(p2Pass.ok).toBe(true);
+    if (!p2Pass.ok) throw new Error(p2Pass.message);
+    g = foldEvents([...g.events, p2Pass.event])!;
+
+    const u1 = undoCommand(g, 'm1', 33_000);
+    expect(u1.ok).toBe(true);
+    if (!u1.ok) throw new Error(u1.message);
+    g = foldEvents([...g.events, u1.event])!;
+
+    const beg = beginEndingCommand(g, undefined, 'm1', 34_000);
+    expect(beg.ok).toBe(true);
+    if (!beg.ok) throw new Error(beg.message);
+    g = foldEvents([...g.events, beg.event])!;
+
+    const fin = finalizeCommand(g, 'm1', 35_000);
+    expect(fin.ok).toBe(true);
+    if (!fin.ok) throw new Error(fin.message);
+    const finishedGame = foldEvents([...g.events, fin.event])!;
+
+    archiveFinishedGame(finishedGame);
+
+    render(
+      <MemoryRouter initialEntries={['/replay']}>
+        <Routes>
+          <Route path="/replay" element={<ReplayScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Picker lists saved game and allows loading it
+    expect(screen.getByText(STRINGS.replay.savedGamesTitle)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.replaySavedAction}));
+
+    const banner = () => screen.getByTestId('replay-event-banner');
+    expect(banner()).toHaveTextContent('Start');
+    expect(screen.getByText(STRINGS.replay.stepCounter(1, 6))).toBeInTheDocument();
+
+    // Next moves to Alice's move (CAT) with delta
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
+    expect(banner()).toHaveTextContent('Move');
+    expect(banner()).toHaveTextContent('CAT');
+    expect(screen.getByText(STRINGS.replay.stepCounter(2, 6))).toBeInTheDocument();
+
+    // Step 3 was undone later -> banner shows Undone later indicator
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
+    expect(banner()).toHaveTextContent('Pass');
+    expect(banner()).toHaveTextContent(STRINGS.replay.undoneLaterTag);
+
+    // Step 4 is the Undo event
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
+    expect(banner()).toHaveTextContent('Undo');
+
+    // Last & First transport buttons + scrubber
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.lastStep}));
+    expect(banner()).toHaveTextContent('Final');
+    expect(screen.getByText(STRINGS.replay.stepCounter(6, 6))).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.prevStep}));
+    expect(screen.getByText(STRINGS.replay.stepCounter(5, 6))).toBeInTheDocument();
+
+    const scrubber = screen.getByRole('slider', {name: STRINGS.replay.scrubberLabel});
+    fireEvent.change(scrubber, {target: {value: '1'}});
+    expect(screen.getByText(STRINGS.replay.stepCounter(2, 6))).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.firstStep}));
+    expect(screen.getByText(STRINGS.replay.stepCounter(1, 6))).toBeInTheDocument();
+
+    // Autoplay + 2x speed advance steps cleanly
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', {name: 'Toggle playback speed'}));
+    expect(screen.getByRole('button', {name: 'Toggle playback speed'})).toHaveTextContent(
+      STRINGS.replay.speed2x,
+    );
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.play}));
+    act(() => {
+      vi.advanceTimersByTime(650);
+    });
+    expect(screen.getByText(STRINGS.replay.stepCounter(2, 6))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.pause}));
+    vi.useRealTimers();
+
+    // Invalid JSON file upload shows inline error while keeping loaded replay active
+    const fileInput = screen.getByLabelText(STRINGS.replay.openJson) as HTMLInputElement;
+    const badFile = new File(['{not valid'], 'bad.json', {type: 'application/json'});
+    fireEvent.change(fileInput, {target: {files: [badFile]}});
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('replay-event-banner')).toBeInTheDocument();
+
+    // Valid exported JSON upload replaces timeline cleanly and clears error
+    const goodFile = new File([JSON.stringify(finishedGame)], 'good-replay.json', {
+      type: 'application/json',
+    });
+    fireEvent.change(fileInput, {target: {files: [goodFile]}});
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText(STRINGS.replay.stepCounter(1, 6))).toBeInTheDocument();
+
+    // Switch back to saved games picker and delete entry
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.switchGame}));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `${STRINGS.replay.deleteSavedAction} Alice, Bob`,
+      }),
+    );
+    expect(screen.getByText(STRINGS.replay.savedGamesEmpty)).toBeInTheDocument();
+  });
+
+  it('REPLAY-1 ReplayHistoryCard: handles dropzone, file upload, error alerts, JSON export, and delete', async () => {
+    let finished = makeGame('none', 40_000);
+    const beg = beginEndingCommand(finished, undefined, 'm1', 41_000);
+    expect(beg.ok).toBe(true);
+    if (!beg.ok) throw new Error(beg.message);
+    finished = foldEvents([...finished.events, beg.event])!;
+    const fin = finalizeCommand(finished, 'm1', 42_000);
+    expect(fin.ok).toBe(true);
+    if (!fin.ok) throw new Error(fin.message);
+    finished = foldEvents([...finished.events, fin.event])!;
+    archiveFinishedGame(finished);
+
+    const createObjectURLSpy = vi.fn().mockReturnValue('blob:mock-url');
+    const revokeObjectURLSpy = vi.fn();
+    vi.stubGlobal('URL', {
+      createObjectURL: createObjectURLSpy,
+      revokeObjectURL: revokeObjectURLSpy,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<ReplayHistoryCard />} />
+          <Route path="/replay" element={<ReplayScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Card lists saved game
+    expect(screen.getByText('Alice, Bob')).toBeInTheDocument();
+
+    // Export button triggers blob download
+    const exportBtn = screen.getByRole('button', {name: 'Export Alice, Bob'});
+    fireEvent.click(exportBtn);
+    expect(createObjectURLSpy).toHaveBeenCalled();
+    expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:mock-url');
+
+    // Invalid file upload shows inline error
+    const fileInput = screen.getByLabelText(STRINGS.replay.openJson) as HTMLInputElement;
+    const badFile = new File(['invalid json text'], 'invalid.json', {type: 'application/json'});
+    fireEvent.change(fileInput, {target: {files: [badFile]}});
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+
+    // Dismiss error
+    fireEvent.click(screen.getByRole('button', {name: 'Dismiss'}));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Delete saved game
+    const deleteBtn = screen.getByRole('button', {
+      name: `${STRINGS.replay.deleteSavedAction} Alice, Bob`,
+    });
+    fireEvent.click(deleteBtn);
+    expect(screen.getByText(STRINGS.replay.savedGamesEmpty)).toBeInTheDocument();
   });
 });

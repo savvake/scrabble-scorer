@@ -1,5 +1,5 @@
 import React, {createContext, useContext, useEffect, useMemo, useState} from 'react';
-import {Link, useInRouterContext} from 'react-router-dom';
+import {Link, useInRouterContext, useNavigate} from 'react-router-dom';
 import {
   House,
   AlarmClockOff,
@@ -332,9 +332,18 @@ function Field({label, children}: {label: string; children: React.ReactNode}) {
 
 // ---------- Screen ----------
 
+const NavigateToHome: React.FC = () => {
+  const navigate = useNavigate();
+  useEffect(() => {
+    navigate('/', {replace: true});
+  }, [navigate]);
+  return null;
+};
+
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => {
   const {sendIntent, leaveRoom, actionError: storeError, clearActionError} = useAppStore();
   const inRouter = useInRouterContext();
+  const [shouldGoHome, setShouldGoHome] = useState(false);
 
   const resolvedAdapter: LobbyAdapter | null = useMemo(() => {
     if (adapter) return adapter;
@@ -368,7 +377,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       onRemoveLocalPlayer: (playerId) => sendIntent({type: 'REMOVE_LOCAL_PLAYER', playerId}),
       onSetTurnOrder: (playerIds) => sendIntent({type: 'SET_TURN_ORDER', playerIds}),
       onStartGame: () => sendIntent({type: 'START_GAME'}),
-      onExitLobby: () => leaveRoom(),
+      onExitLobby: () => {
+        void leaveRoom().then(() => setShouldGoHome(true));
+      },
     };
   }, [adapter, snapshot, storeError, clearActionError, sendIntent, leaveRoom]);
 
@@ -828,6 +839,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   
   return (
     <LobbyThemeContext.Provider value={lobbyTheme}>
+      {inRouter && shouldGoHome && <NavigateToHome />}
       <main
         data-lobby-theme={isFullGame ? 'full-game' : 'score-tracker'}
         className={`mx-auto flex h-full w-full max-w-6xl flex-col gap-2.5 overflow-hidden px-3 py-3 sm:px-5 sm:py-4 transition-colors ${themeStyles.main}`}
