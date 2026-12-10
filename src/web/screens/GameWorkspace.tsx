@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -14,7 +14,7 @@ import {
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
 import {getOvertimeSeconds} from '../../engine/timer.ts';
-import type {GameState, Member, PlacedTile, PlayerId} from '../../engine/types.ts';
+import type {GameEvent, GameState, Member, PlacedTile, PlayerId} from '../../engine/types.ts';
 import {isStrictRackMode, normalizeChallengeSettings} from '../../engine/index.ts';
 import type {EarlyEndingVoteState} from '../../protocol/state.ts';
 import {useBoardCenter} from '../hooks/useBoardCenter.ts';
@@ -28,6 +28,7 @@ import {
 import {ConfirmDialog} from '../components/ConfirmDialog.tsx';
 import {HostCtlModal, type HostModalFocus} from '../components/HostCtlModal.tsx';
 import {MoveHistory} from '../components/MoveHistory.tsx';
+import {MoveHistoryItem} from '../components/MoveHistoryItem.tsx';
 import {MovePreview} from '../components/MovePreview.tsx';
 import {NoticeSlot} from '../components/NoticeSlot.tsx';
 import {HostBubbles} from '../components/HostBubbles.tsx';
@@ -154,6 +155,73 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [challengePickerOpen, setChallengePickerOpen] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
   const [nowBaseMs, setNowBaseMs] = useState(() => Date.now());
+  const maxInitialSeq = useRef<number>(() => {
+    const nonStart = game.events.filter((e) => e.type !== 'START');
+    return nonStart.length > 0 ? Math.max(...nonStart.map((e) => e.seq)) : 0;
+  });
+  const [animatingEvent, setAnimatingEvent] = useState<{
+    ev: GameEvent;
+    phase: 'hold' | 'glide';
+    style?: React.CSSProperties;
+  } | null>(null);
+
+  const prevMaxSeqRef = useRef<number>(maxInitialSeq.current());
+
+  const eventBySeq = useMemo(() => {
+    const map = new Map<number, GameEvent>();
+    for (const ev of game.events) {
+      map.set(ev.seq, ev);
+    }
+    return map;
+  }, [game.events]);
+
+  useEffect(() => {
+    const nonStart = game.events.filter((e) => e.type !== 'START');
+    const currentMax = nonStart.length > 0 ? Math.max(...nonStart.map((e) => e.seq)) : 0;
+    if (currentMax > prevMaxSeqRef.current) {
+      const newEv = nonStart.find((e) => e.seq === currentMax);
+      prevMaxSeqRef.current = currentMax;
+      if (newEv) {
+        setAnimatingEvent({ev: newEv, phase: 'hold'});
+        const holdTimer = setTimeout(() => {
+          setAnimatingEvent((curr) => {
+            if (!curr || curr.ev.seq !== newEv.seq) return curr;
+            const targetEl =
+              document.querySelector(`[data-move-history-seq="${newEv.seq}"]`) ||
+              document.querySelector('[data-testid="board-log-toggle"]');
+            const cardEl = document.getElementById('floating-anim-card');
+            if (targetEl && cardEl) {
+              const targetRect = targetEl.getBoundingClientRect();
+              const cardRect = cardEl.getBoundingClientRect();
+              const dx = targetRect.left - cardRect.left;
+              const dy = targetRect.top - cardRect.top;
+              const scaleX = targetRect.width / cardRect.width;
+              const scaleY = targetRect.height / cardRect.height;
+              return {
+                ev: newEv,
+                phase: 'glide',
+                style: {
+                  transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX || 0.8}, ${scaleY || 0.6})`,
+                  opacity: 0.15,
+                },
+              };
+            }
+            return null;
+          });
+        }, 1000);
+
+        const glideTimer = setTimeout(() => {
+          setAnimatingEvent((curr) => (curr?.ev.seq === newEv.seq ? null : curr));
+        }, 2200);
+
+        return () => {
+          clearTimeout(holdTimer);
+          clearTimeout(glideTimer);
+        };
+      }
+    }
+  }, [game.events]);
+
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(min-width: 1024px)').matches
@@ -860,6 +928,25 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         {liveAnnouncement}
       </div>
 
+      {animatingEvent && (
+        <div className="fixed inset-0 z-[9999] pointer-events-none flex items-center justify-center p-4">
+          <div
+            id="floating-anim-card"
+            style={animatingEvent.phase === 'glide' ? animatingEvent.style : undefined}
+            className={`w-full max-w-md rounded-2xl border-2 border-slate-400 bg-white p-4 shadow-2xl backdrop-blur-md transition-all duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              animatingEvent.phase === 'hold' ? 'animate-in fade-in zoom-in-95 duration-200' : ''
+            }`}
+          >
+            <MoveHistoryItem
+              game={game}
+              members={members}
+              ev={animatingEvent.ev}
+              eventBySeq={eventBySeq}
+            />
+          </div>
+        </div>
+      )}
+
       {showAutoOutModal && emptiedByLastMove && lastEffectiveMove && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -1103,20 +1190,20 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 onClearCursor={clearCursor}
                 onTapCell={(r, c) => tapCell(game, r, c)}
                 onTypeText={(text) => typeText(game, text)}
-                onBackspace={backspaceDraft}
+                onBackspace={backspaceDraft} 
                 onToggleBlank={toggleBlankPending}
                 onMoveCursor={(dr, dc) => moveCursorStep(dr, dc)}
               />
             </div>
 
-            <div className="max-lg:pointer-events-none max-lg:absolute max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:px-2 max-lg:pb-2 shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-3 lg:overflow-visible overflow-hidden">
+            <div className="max-lg:pointer-events-none max-lg:absolute max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-3 lg:overflow-visible overflow-hidden">
               {isDesktop && hudWithNotice}
               <div
                 data-testid="floating-entry-dock"
                 className={
                   rackLocked
                     ? 'max-lg:pointer-events-auto flex flex-col gap-1.5 lg:gap-3'
-                    : 'max-lg:pointer-events-auto max-lg:mx-auto max-lg:w-full max-lg:max-w-lg max-lg:rounded-2xl max-lg:border max-lg:border-slate-300/90 max-lg:bg-white/92 max-lg:p-1.5 max-lg:shadow-2xl max-lg:backdrop-blur-md flex flex-col gap-1.5 lg:gap-3'
+                    : 'max-lg:pointer-events-auto max-lg:w-full max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:border-slate-300/90 max-lg:bg-white/92 max-lg:p-1.5 max-lg:shadow-2xl max-lg:backdrop-blur-md flex flex-col gap-1.5 lg:gap-3'
                 }
               >
                 <div className="flex items-center gap-1.5 shrink-0 px-0.5 lg:p-1 rounded-xl">

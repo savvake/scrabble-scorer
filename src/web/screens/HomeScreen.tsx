@@ -244,7 +244,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <Link
                   to="/single"
                   aria-label={singleDeviceLabel}
-                  className="flex items-center justify-between rounded-xl border border-[#5c3e27] bg-emerald-800 p-2.5 hover:border-emerald-500 hover:bg-emerald-700 transition-colors cursor-pointer text-left group"
+                  className="flex items-center justify-between rounded-xl border border-emerald-600 bg-emerald-800 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition-colors disabled:opacity-50 cursor-pointer text-left group"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Smartphone className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
@@ -254,7 +254,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       </div>
                       <div
                         className={`text-[10px] truncate ${
-                          hasActiveLocalGame ? 'font-semibold text-amber-300' : 'text-[#a89078]'
+                          hasActiveLocalGame ? 'font-semibold text-amber-300' : 'text-white'
                         }`}
                       >
                         {singleDeviceLabel}
