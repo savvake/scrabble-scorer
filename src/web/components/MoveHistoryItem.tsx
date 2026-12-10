@@ -33,14 +33,15 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
     STRINGS.play.roleHost;
 
   const dir = game.settings.tileSet.direction;
-  const actor = memberName(ev.byMemberId);
+  const evMemberId = (ev as {byMemberId?: string}).byMemberId ?? 'host';
+  const actor = memberName(evMemberId);
 
   let auditKind: 'override' | 'host' | null = null;
   let auditPrefix = STRINGS.history.byActor;
 
   if (ev.type === 'MOVE' || ev.type === 'PASS' || ev.type === 'EXCHANGE') {
     const targetPlayer = playerById(ev.playerId);
-    if (targetPlayer && ev.byMemberId !== targetPlayer.memberId) {
+    if (targetPlayer && evMemberId !== targetPlayer.memberId) {
       auditKind = 'override';
       auditPrefix = STRINGS.history.enteredBy;
     }
@@ -48,8 +49,8 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
     const challengerPlayer = playerById(ev.challengerId);
     if (
       challengerPlayer &&
-      ev.byMemberId !== challengerPlayer.memberId &&
-      ev.byMemberId !== 'host'
+      evMemberId !== challengerPlayer.memberId &&
+      evMemberId !== 'host'
     ) {
       auditKind = 'override';
       auditPrefix = STRINGS.history.enteredBy;
@@ -62,8 +63,8 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
       const challengerPlayer = playerById(ev.challengerId);
       if (
         challengerPlayer &&
-        ev.byMemberId !== challengerPlayer.memberId &&
-        ev.byMemberId !== 'host'
+        evMemberId !== challengerPlayer.memberId &&
+        evMemberId !== 'host'
       ) {
         auditKind = 'override';
         auditPrefix = STRINGS.history.enteredBy;
@@ -72,10 +73,10 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
   } else if (ev.type === 'BEGIN_ENDING') {
     if (ev.declaredBy) {
       const finisher = playerById(ev.declaredBy);
-      if (finisher && ev.byMemberId !== finisher.memberId && ev.byMemberId !== 'host') {
+      if (finisher && evMemberId !== finisher.memberId && evMemberId !== 'host') {
         auditKind = 'override';
         auditPrefix = STRINGS.history.enteredBy;
-      } else if (ev.byMemberId === 'host') {
+      } else if (evMemberId === 'host') {
         auditKind = 'host';
         auditPrefix = STRINGS.history.byActor;
       }
@@ -85,16 +86,16 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
     }
   } else if (ev.type === 'SET_LEFTOVERS') {
     const targetPlayer = playerById(ev.playerId);
-    if (targetPlayer && ev.byMemberId !== targetPlayer.memberId) {
-      auditKind = ev.byMemberId === 'host' ? 'host' : 'override';
+    if (targetPlayer && evMemberId !== targetPlayer.memberId) {
+      auditKind = evMemberId === 'host' ? 'host' : 'override';
       auditPrefix = STRINGS.history.enteredBy;
     }
   } else if (ev.type === 'SET_RACK') {
     const targetPlayer = playerById(ev.playerId);
     if (
       targetPlayer &&
-      ev.byMemberId !== targetPlayer.memberId &&
-      ev.byMemberId !== 'host'
+      evMemberId !== targetPlayer.memberId &&
+      evMemberId !== 'host'
     ) {
       auditKind = 'override';
       auditPrefix = STRINGS.history.enteredBy;

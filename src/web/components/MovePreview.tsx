@@ -19,39 +19,39 @@ export const MovePreview: React.FC<MovePreviewProps> = ({game, draftTiles, entry
   const problem = entryError ?? (scored && !scored.ok ? scored.message : null);
 
   return (
-    <div className="flex h-10 items-center gap-3 overflow-hidden">
+    <div className="flex h-10 items-center gap-3 overflow-hidden bg-transparent drop-shadow-[0_1px_3px_rgba(255,255,255,0.9)]">
       {problem ? (
-        <p role="status" className="min-w-0 truncate text-sm font-medium text-amber-800">
+        <p role="status" className="min-w-0 truncate text-sm font-bold text-amber-900">
           {problem}
         </p>
       ) : validMove ? (
         <>
           <div
             dir={tileSet.direction}
-            className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden"
+            className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden font-bold text-slate-900"
           >
             {validMove.words.map((w, idx) => (
               <span
                 key={`${w.text}-${idx}`}
-                className="shrink-0 text-sm font-semibold text-slate-900"
+                className="shrink-0 text-sm font-bold text-slate-900"
               >
                 <bdi>{w.text}</bdi>{' '}
-                <span className="font-mono tabular-nums text-emerald-800">+{w.score}</span>
+                <span className="font-mono tabular-nums text-emerald-900">+{w.score}</span>
               </span>
             ))}
             {validMove.bingo && (
-              <span className="shrink-0 text-xs font-bold text-amber-800">
+              <span className="shrink-0 text-xs font-black text-amber-900">
                 Bingo +{tileSet.bingoBonus}
               </span>
             )}
-            {warning && <span className="min-w-0 truncate text-xs text-amber-800">{warning}</span>}
+            {warning && <span className="min-w-0 truncate text-xs font-semibold text-amber-900">{warning}</span>}
           </div>
-          <span className="shrink-0 font-mono text-base font-bold tabular-nums text-emerald-900">
+          <span className="shrink-0 font-mono text-base font-black tabular-nums text-emerald-950">
             +{validMove.total}
           </span>
         </>
       ) : (
-        <p className="text-xs text-slate-500 lg:text-sm">{STRINGS.play.tapToStart}</p>
+        <p className="text-xs font-semibold text-slate-700 lg:text-sm">{STRINGS.play.tapToStart}</p>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -9,6 +10,7 @@ import {
   Monitor,
   Pause,
   ShieldAlert,
+  SkipForward,
   Smartphone,
 } from 'lucide-react';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
@@ -155,17 +157,19 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [challengePickerOpen, setChallengePickerOpen] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
   const [nowBaseMs, setNowBaseMs] = useState(() => Date.now());
-  const maxInitialSeq = useRef<number>(() => {
+  const initialMaxSeq = useMemo(() => {
     const nonStart = game.events.filter((e) => e.type !== 'START');
     return nonStart.length > 0 ? Math.max(...nonStart.map((e) => e.seq)) : 0;
-  });
+  }, [game.events]);
+
   const [animatingEvent, setAnimatingEvent] = useState<{
     ev: GameEvent;
     phase: 'hold' | 'glide';
     style?: React.CSSProperties;
   } | null>(null);
 
-  const prevMaxSeqRef = useRef<number>(maxInitialSeq.current());
+  const prevMaxSeqRef = useRef<number>(0);
+  const initializedRef = useRef(false);
 
   const eventBySeq = useMemo(() => {
     const map = new Map<number, GameEvent>();
@@ -176,13 +180,20 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   }, [game.events]);
 
   useEffect(() => {
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      prevMaxSeqRef.current = initialMaxSeq;
+      return;
+    }
     const nonStart = game.events.filter((e) => e.type !== 'START');
     const currentMax = nonStart.length > 0 ? Math.max(...nonStart.map((e) => e.seq)) : 0;
     if (currentMax > prevMaxSeqRef.current) {
       const newEv = nonStart.find((e) => e.seq === currentMax);
       prevMaxSeqRef.current = currentMax;
       if (newEv) {
-        setAnimatingEvent({ev: newEv, phase: 'hold'});
+        queueMicrotask(() => {
+          setAnimatingEvent({ev: newEv, phase: 'hold'});
+        });
         const holdTimer = setTimeout(() => {
           setAnimatingEvent((curr) => {
             if (!curr || curr.ev.seq !== newEv.seq) return curr;
@@ -220,7 +231,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         };
       }
     }
-  }, [game.events]);
+  }, [game.events, initialMaxSeq]);
 
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -1164,6 +1175,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 canCrown={canCrown}
                 showOutOfTilesFlag={showOutOfTilesFlag}
                 scored={scored}
+                hideBottomBar={true}
                 onRecallDraft={
                   rackLocked
                     ? undefined
@@ -1196,20 +1208,64 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               />
             </div>
 
-            <div className="max-lg:pointer-events-none max-lg:absolute max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-3 lg:overflow-visible overflow-hidden">
+            <div className="shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-2 overflow-hidden flex-1 min-h-0">
               {isDesktop && hudWithNotice}
               <div
                 data-testid="floating-entry-dock"
                 className={
                   rackLocked
-                    ? 'max-lg:pointer-events-auto flex flex-col gap-1.5 lg:gap-3'
-                    : 'max-lg:pointer-events-auto max-lg:w-full max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:border-slate-300/90 max-lg:bg-white/92 max-lg:p-1.5 max-lg:shadow-2xl max-lg:backdrop-blur-md flex flex-col gap-1.5 lg:gap-3'
+                    ? 'flex flex-col gap-1.5 lg:gap-3'
+                    : 'w-full rounded-2xl border border-slate-300/90 bg-white/92 p-1.5 shadow-2xl backdrop-blur-md flex flex-col gap-1.5 lg:gap-3'
                 }
               >
-                <div className="flex items-center gap-1.5 shrink-0 px-0.5 lg:p-1 rounded-xl">
+                <div className="flex items-center gap-2 shrink-0 px-1 py-1 rounded-xl">
                   <div className="min-w-0 flex-1">
                     <MovePreview game={game} draftTiles={draftTiles} entryError={entryError} />
                   </div>
+                  {!rackLocked && canAct && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {draftTiles.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={submitIfValid}
+                          disabled={!canSubmit}
+                          aria-label={canCrown ? 'Crown game' : 'Submit move'}
+                          className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white shadow-lg hover:bg-emerald-600 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                        >
+                          {canCrown ? <Crown className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
+                          <span>{canCrown ? 'Crown' : 'Submit'}</span>
+                        </button>
+                      ) : showOutOfTilesFlag ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const candidate =
+                              emptiedByLastMove?.id ??
+                              currentPlayingPlayer?.id ??
+                              activePlayer?.id ??
+                              '';
+                            setManualOutFinisherId(candidate);
+                            setManualOutModalOpen(true);
+                          }}
+                          aria-label="Declare out of tiles"
+                          className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white shadow-lg hover:bg-amber-50 cursor-pointer whitespace-nowrap"
+                        >
+                          <Crown className="h-4 w-4" aria-hidden="true" />
+                          <span>Out of Tiles</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setPassOpen(true)}
+                          aria-label="Pass turn"
+                          className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-900 shadow-md hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+                        >
+                          <SkipForward className="h-4 w-4" aria-hidden="true" />
+                          <span>Pass</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {!rackLocked && (
                     <button
                       type="button"

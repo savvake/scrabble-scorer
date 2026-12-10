@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {EyeOff, Check, Pencil, RefreshCw, Trash2, X} from 'lucide-react';
+import {EyeOff, Check, Pencil, RefreshCw, Trash2, X, ChevronDown, ChevronUp, Undo2} from 'lucide-react';
 import {
   buildSymbolMap,
   computeUnseenCounts,
@@ -75,6 +75,7 @@ export function RackDock({
   playerColor,
   waitingForName,
   onPlaceTile,
+  onRecallDraft,
   onSetRack,
   onReorderRack,
   onExchange,
@@ -82,6 +83,7 @@ export function RackDock({
 }: RackDockProps) {
   const [updateOpen, setUpdateOpen] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
+  const [actionsExpanded, setActionsExpanded] = useState(false);
   const [inputText, setInputText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [exchangeIdx, setExchangeIdx] = useState<number[]>([]);
@@ -312,7 +314,22 @@ export function RackDock({
             )}
           </span>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              aria-label={actionsExpanded ? 'Hide rack actions' : 'Show rack actions'}
+              title={actionsExpanded ? 'Hide actions' : 'Show actions'}
+              onClick={() => setActionsExpanded((o) => !o)}
+              className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer text-xs"
+            >
+              {actionsExpanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Action Row */}
+        {actionsExpanded && (
+          <div className="flex flex-wrap items-center justify-end gap-1.5 bg-emerald-800/95 px-2 py-1.5 border-t border-emerald-800 text-white">
             {settings.distributionMode === 'manual' && (
               <button
                 type="button"
@@ -325,10 +342,11 @@ export function RackDock({
                   setUpdateOpen(true);
                 }}
                 disabled={!canEditRack}
-                className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
+                className="relative flex h-7 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="absolute -end-1 -top-1 rounded-full bg-emerald-900 px-1 font-mono text-[9px] font-bold text-white tabular-nums shadow">
+                <span>Edit</span>
+                <span className="rounded-full bg-emerald-950 px-1 font-mono text-[9px] font-bold text-white tabular-nums shadow">
                   {bagTotal}
                 </span>
               </button>
@@ -342,23 +360,38 @@ export function RackDock({
                 setExchangeOpen(true);
               }}
               disabled={!canAct}
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
+              className="flex h-7 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Exchange</span>
             </button>
+            {onRecallDraft && (
+              <button
+                type="button"
+                aria-label="Recall draft tiles"
+                title="Recall draft tiles"
+                onClick={onRecallDraft}
+                disabled={!canAct}
+                className="flex h-7 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
+              >
+                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Recall</span>
+              </button>
+            )}
             {onLockRack && (
               <button
                 type="button"
                 aria-label={STRINGS.play.hideRack}
                 title={STRINGS.play.hideRack}
                 onClick={onLockRack}
-                className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 cursor-pointer"
+                className="flex h-7 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 cursor-pointer"
               >
                 <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Hide</span>
               </button>
             )}
           </div>
-        </div>
+        )}
 
         {/* The rack slots */}
         <div className="m-2">
