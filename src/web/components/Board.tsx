@@ -380,7 +380,7 @@ export const Board: React.FC<BoardProps> = ({
 
                 const baseBg = prem
                   ? PREMIUM_STYLES[prem]
-                  : 'bg-emerald-700 text-slate-600 border-emerald-200';
+                  : 'bg-emerald-700 text-slate-600';
 
                 return (
                   <button
