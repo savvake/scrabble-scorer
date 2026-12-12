@@ -1,10 +1,4 @@
-import type {
-  Coord,
-  GameEvent,
-  GameState,
-  PlayerId,
-  PlayerInfo,
-} from './types.ts';
+import type {Coord, GameEvent, GameState, PlayerId, PlayerInfo} from './types.ts';
 import {foldEvents} from './reducer.ts';
 import {stripBagSecretsFromGame} from './rack.ts';
 
@@ -265,7 +259,8 @@ function buildBannerForStep(
   switch (ev.type) {
     case 'START': {
       const names = game.players.map((p) => p.name).join(', ');
-      const starter = game.players[ev.firstPlayerIndex]?.name ?? game.players[0]?.name ?? 'Player 1';
+      const starter =
+        game.players[ev.firstPlayerIndex]?.name ?? game.players[0]?.name ?? 'Player 1';
       return {
         category: 'start',
         severity: 'info',
@@ -285,10 +280,7 @@ function buildBannerForStep(
         severity: isRetractedLater ? 'warning' : 'success',
         badge: isRetractedLater ? 'Move (Retracted Later)' : 'Move',
         actorName: actor,
-        headline:
-          ev.words.length > 0
-            ? `played for +${ev.score} pts`
-            : 'cleared move (+0 pts)',
+        headline: ev.words.length > 0 ? `played for +${ev.score} pts` : 'cleared move (+0 pts)',
         detail: `${ev.tiles.length} tile${ev.tiles.length === 1 ? '' : 's'}${bingoPart}${penaltyPart}`,
         words: words.length > 0 ? words : undefined,
         scoreDelta: ev.score - ev.penalty,
@@ -316,8 +308,7 @@ function buildBannerForStep(
     case 'EXCHANGE': {
       const actor = playerName(ev.playerId);
       const count = ev.tileCount ?? ev.symbols?.length ?? 0;
-      const countLabel =
-        count > 0 ? `${count} tile${count === 1 ? '' : 's'}` : 'tiles';
+      const countLabel = count > 0 ? `${count} tile${count === 1 ? '' : 's'}` : 'tiles';
       const detailParts: string[] = [];
       if (ev.symbols && ev.symbols.length > 0) {
         detailParts.push(`Returned: ${ev.symbols.join(' ')}`);
@@ -582,14 +573,15 @@ export function buildReplayTimeline(gameOrEvents: GameState | GameEvent[]): Repl
     sourceGame && sourceGame.status === 'finished' && !startHasBag && sourceGame.result,
   );
 
-  const resolvedFullGame: GameState = preserveSourceEndgame && sourceGame
-    ? {
-        ...fullGame,
-        ...(sourceGame.ending ? {ending: sourceGame.ending} : {}),
-        scores: {...sourceGame.scores},
-        result: sourceGame.result,
-      }
-    : fullGame;
+  const resolvedFullGame: GameState =
+    preserveSourceEndgame && sourceGame
+      ? {
+          ...fullGame,
+          ...(sourceGame.ending ? {ending: sourceGame.ending} : {}),
+          scores: {...sourceGame.scores},
+          result: sourceGame.result,
+        }
+      : fullGame;
 
   const finalUndoneSet = new Set(resolvedFullGame.undoneSeqs);
   const finalRetractedSet = new Set(resolvedFullGame.retractedMoveSeqs ?? []);
@@ -651,13 +643,7 @@ export function buildReplayTimeline(gameOrEvents: GameState | GameEvent[]): Repl
       game: cleanStepGame,
       scoreDeltas,
       highlightedCells,
-      banner: buildBannerForStep(
-        ev,
-        cleanStepGame,
-        eventBySeq,
-        finalUndoneSet,
-        finalRetractedSet,
-      ),
+      banner: buildBannerForStep(ev, cleanStepGame, eventBySeq, finalUndoneSet, finalRetractedSet),
     });
   }
 

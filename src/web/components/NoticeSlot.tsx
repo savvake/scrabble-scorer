@@ -219,7 +219,9 @@ export const NoticeSlot: React.FC<NoticeSlotProps> = ({
             {notice.tileCount !== null ? (
               <>
                 {' '}
-                <span className="font-mono tabular-nums font-semibold">{notice.tileCount}</span>{' '}
+                <span className="font-mono tabular-nums font-semibold">
+                  {notice.tileCount}
+                </span>{' '}
                 {notice.tileCount === 1 ? nStrings.letterSingular : nStrings.letterPlural}
               </>
             ) : (

@@ -1,5 +1,15 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {EyeOff, Check, Pencil, RefreshCw, Trash2, X, ChevronDown, ChevronUp, Undo2} from 'lucide-react';
+import {
+  EyeOff,
+  Check,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  X,
+  ChevronDown,
+  ChevronUp,
+  Undo2,
+} from 'lucide-react';
 import {
   buildSymbolMap,
   computeUnseenCounts,
@@ -288,113 +298,89 @@ export function RackDock({
       <div
         data-testid="rack-dock"
         dir={tileSet.direction}
-        className="mx-auto flex w-full max-w-lg shrink-0 flex-col rounded-2xl border-2 border-emerald-900 bg-emerald-700 shadow-md lg:max-w-none"
+        className="mx-auto flex w-full max-w-lg shrink-0 flex-col rounded-lg border-2 border-emerald-900 bg-emerald-700 shadow-md lg:max-w-none"
       >
-        {/* Slim Header Strip */}
-        <div
-          data-testid="rack-owner-header"
-          className="flex items-center justify-between gap-2 rounded-t-xl bg-white px-2 py-1 text-xs text-slate-900 shadow-sm"
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
-            {playerColor && (
-              <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0" aria-hidden="true">
-                <rect width="10" height="10" rx="2" fill={playerColor} />
-              </svg>
-            )}
-            <span className="truncate font-bold text-slate-900">
-              <bdi>{playerName ? `${playerName}'s Rack` : STRINGS.play.rackTitle}</bdi>
-            </span>
-            <span className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
-              {rack.length}/{tileSet.rackSize}
-            </span>
-            {waitingForName && (
-              <span className="hidden sm:inline truncate text-[11px] text-amber-200/80">
-                ({STRINGS.play.rackWaitingOnPrefix} <bdi>{waitingForName}</bdi>)
-              </span>
-            )}
-          </span>
-
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              aria-label={actionsExpanded ? 'Hide rack actions' : 'Show rack actions'}
-              title={actionsExpanded ? 'Hide actions' : 'Show actions'}
-              onClick={() => setActionsExpanded((o) => !o)}
-              className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer text-xs"
-            >
-              {actionsExpanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Collapsible Action Row */}
+        {/* Slim Header Strip & Collapsible Action Row */}
         {actionsExpanded && (
-          <div className="flex flex-wrap items-center justify-end gap-1.5 bg-emerald-800/95 px-2 py-1.5 border-t border-emerald-800 text-white">
-            {settings.distributionMode === 'manual' && (
-              <button
-                type="button"
-                aria-label={`${STRINGS.play.addDrawnTilesTitle} (${rack.length}/${tileSet.rackSize})`}
-                title={STRINGS.play.addDrawnTilesTitle}
-                onClick={() => {
-                  setError(null);
-                  setPendingRack(null);
-                  rackQueueRef.current = {propKey, rack: myRack};
-                  setUpdateOpen(true);
-                }}
-                disabled={!canEditRack}
-                className="relative flex h-7 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
-              >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Edit</span>
-                <span className="rounded-full bg-emerald-950 px-1 font-mono text-[9px] font-bold text-white tabular-nums shadow">
-                  {bagTotal}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              aria-label={STRINGS.play.exchange}
-              title={STRINGS.play.exchange}
-              onClick={() => {
-                setExchangeIdx([]);
-                setExchangeOpen(true);
-              }}
-              disabled={!canAct}
-              className="flex h-7 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Exchange</span>
-            </button>
-            {onRecallDraft && (
-              <button
-                type="button"
-                aria-label="Recall draft tiles"
-                title="Recall draft tiles"
-                onClick={onRecallDraft}
-                disabled={!canAct}
-                className="flex h-7 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
-              >
-                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Recall</span>
-              </button>
-            )}
-            {onLockRack && (
-              <button
-                type="button"
-                aria-label={STRINGS.play.hideRack}
-                title={STRINGS.play.hideRack}
-                onClick={onLockRack}
-                className="flex h-7 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 cursor-pointer"
-              >
-                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Hide</span>
-              </button>
-            )}
+          <div
+            data-testid="rack-owner-header"
+            className="flex items-center justify-between gap-2 rounded-t-lg bg-white/80 px-2 py-1 text-xs text-slate-900 shadow-sm"
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              {playerColor && (
+                <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                  <rect width="10" height="10" rx="2" fill={playerColor} />
+                </svg>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-1.5 text-white">
+                {settings.distributionMode === 'manual' && (
+                  <button
+                    type="button"
+                    aria-label={`${STRINGS.play.addDrawnTilesTitle} (${rack.length}/${tileSet.rackSize})`}
+                    title={STRINGS.play.addDrawnTilesTitle}
+                    onClick={() => {
+                      setError(null);
+                      setPendingRack(null);
+                      rackQueueRef.current = {propKey, rack: myRack};
+                      setUpdateOpen(true);
+                    }}
+                    disabled={!canEditRack}
+                    className="relative flex h-6 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Edit</span>
+                    <span className="rounded-full bg-emerald-950 px-1 font-mono text-[9px] font-bold text-white tabular-nums shadow">
+                      {bagTotal}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label={STRINGS.play.exchange}
+                  title={STRINGS.play.exchange}
+                  onClick={() => {
+                    setExchangeIdx([]);
+                    setExchangeOpen(true);
+                  }}
+                  disabled={!canAct}
+                  className="flex h-6 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Exchange</span>
+                </button>
+                {onRecallDraft && (
+                  <button
+                    type="button"
+                    aria-label="Recall draft tiles"
+                    title="Recall draft tiles"
+                    onClick={onRecallDraft}
+                    disabled={!canAct}
+                    className="flex h-6 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Recall</span>
+                  </button>
+                )}
+                {onLockRack && (
+                  <button
+                    type="button"
+                    aria-label={STRINGS.play.hideRack}
+                    title={STRINGS.play.hideRack}
+                    onClick={onLockRack}
+                    className="flex h-6 items-center gap-1 rounded-lg bg-emerald-900 px-2 text-[11px] font-semibold text-white hover:bg-emerald-600 cursor-pointer"
+                  >
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Hide</span>
+                  </button>
+                )}
+              </div>
+            </span>
           </div>
         )}
 
         {/* The rack slots */}
-        <div className="m-2">
+        <div className="m-2 flex flex-row gap-2">
           <div data-testid="rack-slots" className={`grid ${gridColsClass} gap-1.5`}>
             {Array.from({length: totalSlots}, (_, idx) => {
               if (idx >= rack.length) {
@@ -425,7 +411,9 @@ export function RackDock({
               }
 
               const pts =
-                sym === '?' ? 0 : (symbolMap.get(normalizeSymbol(sym, tileSet.locale))?.points ?? 0);
+                sym === '?'
+                  ? 0
+                  : (symbolMap.get(normalizeSymbol(sym, tileSet.locale))?.points ?? 0);
               const isBouncing = activeBouncingIdx === idx;
               return (
                 <button
@@ -450,6 +438,21 @@ export function RackDock({
                 </button>
               );
             })}
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              aria-label={actionsExpanded ? 'Hide rack actions' : 'Show rack actions'}
+              title={actionsExpanded ? 'Hide actions' : 'Show actions'}
+              onClick={() => setActionsExpanded((o) => !o)}
+              className="flex h-5 w-5 items-center justify-center rounded-md text-slate-100 hover:bg-emerald-600 cursor-pointer text-xs"
+            >
+              {actionsExpanded ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
       </div>

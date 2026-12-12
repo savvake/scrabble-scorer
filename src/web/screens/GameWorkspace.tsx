@@ -313,20 +313,19 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   // when that player is one of mine (or on a shared device), so it never jumps to someone else's clock.
   const hudTimerPlayer = isMyTurn ? activePlayer : (myPlayer ?? activePlayer);
   // Only the active player's clock counts down, and only while the game is running.
-  const hudClockOwned =
-    Boolean(hudTimerPlayer) && hudTimerPlayer?.id === activePlayer?.id;
+  const hudClockOwned = Boolean(hudTimerPlayer) && hudTimerPlayer?.id === activePlayer?.id;
   const canAct = game.status === 'in_progress' && isMyTurn;
   const activeHasCumulativeChessOvertime = Boolean(
     activePlayer &&
-      game.settings.timer.mode === 'chess' &&
-      (game.clock.banks[activePlayer.id] ?? 0) <= 0 &&
-      (game.clock.cumulativeOvertime?.[activePlayer.id] ?? 0) > 0,
+    game.settings.timer.mode === 'chess' &&
+    (game.clock.banks[activePlayer.id] ?? 0) <= 0 &&
+    (game.clock.cumulativeOvertime?.[activePlayer.id] ?? 0) > 0,
   );
   const hudPlayerHasCumulativeOvertime = Boolean(
     hudTimerPlayer &&
-      game.settings.timer.mode === 'chess' &&
-      (game.clock.banks[hudTimerPlayer.id] ?? 0) <= 0 &&
-      (game.clock.cumulativeOvertime?.[hudTimerPlayer.id] ?? 0) > 0,
+    game.settings.timer.mode === 'chess' &&
+    (game.clock.banks[hudTimerPlayer.id] ?? 0) <= 0 &&
+    (game.clock.cumulativeOvertime?.[hudTimerPlayer.id] ?? 0) > 0,
   );
   const inOvertime =
     Boolean(activePlayer) &&
@@ -645,8 +644,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       return STRINGS.lobby.rulesFree;
     }
     const judgeLabel = ch.judgeMode === 'dictionary' ? dictLabel : sSum.manualRuling;
-    const scopeLabel =
-      ch.challengerScope === 'any_opponent' ? sSum.anyOpponent : sSum.nextPlayer;
+    const scopeLabel = ch.challengerScope === 'any_opponent' ? sSum.anyOpponent : sSum.nextPlayer;
     const windowLabel =
       ch.windowMode === 'countdown'
         ? `${sSum.countdownWindow} (${ch.windowSeconds}s)`
@@ -806,7 +804,11 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                   type="button"
                   onClick={() => {
                     setDetailsOpen(false);
-                    if (!localMode && otherConnectedPlayerDevicesCount > 0 && onProposeEarlyEnding) {
+                    if (
+                      !localMode &&
+                      otherConnectedPlayerDevicesCount > 0 &&
+                      onProposeEarlyEnding
+                    ) {
                       onProposeEarlyEnding();
                     } else {
                       setEarlyEndingConfirmOpen(true);
@@ -859,7 +861,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                   setManualOutFinisherId(preferred);
                   setManualOutModalOpen(true);
                 }}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-emerald-800 bg-emerald-50 px-3 text-xs font-bold text-emerald-950 hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex p-2 items-center gap-1.5 rounded-xl border-2 border-emerald-800 bg-emerald-50 px-3 text-xs font-bold text-emerald-950 hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Crown className="h-3.5 w-3.5" aria-hidden="true" />
                 {STRINGS.play.outOfTiles}
@@ -1202,23 +1204,23 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 onClearCursor={clearCursor}
                 onTapCell={(r, c) => tapCell(game, r, c)}
                 onTypeText={(text) => typeText(game, text)}
-                onBackspace={backspaceDraft} 
+                onBackspace={backspaceDraft}
                 onToggleBlank={toggleBlankPending}
                 onMoveCursor={(dr, dc) => moveCursorStep(dr, dc)}
               />
             </div>
 
-            <div className="shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col lg:justify-end lg:gap-2 overflow-hidden flex-1 min-h-0">
+            <div className="shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col justify-end lg:gap-2 overflow-hidden flex-none min-h-0">
               {isDesktop && hudWithNotice}
               <div
                 data-testid="floating-entry-dock"
                 className={
                   rackLocked
-                    ? 'flex flex-col gap-1.5 lg:gap-3'
-                    : 'w-full rounded-2xl border border-slate-300/90 bg-white/92 p-1.5 shadow-2xl backdrop-blur-md flex flex-col gap-1.5 lg:gap-3'
+                    ? 'flex flex-col lg:gap-3'
+                    : 'w-full rounded-2xl flex flex-col lg:gap-3'
                 }
               >
-                <div className="flex items-center gap-2 shrink-0 px-1 py-1 rounded-xl">
+                <div className="flex items-center gap-1 shrink-0 px-1 py-1 rounded-xl">
                   <div className="min-w-0 flex-1">
                     <MovePreview game={game} draftTiles={draftTiles} entryError={entryError} />
                   </div>
@@ -1230,9 +1232,13 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                           onClick={submitIfValid}
                           disabled={!canSubmit}
                           aria-label={canCrown ? 'Crown game' : 'Submit move'}
-                          className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white shadow-lg hover:bg-emerald-600 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                          className="flex px-2.5 py-1.5 items-center gap-1.5 rounded-xl bg-emerald-700 text-xs font-bold text-white shadow-lg hover:bg-emerald-600 disabled:opacity-45 cursor-pointer whitespace-nowrap"
                         >
-                          {canCrown ? <Crown className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
+                          {canCrown ? (
+                            <Crown className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Check className="h-4 w-4" aria-hidden="true" />
+                          )}
                           <span>{canCrown ? 'Crown' : 'Submit'}</span>
                         </button>
                       ) : showOutOfTilesFlag ? (
@@ -1248,7 +1254,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                             setManualOutModalOpen(true);
                           }}
                           aria-label="Declare out of tiles"
-                          className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white shadow-lg hover:bg-amber-50 cursor-pointer whitespace-nowrap"
+                          className="flex px-2.5 py-1.5 items-center gap-1.5 rounded-xl bg-indigo-600 text-xs font-bold text-white shadow-lg hover:bg-indigo-50 cursor-pointer whitespace-nowrap animate-pulse"
                         >
                           <Crown className="h-4 w-4" aria-hidden="true" />
                           <span>Out of Tiles</span>
@@ -1258,37 +1264,13 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                           type="button"
                           onClick={() => setPassOpen(true)}
                           aria-label="Pass turn"
-                          className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-900 shadow-md hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+                          className="flex px-2.5 py-1.5 items-center gap-1.5 rounded-xl bg-red-700 text-xs font-bold text-slate-200 shadow-md hover:bg-red-600 cursor-pointer whitespace-nowrap"
                         >
                           <SkipForward className="h-4 w-4" aria-hidden="true" />
                           <span>Pass</span>
                         </button>
                       )}
                     </div>
-                  )}
-                  {!rackLocked && (
-                    <button
-                      type="button"
-                      onClick={() => setMobileDockCollapsed((c) => !c)}
-                      aria-expanded={!mobileDockCollapsed}
-                      aria-label={
-                        mobileDockCollapsed
-                          ? STRINGS.play.showEntryDock
-                          : STRINGS.play.hideEntryDock
-                      }
-                      title={
-                        mobileDockCollapsed
-                          ? STRINGS.play.showEntryDock
-                          : STRINGS.play.hideEntryDock
-                      }
-                      className="lg:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
-                    >
-                      {mobileDockCollapsed ? (
-                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </button>
                   )}
                 </div>
 

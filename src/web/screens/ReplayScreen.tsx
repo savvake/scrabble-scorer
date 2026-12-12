@@ -289,9 +289,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
     const g = activeStep.game;
     const rankMap = new Map((g.result?.ranking ?? []).map((r) => [r.playerId, r.rank]));
     if (rankMap.size === g.players.length) {
-      return [...g.players].sort(
-        (a, b) => (rankMap.get(a.id) ?? 99) - (rankMap.get(b.id) ?? 99),
-      );
+      return [...g.players].sort((a, b) => (rankMap.get(a.id) ?? 99) - (rankMap.get(b.id) ?? 99));
     }
     return g.players;
   }, [activeStep]);
@@ -313,22 +311,16 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
             }}
             aria-current={isActive ? 'step' : undefined}
             className={`w-full text-start px-3 py-2 flex items-start justify-between gap-2.5 transition-colors cursor-pointer ${
-              isActive
-                ? 'bg-emerald-50 ring-1 ring-inset ring-emerald-700'
-                : 'hover:bg-slate-50'
+              isActive ? 'bg-emerald-50 ring-1 ring-inset ring-emerald-700' : 'hover:bg-slate-50'
             } ${dimmed && !isActive ? 'opacity-65' : ''}`}
           >
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs">
-                <span className="font-mono tabular-nums text-slate-500">
-                  #{s.seq}
-                </span>
+                <span className="font-mono tabular-nums text-slate-500">#{s.seq}</span>
                 <span className="font-bold text-slate-900">{s.banner.badge}</span>
               </div>
               <div
-                className={`mt-0.5 text-xs text-slate-700 truncate ${
-                  dimmed ? 'line-through' : ''
-                }`}
+                className={`mt-0.5 text-xs text-slate-700 truncate ${dimmed ? 'line-through' : ''}`}
               >
                 {s.banner.actorName && (
                   <>
@@ -349,9 +341,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                   s.banner.scoreDelta > 0 ? 'text-emerald-800' : 'text-rose-700'
                 }`}
               >
-                {s.banner.scoreDelta > 0
-                  ? `+${s.banner.scoreDelta}`
-                  : s.banner.scoreDelta}
+                {s.banner.scoreDelta > 0 ? `+${s.banner.scoreDelta}` : s.banner.scoreDelta}
               </span>
             )}
           </button>
@@ -371,13 +361,10 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
             const isAbandoned = (activeStep.game.abandonedPlayerIds ?? []).includes(p.id);
             const activeTurnPlayer = activeStep.game.players[activeStep.game.turnIndex];
             const isNextTurn =
-              (activeStep.game.status === 'in_progress' ||
-                activeStep.game.status === 'paused') &&
+              (activeStep.game.status === 'in_progress' || activeStep.game.status === 'paused') &&
               activeTurnPlayer?.id === p.id &&
               !isAbandoned;
-            const rank = activeStep.game.result?.ranking.find(
-              (r) => r.playerId === p.id,
-            )?.rank;
+            const rank = activeStep.game.result?.ranking.find((r) => r.playerId === p.id)?.rank;
 
             return (
               <React.Fragment key={p.id}>
@@ -391,8 +378,8 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                     isNextTurn
                       ? 'bg-emerald-50 ring-1 ring-emerald-600/40 font-semibold'
                       : isAbandoned
-                      ? 'opacity-60 bg-slate-50'
-                      : ''
+                        ? 'opacity-60 bg-slate-50'
+                        : ''
                   }`}
                 >
                   {rank !== undefined && (
@@ -587,9 +574,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 }
               }}
               className={`lg:col-span-5 rounded-xl border-2 border-dashed p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-4 transition-colors ${
-                dragOver
-                  ? 'border-emerald-700 bg-emerald-50/70'
-                  : 'border-slate-300 bg-white'
+                dragOver ? 'border-emerald-700 bg-emerald-50/70' : 'border-slate-300 bg-white'
               }`}
             >
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -599,9 +584,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 <h2 className="font-display text-lg font-bold text-slate-950">
                   {STRINGS.replay.emptyTitle}
                 </h2>
-                <p className="text-sm text-slate-600 max-w-sm">
-                  {STRINGS.replay.dropHint}
-                </p>
+                <p className="text-sm text-slate-600 max-w-sm">{STRINGS.replay.dropHint}</p>
               </div>
               <button
                 type="button"
@@ -641,12 +624,17 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums">
                           {entry.winnerName && (
                             <span>
-                              Winner: <strong className="text-emerald-900"><bdi>{entry.winnerName}</bdi></strong>
+                              Winner:{' '}
+                              <strong className="text-emerald-900">
+                                <bdi>{entry.winnerName}</bdi>
+                              </strong>
                               {entry.topScore !== null ? ` (${entry.topScore} pts)` : ''}
                             </span>
                           )}
                           {entry.winnerName && <span aria-hidden="true">·</span>}
-                          <span><bdi>{entry.tileSetName}</bdi></span>
+                          <span>
+                            <bdi>{entry.tileSetName}</bdi>
+                          </span>
                           <span aria-hidden="true">·</span>
                           <span>{entry.turnCount} turns</span>
                           <span aria-hidden="true">·</span>
@@ -912,9 +900,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                   <h2 className="font-display text-sm font-bold text-slate-900">
                     {STRINGS.replay.timelineTitle}
                   </h2>
-                  <span className="text-xs text-slate-500 tabular-nums">
-                    {steps.length} events
-                  </span>
+                  <span className="text-xs text-slate-500 tabular-nums">{steps.length} events</span>
                 </div>
                 {renderTimelineEvents()}
               </div>

@@ -376,9 +376,7 @@ export function applyPreset(
     scorelessTurnLimit: p.rules.scorelessTurnLimit,
     challenge: coherent({
       ...p.rules.challenge,
-      ...(keptDict
-        ? {dictionaryId: keptDict.id, dictionaryMeta: toDictionaryMeta(keptDict)}
-        : {}),
+      ...(keptDict ? {dictionaryId: keptDict.id, dictionaryMeta: toDictionaryMeta(keptDict)} : {}),
     }),
   };
 }

@@ -47,11 +47,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
     }
   } else if (ev.type === 'CHALLENGE_RAISED') {
     const challengerPlayer = playerById(ev.challengerId);
-    if (
-      challengerPlayer &&
-      evMemberId !== challengerPlayer.memberId &&
-      evMemberId !== 'host'
-    ) {
+    if (challengerPlayer && evMemberId !== challengerPlayer.memberId && evMemberId !== 'host') {
       auditKind = 'override';
       auditPrefix = STRINGS.history.enteredBy;
     }
@@ -61,11 +57,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
       auditPrefix = STRINGS.history.byActor;
     } else {
       const challengerPlayer = playerById(ev.challengerId);
-      if (
-        challengerPlayer &&
-        evMemberId !== challengerPlayer.memberId &&
-        evMemberId !== 'host'
-      ) {
+      if (challengerPlayer && evMemberId !== challengerPlayer.memberId && evMemberId !== 'host') {
         auditKind = 'override';
         auditPrefix = STRINGS.history.enteredBy;
       }
@@ -92,11 +84,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
     }
   } else if (ev.type === 'SET_RACK') {
     const targetPlayer = playerById(ev.playerId);
-    if (
-      targetPlayer &&
-      evMemberId !== targetPlayer.memberId &&
-      evMemberId !== 'host'
-    ) {
+    if (targetPlayer && evMemberId !== targetPlayer.memberId && evMemberId !== 'host') {
       auditKind = 'override';
       auditPrefix = STRINGS.history.enteredBy;
     }
@@ -222,9 +210,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
                 <bdi>{playerName(ev.playerId)}</bdi>
               </span>{' '}
               {ev.words.length === 0 ? (
-                <span className="text-slate-600 italic">
-                  {STRINGS.history.clearedMove}
-                </span>
+                <span className="text-slate-600 italic">{STRINGS.history.clearedMove}</span>
               ) : (
                 <span dir={dir} className="text-slate-700">
                   {STRINGS.history.played}{' '}
@@ -323,9 +309,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
                 </bdi>{' '}
                 →{' '}
                 <strong className="font-semibold text-slate-900">
-                  <bdi>
-                    {ev.cleared ? STRINGS.history.clearedMove : ev.newWords.join(', ')}
-                  </bdi>
+                  <bdi>{ev.cleared ? STRINGS.history.clearedMove : ev.newWords.join(', ')}</bdi>
                 </strong>{' '}
                 <span className="font-mono tabular-nums text-xs text-slate-600">
                   ({ev.previousScore} → {ev.newScore})
@@ -344,15 +328,11 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
           )}
 
           {ev.type === 'PAUSE' && (
-            <span className="font-medium text-slate-800">
-              {STRINGS.history.gamePaused}
-            </span>
+            <span className="font-medium text-slate-800">{STRINGS.history.gamePaused}</span>
           )}
 
           {ev.type === 'RESUME' && (
-            <span className="font-medium text-slate-800">
-              {STRINGS.history.gameResumed}
-            </span>
+            <span className="font-medium text-slate-800">{STRINGS.history.gameResumed}</span>
           )}
 
           {ev.type === 'BEGIN_ENDING' &&
@@ -361,20 +341,14 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
                 <span className="font-semibold text-slate-900">
                   <bdi>{playerName(ev.declaredBy)}</bdi>
                 </span>{' '}
-                <span className="text-slate-700">
-                  {STRINGS.history.declaredOutOfTiles}
-                </span>
+                <span className="text-slate-700">{STRINGS.history.declaredOutOfTiles}</span>
               </>
             ) : (
-              <span className="font-medium text-slate-800">
-                {STRINGS.history.endingStarted}
-              </span>
+              <span className="font-medium text-slate-800">{STRINGS.history.endingStarted}</span>
             ))}
 
           {ev.type === 'CANCEL_ENDING' && (
-            <span className="font-medium text-slate-800">
-              {STRINGS.history.endingCancelled}
-            </span>
+            <span className="font-medium text-slate-800">{STRINGS.history.endingCancelled}</span>
           )}
 
           {ev.type === 'SET_LEFTOVERS' && (
@@ -385,9 +359,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
               <span className="text-slate-700">
                 {STRINGS.history.leftoversSet}:{' '}
                 <bdi>
-                  {ev.symbols.length > 0
-                    ? ev.symbols.join(' ')
-                    : STRINGS.history.leftoversNone}
+                  {ev.symbols.length > 0 ? ev.symbols.join(' ') : STRINGS.history.leftoversNone}
                 </bdi>
               </span>
             </>
@@ -454,8 +426,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
                   {ev.wordResults.map((wr, idx) => (
                     <React.Fragment key={idx}>
                       {idx > 0 && ', '}
-                      <bdi className="font-semibold">{wr.text}</bdi>{' '}
-                      {wr.valid ? '✓' : '✗'}
+                      <bdi className="font-semibold">{wr.text}</bdi> {wr.valid ? '✓' : '✗'}
                     </React.Fragment>
                   ))}
                   ]
@@ -483,9 +454,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
           )}
 
           {ev.type === 'FINALIZE' && (
-            <span className="font-medium text-slate-800">
-              {STRINGS.history.scoresFinalized}
-            </span>
+            <span className="font-medium text-slate-800">{STRINGS.history.scoresFinalized}</span>
           )}
         </div>
 
@@ -548,9 +517,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
       {isUndone && undoEv && (
         <div className="mt-1 text-xs text-slate-600">
           {STRINGS.history.undoneBy}{' '}
-          <bdi className="font-medium text-slate-800">
-            {memberName(undoEv.byMemberId)}
-          </bdi>
+          <bdi className="font-medium text-slate-800">{memberName(undoEv.byMemberId)}</bdi>
         </div>
       )}
     </div>

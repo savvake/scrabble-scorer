@@ -471,7 +471,8 @@ export const STRINGS = {
     dropHintCard: 'Drop an exported .json game file here, or click to browse',
     dropHint: 'Drop an exported .json game file here, or click to browse',
     savedGamesTitle: 'Saved Finished Games',
-    savedGamesEmpty: 'No finished games saved in this browser yet. Drop a .json game file above to replay.',
+    savedGamesEmpty:
+      'No finished games saved in this browser yet. Drop a .json game file above to replay.',
     replaySavedAction: 'Replay',
     exportSavedAction: 'Export',
     deleteSavedAction: 'Remove',

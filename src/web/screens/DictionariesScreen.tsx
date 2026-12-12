@@ -570,9 +570,7 @@ export const DictionariesScreen: React.FC = () => {
                     </div>
 
                     <div className="flex items-center justify-between gap-2 text-[11px] text-[#a89078]">
-                      <span className="tabular-nums">
-                        {dict.wordCount.toLocaleString()} words
-                      </span>
+                      <span className="tabular-nums">{dict.wordCount.toLocaleString()} words</span>
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -818,7 +816,10 @@ export const DictionariesScreen: React.FC = () => {
                   }`}
                 >
                   {testResult.valid ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <CheckCircle2
+                      className="w-4 h-4 text-emerald-400 shrink-0"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <XCircle className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
                   )}

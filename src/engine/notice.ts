@@ -146,7 +146,8 @@ export function resolveNotice(input: ResolveNoticeInput): ResolvedNotice {
     canPlaceIdle,
   } = input;
 
-  const singleYouId = !localMode && controlledPlayerIds.length === 1 ? controlledPlayerIds[0]! : null;
+  const singleYouId =
+    !localMode && controlledPlayerIds.length === 1 ? controlledPlayerIds[0]! : null;
   const playerMap = new Map(game.players.map((p) => [p.id, p]));
   const subject = (id: PlayerId): NoticeSubject => ({
     id,
@@ -202,9 +203,7 @@ export function resolveNotice(input: ResolveNoticeInput): ResolvedNotice {
   const win = game.challengeWindow ?? null;
   const remainingSeconds = getChallengeRemainingSeconds(game, nowMs);
   const isChallengeWindowOpen = Boolean(
-    win &&
-      game.status === 'in_progress' &&
-      (remainingSeconds === null || remainingSeconds > 0),
+    win && game.status === 'in_progress' && (remainingSeconds === null || remainingSeconds > 0),
   );
   if (isChallengeWindowOpen && win) {
     return {

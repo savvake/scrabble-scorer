@@ -176,12 +176,8 @@ export const ReplayHistoryCard: React.FC = () => {
           <FileUp className="w-4 h-4" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-white truncate">
-            {STRINGS.replay.dropHintTitle}
-          </p>
-          <p className="text-[10px] text-[#a89078] truncate">
-            {STRINGS.replay.dropHintCard}
-          </p>
+          <p className="text-xs font-bold text-white truncate">{STRINGS.replay.dropHintTitle}</p>
+          <p className="text-[10px] text-[#a89078] truncate">{STRINGS.replay.dropHintCard}</p>
         </div>
       </div>
 

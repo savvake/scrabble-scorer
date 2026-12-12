@@ -46,16 +46,13 @@ export function AppShell() {
     isRoomRoute &&
     Boolean(room?.game && (room.game.status === 'in_progress' || room.game.status === 'paused'));
 
-  const isLocalPanelActive =
-    isLocalRoute && Boolean(localGame && localGame.status !== 'finished');
-  const isRoomPanelActive =
-    isRoomRoute && Boolean(room?.game && room.game.status !== 'finished');
+  const isLocalPanelActive = isLocalRoute && Boolean(localGame && localGame.status !== 'finished');
+  const isRoomPanelActive = isRoomRoute && Boolean(room?.game && room.game.status !== 'finished');
 
   const isPlayGame = isLocalPlay || isRoomPlay;
   const showSidePanel = isLocalPanelActive || isRoomPanelActive;
   const isPreview = location.pathname === '/preview' || location.pathname === '/preview2';
-  const isLobby =
-    (isLocalRoute && !localGame) || (isRoomRoute && !room?.game && !kickedReason);
+  const isLobby = (isLocalRoute && !localGame) || (isRoomRoute && !room?.game && !kickedReason);
   const isHomeHub =
     location.pathname === '/' ||
     location.pathname === '/tilesets' ||

@@ -306,7 +306,5 @@ export function getEligibleChallengerIds(state: GameState, nowMs?: number): Play
     if (!activeId || activeId === moverId || abandoned.has(activeId)) return [];
     return [activeId];
   }
-  return state.players
-    .filter((p) => p.id !== moverId && !abandoned.has(p.id))
-    .map((p) => p.id);
+  return state.players.filter((p) => p.id !== moverId && !abandoned.has(p.id)).map((p) => p.id);
 }

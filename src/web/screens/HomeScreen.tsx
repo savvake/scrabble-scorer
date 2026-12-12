@@ -33,10 +33,7 @@ interface HomeScreenProps {
   initialCard?: HomeScreenCardId;
 }
 
-export const HomeScreen: React.FC<HomeScreenProps> = ({
-  prefillCode = '',
-  initialCard = 'play',
-}) => {
+export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = '', initialCard = 'play'}) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const {localGame, createRoom, joinRoom, actionError, clearActionError} = useAppStore();
@@ -58,9 +55,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const targetFromUrl = searchParams.get('card') as HomeScreenCardId | null;
   const effectiveInitialCard = targetFromUrl || initialCard;
 
-  const [activeCardIndex, setActiveCardIndex] = useState(
-    CARD_INDEX_MAP[effectiveInitialCard] ?? 0,
-  );
+  const [activeCardIndex, setActiveCardIndex] = useState(CARD_INDEX_MAP[effectiveInitialCard] ?? 0);
   const [prevInitialCard, setPrevInitialCard] = useState(effectiveInitialCard);
   if (prevInitialCard !== effectiveInitialCard) {
     setPrevInitialCard(effectiveInitialCard);

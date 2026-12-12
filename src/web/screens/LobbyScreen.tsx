@@ -171,12 +171,10 @@ const LOBBY_THEME_STYLES: Record<
       'rounded-md border border-emerald-900 bg-emerald-800 p-1.5 text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40',
     topPanel: 'border-emerald-300 bg-emerald-100/90',
     distTile: 'border-emerald-900 bg-emerald-800 text-white shadow-sm',
-    distIconBtn:
-      'bg-emerald-950/60 text-emerald-100 border-emerald-700 hover:bg-emerald-700',
+    distIconBtn: 'bg-emerald-950/60 text-emerald-100 border-emerald-700 hover:bg-emerald-700',
     presetBox: 'border-emerald-300/90 bg-white/85',
     paletteGroup: 'border-emerald-300 bg-emerald-50/70 text-slate-900',
-    paletteIconBtn:
-      'border-emerald-300 bg-emerald-100 text-emerald-900 hover:bg-emerald-200',
+    paletteIconBtn: 'border-emerald-300 bg-emerald-100 text-emerald-900 hover:bg-emerald-200',
     paletteTextBtn: 'hover:bg-emerald-100/70 text-slate-900',
     card: 'border-emerald-200/80 bg-white',
     segmentedGroup: 'border-emerald-300 bg-slate-100',
@@ -198,12 +196,10 @@ const LOBBY_THEME_STYLES: Record<
       'rounded-md border border-amber-900 bg-amber-800 p-1.5 text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40',
     topPanel: 'border-amber-300 bg-amber-100/90',
     distTile: 'border-amber-900 bg-amber-800 text-white shadow-sm',
-    distIconBtn:
-      'bg-amber-950/60 text-amber-100 border-amber-700 hover:bg-amber-700',
+    distIconBtn: 'bg-amber-950/60 text-amber-100 border-amber-700 hover:bg-amber-700',
     presetBox: 'border-amber-300/90 bg-white/85',
     paletteGroup: 'border-amber-300 bg-amber-50/70 text-slate-900',
-    paletteIconBtn:
-      'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200',
+    paletteIconBtn: 'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200',
     paletteTextBtn: 'hover:bg-amber-100/70 text-slate-900',
     card: 'border-amber-200/80 bg-white',
     segmentedGroup: 'border-amber-300 bg-slate-100',
@@ -578,7 +574,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   };
 
   const toggleScope = () => {
-    const next = currentChallenge.challengerScope === 'next_player' ? 'any_opponent' : 'next_player';
+    const next =
+      currentChallenge.challengerScope === 'next_player' ? 'any_opponent' : 'next_player';
     commit({challenge: patchChallenge(currentChallenge, {challengerScope: next})});
   };
 
@@ -700,10 +697,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
       <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
         {members.map((m) => (
-          <li
-            key={m.id}
-            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2"
-          >
+          <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
                 <bdi className="truncate">{m.name}</bdi>
@@ -731,11 +725,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   </button>
                 )}
                 {m.id !== me.memberId && onTransferHost && (
-                  <button
-                    type="button"
-                    onClick={() => onTransferHost(m.id)}
-                    className={BUTTON}
-                  >
+                  <button type="button" onClick={() => onTransferHost(m.id)} className={BUTTON}>
                     Make Host
                   </button>
                 )}
@@ -761,7 +751,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       )}
     </>
   );
-  
+
   const presetCell = ({
     icon,
     iconLabel,
@@ -821,22 +811,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           disabled={dim}
           onClick={onText}
           className={`flex min-w-0 flex-col px-1 py-1 text-center leading-tight cursor-pointer disabled:cursor-not-allowed ${
-            dim
-              ? ''
-              : greyed
-                ? 'hover:bg-slate-200/60'
-                : themeStyles.paletteTextBtn
+            dim ? '' : greyed ? 'hover:bg-slate-200/60' : themeStyles.paletteTextBtn
           }`}
         >
           <span className="truncate text-[10px] font-bold">{top}</span>{' '}
-          <span className={`truncate text-[8px] italic ${greyed ? 'text-slate-400' : 'text-slate-600'}`}>
+          <span
+            className={`truncate text-[8px] italic ${greyed ? 'text-slate-400' : 'text-slate-600'}`}
+          >
             {desc}
           </span>
         </button>
       </div>
     );
   };
-  
+
   return (
     <LobbyThemeContext.Provider value={lobbyTheme}>
       {inRouter && shouldGoHome && <NavigateToHome />}
@@ -864,7 +852,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             {mode === 'single' && onResetLobby && (
               <button type="button" onClick={onResetLobby} className={BUTTON}>
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+              </button>
             )}
             <button
               type="button"
@@ -927,7 +915,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                       className="h-3.5 w-3.5 accent-amber-800"
                       checked={distributionMode === 'manual'}
                       disabled={readOnly}
-                      onChange={(e) => commit({distributionMode: e.target.checked ? 'manual' : 'off'})}
+                      onChange={(e) =>
+                        commit({distributionMode: e.target.checked ? 'manual' : 'off'})
+                      }
                     />
                     <span>{STRINGS.lobby.withRackLabel}</span>
                   </label>
@@ -1019,7 +1009,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             {activePreset === 'custom' && (
               <>
                 <span className="text-slate-400">•</span>
-                <span className="px-1 font-semibold text-slate-400">{STRINGS.lobby.presetCustom}</span>
+                <span className="px-1 font-semibold text-slate-400">
+                  {STRINGS.lobby.presetCustom}
+                </span>
               </>
             )}
             {readOnly && (
