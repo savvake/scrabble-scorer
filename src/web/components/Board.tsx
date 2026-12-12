@@ -439,7 +439,7 @@ export const Board: React.FC<BoardProps> = ({
                         )}
                       </>
                     ) : isCursor ? (
-                      <span className="font-bold text-[clamp(11px,3.4cqw,32px)] leading-none drop-shadow-xs">
+                      <span className="font-bold text-slate-400 leading-none drop-shadow-xs">
                         {cursorArrow}
                       </span>
                     ) : isCenter ? (
