@@ -149,6 +149,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [mobileDockCollapsed, setMobileDockCollapsed] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [boardZoomed, setBoardZoomed] = useState(false);
+  const swipeStart = useRef<{x: number; y: number} | null>(null);
   const [dismissedOutModalSeq, setDismissedOutModalSeq] = useState<number | null>(null);
   const [manualOutModalOpen, setManualOutModalOpen] = useState(false);
   const [manualOutFinisherId, setManualOutFinisherId] = useState<PlayerId>('');
@@ -413,6 +415,53 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     typeText,
     onSubmitMove,
   ]);
+
+  // Hswipe around board region reveals LogDrawer
+  const handleSwipeStart = (e: React.PointerEvent) => {
+    if (boardZoomed || !e.isPrimary) return;
+
+    if (!logOpen && e.clientX <= 24) {
+      swipeStart.current = {x: e.clientX, y: e.clientY};
+    } else if (logOpen && (e.currentTarget as HTMLElement).contains(e.target as Node)) {
+      swipeStart.current = {x: e.clientX, y: e.clientY};
+    }
+  };
+
+  const handleSwipeEnd = (e: React.PointerEvent) => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+
+    if (!start || boardZoomed) return;
+
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+
+    if (Math.abs(dx) < 60 || Math.abs(dy) > 50) return;
+
+    if (!logOpen && dx > 0) {
+      setLogOpen(true);
+    } else if (logOpen && dx < 0) {
+      setLogOpen(false);
+    }
+  };
+
+  useEffect(() => {
+    const handlePointerUp = (e: PointerEvent) => {
+      handleSwipeEnd(e);
+    };
+
+    const handlePointerCancel = () => {
+      swipeStart.current = null;
+    };
+
+    document.addEventListener('pointerup', handlePointerUp);
+    document.addEventListener('pointercancel', handlePointerCancel);
+
+    return () => {
+      document.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [boardZoomed, logOpen]);
 
   // Tapping anywhere outside interactive buttons/controls deselects the active board cursor
   useEffect(() => {
@@ -936,7 +985,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   );
 
   return (
-    <main className="mx-auto flex h-full w-full lg:pl-[21rem] lg:max-w-none max-w-7xl flex-1 flex-col gap-2 overflow-hidden sm:px-6 sm:py-3">
+    <main
+      onPointerDown={handleSwipeStart}
+      className="touch-pan-y mx-auto flex h-full w-full lg:pl-[21rem] lg:max-w-none max-w-7xl flex-1 flex-col gap-2 overflow-hidden sm:px-6 sm:py-3"
+    >
       <div className="sr-only" aria-live="polite">
         {liveAnnouncement}
       </div>
@@ -1178,6 +1230,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 showOutOfTilesFlag={showOutOfTilesFlag}
                 scored={scored}
                 hideBottomBar={true}
+                onZoomChange={setBoardZoomed}
                 onRecallDraft={
                   rackLocked
                     ? undefined
@@ -1388,6 +1441,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             clockOffsetMs={clockOffsetMs}
             open={logOpen}
             onClose={() => setLogOpen(false)}
+            onOpen={() => setLogOpen(true)}
+            onSwipeStart={handleSwipeStart}
             onEditMove={canHostEditMove ? (seq) => setAdjustMoveSeq(seq) : undefined}
           />
         </>

@@ -93,7 +93,7 @@ export function RackDock({
 }: RackDockProps) {
   const [updateOpen, setUpdateOpen] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
-  const [actionsExpanded, setActionsExpanded] = useState(false);
+  const [actionsExpanded, setActionsExpanded] = useState(true);
   const [inputText, setInputText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [exchangeIdx, setExchangeIdx] = useState<number[]>([]);
@@ -298,13 +298,13 @@ export function RackDock({
       <div
         data-testid="rack-dock"
         dir={tileSet.direction}
-        className="mx-auto flex w-full max-w-lg shrink-0 flex-col rounded-lg border-2 border-emerald-900 bg-emerald-700 shadow-md lg:max-w-none"
+        className="mx-auto flex w-fit max-w-lg shrink-0 flex-col rounded-lg border-2 border-emerald-900 bg-emerald-700 shadow-md lg:max-w-none"
       >
         {/* Slim Header Strip & Collapsible Action Row */}
         {actionsExpanded && (
           <div
             data-testid="rack-owner-header"
-            className="flex items-center justify-between gap-2 rounded-t-lg bg-white/80 px-2 py-1 text-xs text-slate-900 shadow-sm"
+            className="flex items-center justify-between gap-2 rounded-t-lg bg-white px-2 py-1 text-xs text-slate-900 shadow-sm"
           >
             <span className="flex min-w-0 items-center gap-1.5">
               {playerColor && (
@@ -448,9 +448,9 @@ export function RackDock({
               className="flex h-5 w-5 items-center justify-center rounded-md text-slate-100 hover:bg-emerald-600 cursor-pointer text-xs"
             >
               {actionsExpanded ? (
-                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
                 <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
               )}
             </button>
           </div>

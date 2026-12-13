@@ -33,6 +33,7 @@ interface BoardProps {
   onToggleLog?: () => void;
   dimmedCells?: Set<string>;
   hideBottomBar?: boolean;
+  onZoomChange?: (zoomed: boolean) => void;
 }
 
 const PREMIUM_STYLES: Record<Premium, string> = {
@@ -71,6 +72,7 @@ export const Board: React.FC<BoardProps> = ({
   onToggleLog,
   dimmedCells,
   hideBottomBar = false,
+  onZoomChange,
 }) => {
   const {tileSet} = game.settings;
   const isRtl = tileSet.direction === 'rtl';
@@ -89,7 +91,7 @@ export const Board: React.FC<BoardProps> = ({
     draftMap.set(`${t.r},${t.c}`, t);
   }
 
-  const BAR_RESERVE = 48; // bar (40px) + gap (6px) + margin
+  const BAR_RESERVE = 0; // bar (40px) + gap (6px) + margin
 
   useEffect(() => {
     if (!fitStage) return;
@@ -211,7 +213,11 @@ export const Board: React.FC<BoardProps> = ({
   const zoomButton = (
     <button
       type="button"
-      onClick={() => setZoomed((z) => !z)}
+      onClick={() => {
+        const next = !zoomed;
+        setZoomed(next);
+        onZoomChange?.(next);
+      }}
       aria-label={zoomed ? 'Fit board' : 'Zoom board'}
       title={zoomed ? 'Fit board' : 'Zoom board'}
       className={BOARD_CONTROL_BTN}

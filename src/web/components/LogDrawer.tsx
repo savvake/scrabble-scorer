@@ -1,5 +1,5 @@
 import React from 'react';
-import {X} from 'lucide-react';
+import {X, ChevronRight} from 'lucide-react';
 import type {GameState, Member} from '../../engine/types.ts';
 import {STRINGS} from '../strings.ts';
 import {MoveHistory} from './MoveHistory.tsx';
@@ -12,7 +12,9 @@ interface LogDrawerProps {
   clockOffsetMs: number;
   open: boolean;
   onClose: () => void;
+  onOpen: () => void;
   onEditMove?: (targetSeq: number) => void;
+  onSwipeStart: (e: React.PointerEvent) => void;
 }
 
 export function LogDrawer({
@@ -22,7 +24,9 @@ export function LogDrawer({
   clockOffsetMs,
   open,
   onClose,
+  onOpen,
   onEditMove,
+  onSwipeStart,
 }: LogDrawerProps) {
   const activePlayer = game.players[game.turnIndex];
   const memberById = new Map(members.map((m) => [m.id, m]));
@@ -37,13 +41,24 @@ export function LogDrawer({
           className="fixed inset-0 z-30 bg-slate-950/20 lg:hidden"
         />
       )}
+      {!open && (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label="Open scores and action log"
+          className="absolute left-0 top-1/2 z-50 flex h-14 w-[10px] -translate-y-1/2 items-center justify-center rounded-r-md shadow-sm"
+        >
+          <ChevronRight className="h-3 w-3 text-slate-800" />
+        </button>
+      )}
       <div
         role="region"
         aria-label="Scores and action log"
         aria-hidden={!open}
-        style={{transform: open ? 'translateX(0)' : 'translateX(-100%)'}}
-        className={`fixed left-0 top-20 bottom-20 z-40 flex w-72 max-w-[85vw] flex-col rounded-r-2xl border border-l-0 border-slate-300 bg-white/95 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-out lg:hidden ${
-          open ? 'pointer-events-auto' : 'pointer-events-none'
+        onPointerDown={onSwipeStart}
+        style={{transform: open ? 'translateX(0)' : 'translateX(calc(-100% + 10px))',}}
+        className={`fixed left-0 top-27 bottom-33 touch-pan-y z-40 flex w-72 max-w-[85vw] flex-col rounded-r-2xl border border-l-0 border-slate-300 bg-white/95 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-out lg:hidden ${
+          'pointer-events-auto'
         }`}
       >
         <div className="flex flex-col gap-2 border-b border-slate-200 p-3">
