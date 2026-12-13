@@ -1,12 +1,12 @@
 import React, {useEffect, useState} from 'react';
 import {useInRouterContext, useLocation, useNavigate} from 'react-router-dom';
-import {DoorOpen, LogOut, Menu, Settings, Volume2, VolumeX} from 'lucide-react';
+import {DoorOpen, LogOut, Settings, Volume2, VolumeX} from 'lucide-react';
 import {STRINGS} from '../strings.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {ConfirmDialog} from './ConfirmDialog.tsx';
 
 const STRIP_BTN = 'flex h-10 w-10 items-center justify-center rounded-xl cursor-pointer';
-const STRIP_IDLE = 'text-slate-500 hover:bg-slate-100';
+const STRIP_IDLE = 'text-amber-200 hover:bg-emerald-700';
 const STRIP_ON = 'bg-emerald-800 text-white hover:bg-emerald-700';
 
 const RouterSafeHooks: React.FC<{
@@ -82,7 +82,7 @@ export const GameSidePanel: React.FC = () => {
           title="Menu"
           className={`${STRIP_BTN} ${panelOpen ? STRIP_ON : STRIP_IDLE}`}
         >
-          <Menu className="h-4 w-4" aria-hidden="true" />
+          <Settings className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 

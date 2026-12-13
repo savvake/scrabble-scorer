@@ -294,10 +294,21 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                             <span className="ms-2 text-xs font-medium text-slate-500">(Tied)</span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                          {r.finisherBonus > 0 ? `+${r.finisherBonus} finisher bonus` : ''}
-                          {r.leftoverPoints > 0 ? `-${r.leftoverPoints} leftover tiles` : ''}
-                          {r.finisherBonus === 0 && r.leftoverPoints === 0 ? 'Even ending' : ''}
+                        <div className="text-xs mt-0.5 tabular-nums">
+                          {r.finisherBonus > 0 && (
+                            <span className="text-green-600">
+                            +{r.finisherBonus} finisher bonus
+                            </span>
+                          )}
+                          {r.leftoverPoints > 0 && (
+                            <span className="text-red-600">
+                            {r.finisherBonus > 0 ? ' · ' : ''}
+                            -{r.leftoverPoints} leftover tiles
+                            </span>
+                          )}
+                          {r.finisherBonus === 0 && r.leftoverPoints === 0 && (
+                            <span className="text-slate-500">Even ending</span>
+                          )}
                         </div>
                       </div>
                     </div>

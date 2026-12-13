@@ -462,7 +462,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
 
               return (
                 <span key={player.id} className="ms-2 text-red-700">
-                {player.name} · -{penalty} pts
+                {player.name} -{penalty}pts ·
                 </span>
               );
             })}

@@ -622,9 +622,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const bannerTone =
     activePlayer && isMyTurn && game.status === 'in_progress'
       ? inOvertime
-        ? 'border-red-600 bg-red-500/15 backdrop-blur-sm animate-turn-pulse'
-        : 'border-emerald-700 bg-emerald-500/15 backdrop-blur-sm animate-turn-pulse'
-      : 'border-slate-300 bg-white/40 backdrop-blur-sm';
+        ? 'border-red-600 bg-red-500/70 backdrop-blur-sm animate-turn-pulse'
+        : 'border-emerald-700 bg-emerald-500/70 backdrop-blur-sm animate-turn-pulse'
+      : 'border-slate-300 bg-white/70 backdrop-blur-sm';
 
   const showEarlyEndingButton =
     (localMode || isHost || myPlayers.length > 0) &&
@@ -727,7 +727,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               aria-expanded={detailsOpen}
               aria-label={detailsOpen ? 'Hide details' : 'Show details'}
               title="Details & Settings"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-900 shadow-xl hover:bg-slate-100 cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center text-slate-900 hover:slate-800 cursor-pointer"
             >
               <ChevronDown
                 className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
