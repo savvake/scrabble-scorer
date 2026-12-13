@@ -280,7 +280,7 @@ export const EndingView: React.FC<EndingViewProps> = ({
           })}
         </section>
 
-        {/* Right: Live Preview of Final Scores */}
+        {/* Right: Live Preview of Final Scores
         <section className="lg:col-span-5 rounded-xl border border-slate-200 bg-white overflow-hidden">
           <div className="border-b border-slate-100 px-4 py-3">
             <h2 className="font-display text-sm font-bold text-slate-900">
@@ -311,7 +311,7 @@ export const EndingView: React.FC<EndingViewProps> = ({
               );
             })}
           </ul>
-        </section>
+        </section> */}
       </div>
 
       <ChallengeModals
