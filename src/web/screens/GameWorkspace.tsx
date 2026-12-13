@@ -151,6 +151,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [logOpen, setLogOpen] = useState(false);
   const [boardZoomed, setBoardZoomed] = useState(false);
   const swipeStart = useRef<{x: number; y: number} | null>(null);
+  const swipeRegionRef = useRef<HTMLElement>(null);
   const [dismissedOutModalSeq, setDismissedOutModalSeq] = useState<number | null>(null);
   const [manualOutModalOpen, setManualOutModalOpen] = useState(false);
   const [manualOutFinisherId, setManualOutFinisherId] = useState<PlayerId>('');
@@ -417,17 +418,21 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   ]);
 
   // Hswipe around board region reveals LogDrawer
-  const handleSwipeStart = (e: React.PointerEvent) => {
+  const handleSwipeStart = (e: PointerEvent) => {
     if (boardZoomed || !e.isPrimary) return;
 
-    if (!logOpen && e.clientX <= 24) {
-      swipeStart.current = {x: e.clientX, y: e.clientY};
-    } else if (logOpen && (e.currentTarget as HTMLElement).contains(e.target as Node)) {
-      swipeStart.current = {x: e.clientX, y: e.clientY};
-    }
+    const region = swipeRegionRef.current;
+    if (!region) return;
+
+    const rect = region.getBoundingClientRect();
+
+    // Only accept gestures within the main play area.
+    if (e.clientY < rect.top || e.clientY > rect.bottom) return;
+
+    swipeStart.current = {x: e.clientX, y: e.clientY};
   };
 
-  const handleSwipeEnd = (e: React.PointerEvent) => {
+  const handleSwipeEnd = (e: PointerEvent) => {
     const start = swipeStart.current;
     swipeStart.current = null;
 
@@ -446,20 +451,18 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   };
 
   useEffect(() => {
-    const handlePointerUp = (e: PointerEvent) => {
-      handleSwipeEnd(e);
-    };
-
-    const handlePointerCancel = () => {
+    const cancel = () => {
       swipeStart.current = null;
     };
 
-    document.addEventListener('pointerup', handlePointerUp);
-    document.addEventListener('pointercancel', handlePointerCancel);
+    document.addEventListener('pointerdown', handleSwipeStart, true);
+    document.addEventListener('pointerup', handleSwipeEnd, true);
+    document.addEventListener('pointercancel', cancel, true);
 
     return () => {
-      document.removeEventListener('pointerup', handlePointerUp);
-      document.removeEventListener('pointercancel', handlePointerCancel);
+      document.removeEventListener('pointerdown', handleSwipeStart, true);
+      document.removeEventListener('pointerup', handleSwipeEnd, true);
+      document.removeEventListener('pointercancel', cancel, true);
     };
   }, [boardZoomed, logOpen]);
 
@@ -986,7 +989,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
   return (
     <main
-      onPointerDown={handleSwipeStart}
+      ref={swipeRegionRef}
       className="touch-pan-y mx-auto flex h-full w-full lg:pl-[21rem] lg:max-w-none max-w-7xl flex-1 flex-col gap-2 overflow-hidden sm:px-6 sm:py-3"
     >
       <div className="sr-only" aria-live="polite">

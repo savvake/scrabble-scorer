@@ -101,7 +101,7 @@ export const Board: React.FC<BoardProps> = ({
       const w = el.clientWidth;
       const h = el.clientHeight;
       if (w > 0 && h > 0) {
-        const sq = Math.floor(Math.min(w, Math.max(160, h - BAR_RESERVE)));
+        const sq = Math.floor(Math.min(w - 20, Math.max(160, h - BAR_RESERVE)));
         setFittedSize((prev) => (prev === sq ? prev : sq));
       }
     };

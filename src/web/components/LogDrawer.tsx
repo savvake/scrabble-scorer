@@ -14,7 +14,6 @@ interface LogDrawerProps {
   onClose: () => void;
   onOpen: () => void;
   onEditMove?: (targetSeq: number) => void;
-  onSwipeStart: (e: React.PointerEvent) => void;
 }
 
 export function LogDrawer({
@@ -26,7 +25,6 @@ export function LogDrawer({
   onClose,
   onOpen,
   onEditMove,
-  onSwipeStart,
 }: LogDrawerProps) {
   const activePlayer = game.players[game.turnIndex];
   const memberById = new Map(members.map((m) => [m.id, m]));
@@ -55,7 +53,6 @@ export function LogDrawer({
         role="region"
         aria-label="Scores and action log"
         aria-hidden={!open}
-        onPointerDown={onSwipeStart}
         style={{transform: open ? 'translateX(0)' : 'translateX(calc(-100% + 10px))',}}
         className={`fixed left-0 top-27 bottom-33 touch-pan-y z-40 flex w-72 max-w-[85vw] flex-col rounded-r-2xl border border-l-0 border-slate-300 bg-white/95 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-out lg:hidden ${
           'pointer-events-auto'
