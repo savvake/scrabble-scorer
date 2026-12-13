@@ -252,7 +252,6 @@ export type GameEvent =
       bingo: boolean;
       drawn?: string[];
       elapsedSeconds: number;
-      penalty: number;
       byMemberId: MemberId;
     }
   | {
@@ -261,7 +260,6 @@ export type GameEvent =
       type: 'PASS';
       playerId: PlayerId;
       elapsedSeconds: number;
-      penalty: number;
       byMemberId: MemberId;
     }
   | {
@@ -274,7 +272,6 @@ export type GameEvent =
       drawn?: string[];
       nextBagOrder?: string[];
       elapsedSeconds: number;
-      penalty: number;
       byMemberId: MemberId;
     }
   | {
@@ -283,7 +280,6 @@ export type GameEvent =
       type: 'SKIP_TURN';
       playerId: PlayerId;
       elapsedSeconds: number;
-      penalty: number;
       byMemberId: MemberId;
     }
   | {
@@ -393,7 +389,6 @@ export type GameEvent =
       challengerTurnBurned: boolean;
       nextBagOrder?: string[];
       elapsedSeconds?: number;
-      penalty?: number;
       byMemberId: MemberId;
     }
   | {
@@ -407,6 +402,7 @@ export type GameEvent =
       seq: number;
       atMs: number;
       type: 'FINALIZE';
+      timerPenalties: Record<PlayerId, number>;
       byMemberId: MemberId;
     };
 

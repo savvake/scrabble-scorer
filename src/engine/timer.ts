@@ -92,6 +92,31 @@ export function getProjectedPenalty(
   return computePenaltyFromOvertime(totalOvertime, timer.penaltyPerMinute);
 }
 
+export function getFinalTimerPenalties(
+  clock: ClockState,
+  playerIds: PlayerId[],
+  activePlayerId: PlayerId | undefined,
+  timer: TimerSettings,
+  nowMs: number,
+): Record<PlayerId, number> {
+  const penalties: Record<PlayerId, number> = {};
+
+  for (const playerId of playerIds) {
+    const cumulative = clock.cumulativeOvertime?.[playerId] ?? 0;
+    const pending =
+    playerId === activePlayerId
+    ? getOvertimeSeconds(clock, playerId, timer, nowMs)
+    : 0;
+
+    penalties[playerId] = computePenaltyFromOvertime(
+      cumulative + pending,
+      timer.penaltyPerMinute,
+    );
+  }
+
+  return penalties;
+}
+
 export function applyTurnEndClock(
   clock: ClockState,
   activePlayerId: PlayerId,

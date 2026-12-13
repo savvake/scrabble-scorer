@@ -236,7 +236,7 @@ export function applySingleEffectiveEvent(
         }
       }
       state.scores[event.playerId] =
-        (state.scores[event.playerId] ?? 0) + event.score - event.penalty;
+        (state.scores[event.playerId] ?? 0) + event.score;
       state.consecutiveScoreless = 0;
       if (event.tiles.length > 0) {
         state.lastMoveSeq = event.seq;
@@ -293,7 +293,6 @@ export function applySingleEffectiveEvent(
           }
         }
       }
-      state.scores[event.playerId] = (state.scores[event.playerId] ?? 0) - event.penalty;
       state.consecutiveScoreless += 1;
       if (!challengeCfg?.enabled || challengeCfg.windowMode === 'action') {
         state.challengeWindow = null;
@@ -310,7 +309,6 @@ export function applySingleEffectiveEvent(
     }
     case 'PASS':
     case 'SKIP_TURN': {
-      state.scores[event.playerId] = (state.scores[event.playerId] ?? 0) - event.penalty;
       state.consecutiveScoreless += 1;
       if (!challengeCfg?.enabled || challengeCfg.windowMode === 'action') {
         state.challengeWindow = null;
@@ -522,10 +520,6 @@ export function applySingleEffectiveEvent(
                 event.atMs,
               );
               state.clock = nextClock;
-              if (event.penalty && event.penalty > 0) {
-                state.scores[event.challengerId] =
-                  (state.scores[event.challengerId] ?? 0) - event.penalty;
-              }
               autoBurnedPlayerIds = advanceTurnWithBurns(state);
               activeTurnEnded = true;
             } else {
@@ -644,13 +638,22 @@ export function applySingleEffectiveEvent(
     }
     case 'FINALIZE': {
       if (state.status === 'ending' && state.ending) {
+        const baseScores = {...state.scores};
+
+        for (const player of state.players) {
+          baseScores[player.id] =
+          (baseScores[player.id] ?? 0) -
+          (event.timerPenalties[player.id] ?? 0);
+        }
+
         const {finalScores, ranking} = computeEndgameRanking(
-          state.scores,
+          baseScores,
           state.players,
           state.settings.tileSet,
           state.ending.leftovers,
           state.ending.finisherId,
         );
+
         state.scores = finalScores;
         state.result = {ranking};
         state.challengeWindow = null;

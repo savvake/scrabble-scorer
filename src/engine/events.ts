@@ -10,7 +10,7 @@ import type {
 } from './types.ts';
 import {STANDARD_LAYOUT} from './layout.ts';
 import {scoreMove} from './scoring.ts';
-import {applyTurnEndClock, getPlayerRemainingSeconds} from './timer.ts';
+import {applyTurnEndClock, getFinalTimerPenalties, getPlayerRemainingSeconds} from './timer.ts';
 import {validateLeftoverSymbols} from './endgame.ts';
 import {
   applySingleEffectiveEvent,
@@ -176,7 +176,7 @@ export function playMoveCommand(
     }
   }
 
-  const {elapsedSeconds, penalty} = applyTurnEndClock(
+  const {elapsedSeconds} = applyTurnEndClock(
     state.clock,
     playerId,
     state.settings.timer,
@@ -196,7 +196,6 @@ export function playMoveCommand(
       bingo: scored.move.bingo,
       ...(drawn !== undefined ? {drawn} : {}),
       elapsedSeconds,
-      penalty,
       byMemberId,
     },
   };
@@ -219,7 +218,7 @@ export function passCommand(
       message: `It is ${activePlayer?.name ?? 'another player'}'s turn.`,
     };
   }
-  const {elapsedSeconds, penalty} = applyTurnEndClock(
+  const {elapsedSeconds} = applyTurnEndClock(
     state.clock,
     playerId,
     state.settings.timer,
@@ -233,7 +232,6 @@ export function passCommand(
       type: 'PASS',
       playerId,
       elapsedSeconds,
-      penalty,
       byMemberId,
     },
   };
@@ -340,7 +338,7 @@ export function exchangeCommand(
     };
   }
 
-  const {elapsedSeconds, penalty} = applyTurnEndClock(
+  const {elapsedSeconds} = applyTurnEndClock(
     state.clock,
     playerId,
     state.settings.timer,
@@ -358,7 +356,6 @@ export function exchangeCommand(
       ...(drawn !== undefined ? {drawn} : {}),
       ...(nextBagOrder !== undefined ? {nextBagOrder} : {}),
       elapsedSeconds,
-      penalty,
       byMemberId,
     },
   };
@@ -377,7 +374,7 @@ export function skipTurnCommand(
     };
   }
   const activePlayer = state.players[state.turnIndex];
-  const {elapsedSeconds, penalty} = applyTurnEndClock(
+  const {elapsedSeconds} = applyTurnEndClock(
     state.clock,
     activePlayer.id,
     state.settings.timer,
@@ -391,7 +388,6 @@ export function skipTurnCommand(
       type: 'SKIP_TURN',
       playerId: activePlayer.id,
       elapsedSeconds,
-      penalty,
       byMemberId,
     },
   };
@@ -744,9 +740,23 @@ export function finalizeCommand(
       message: 'Resolve the pending challenge before finalizing.',
     };
   }
+  const activePlayerId = state.players[state.turnIndex]?.id;
+
   return {
     ok: true,
-    event: {seq: nextSeq(state), atMs: nowMs, type: 'FINALIZE', byMemberId},
+    event: {
+      seq: nextSeq(state),
+      atMs: nowMs,
+      type: 'FINALIZE',
+      timerPenalties: getFinalTimerPenalties(
+        state.clock,
+        state.players.map((p) => p.id),
+                                             activePlayerId,
+                                             state.settings.timer,
+                                             nowMs,
+      ),
+      byMemberId,
+    },
   };
 }
 
@@ -883,7 +893,6 @@ export function raiseChallengeCommand(
   }
 
   let elapsedSeconds: number | undefined;
-  let penalty: number | undefined;
   if (
     !succeeded &&
     challengerTurnBurned &&
@@ -897,7 +906,6 @@ export function raiseChallengeCommand(
       nowMs,
     );
     elapsedSeconds = clockRes.elapsedSeconds;
-    penalty = clockRes.penalty;
   }
 
   return {
@@ -917,7 +925,6 @@ export function raiseChallengeCommand(
       challengerTurnBurned,
       ...(nextBagOrder !== undefined ? {nextBagOrder} : {}),
       ...(elapsedSeconds !== undefined ? {elapsedSeconds} : {}),
-      ...(penalty !== undefined ? {penalty} : {}),
       byMemberId,
     },
   };
@@ -965,7 +972,6 @@ export function resolveManualChallengeCommand(
 
   const activePlayer = state.players[state.turnIndex];
   let elapsedSeconds: number | undefined;
-  let penalty: number | undefined;
   if (
     !succeeded &&
     challengerTurnBurned &&
@@ -979,7 +985,6 @@ export function resolveManualChallengeCommand(
       nowMs,
     );
     elapsedSeconds = clockRes.elapsedSeconds;
-    penalty = clockRes.penalty;
   }
 
   return {
@@ -999,7 +1004,6 @@ export function resolveManualChallengeCommand(
       challengerTurnBurned,
       ...(nextBagOrder !== undefined ? {nextBagOrder} : {}),
       ...(elapsedSeconds !== undefined ? {elapsedSeconds} : {}),
-      ...(penalty !== undefined ? {penalty} : {}),
       byMemberId,
     },
   };

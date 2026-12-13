@@ -8,6 +8,7 @@ import {
   getChallengeRemainingSeconds,
   useControllableEligibleChallengers,
 } from '../components/ChallengeControls.tsx';
+import {getFinalTimerPenalties} from '../../engine/timer.ts';
 import {STRINGS} from '../strings.ts';
 
 interface EndingViewProps {
@@ -80,8 +81,24 @@ export const EndingView: React.FC<EndingViewProps> = ({
     ? game.players.find((p) => p.id === ending.finisherId)
     : undefined;
 
+  const timerPenalties = getFinalTimerPenalties(
+    game.clock,
+    game.players.map((p) => p.id),
+    game.players[game.turnIndex]?.id,
+    game.settings.timer,
+    Date.now(),
+  );
+
+  const previewScores = {...game.scores};
+
+  for (const player of game.players) {
+    previewScores[player.id] =
+    (previewScores[player.id] ?? 0) -
+    (timerPenalties[player.id] ?? 0);
+  }
+
   const preview = computeEndgameRanking(
-    game.scores,
+    previewScores,
     game.players,
     tileSet,
     ending.leftovers,

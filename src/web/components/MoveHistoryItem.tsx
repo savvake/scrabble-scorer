@@ -454,7 +454,19 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
           )}
 
           {ev.type === 'FINALIZE' && (
-            <span className="font-medium text-slate-800">{STRINGS.history.scoresFinalized}</span>
+            <span className="font-medium text-slate-800">
+            {STRINGS.history.scoresFinalized}
+            {game.players.map((player) => {
+              const penalty = ev.timerPenalties[player.id] ?? 0;
+              if (penalty <= 0) return null;
+
+              return (
+                <span key={player.id} className="ms-2 text-red-700">
+                {player.name} · -{penalty} pts
+                </span>
+              );
+            })}
+            </span>
           )}
         </div>
 
@@ -488,9 +500,6 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
             <span className={ev.delta >= 0 ? 'text-emerald-800' : 'text-red-700'}>
               {ev.delta >= 0 ? `+${ev.delta}` : ev.delta}
             </span>
-          )}
-          {'penalty' in ev && typeof ev.penalty === 'number' && ev.penalty > 0 && (
-            <span className="ms-1.5 text-red-700">-{ev.penalty} time</span>
           )}
         </div>
       </div>
