@@ -298,7 +298,7 @@ export function RackDock({
       <div
         data-testid="rack-dock"
         dir={tileSet.direction}
-        className="mx-auto flex w-fit max-w-lg shrink-0 flex-col rounded-lg border-2 border-emerald-900 bg-emerald-700 shadow-md lg:max-w-none"
+        className="mx-auto flex w-fit max-w-lg shrink-0 flex-col rounded-lg border-2 border-emerald-900 bg-emerald-700 shadow-[0_8px_16px_rgba(0,0,0,0.6),0_2px_5px_rgba(0,0,0,0.4)] lg:max-w-none"
       >
         {/* Slim Header Strip & Collapsible Action Row */}
         {actionsExpanded && (

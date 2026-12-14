@@ -44,7 +44,7 @@ export function LogDrawer({
           type="button"
           onClick={onOpen}
           aria-label="Open scores and action log"
-          className="absolute left-0 top-1/2 z-50 flex h-14 w-[10px] -translate-y-1/2 items-center justify-center rounded-r-md shadow-sm"
+          className="absolute left-0 top-1/2 z-50 flex h-full w-[10px] -translate-y-1/2 items-center justify-center"
         >
           <ChevronRight className="h-3 w-3 text-slate-800" />
         </button>
@@ -54,7 +54,7 @@ export function LogDrawer({
         aria-label="Scores and action log"
         aria-hidden={!open}
         style={{transform: open ? 'translateX(0)' : 'translateX(calc(-100% + 10px))',}}
-        className={`fixed left-0 top-27 bottom-33 touch-pan-y z-40 flex w-72 max-w-[85vw] flex-col rounded-r-2xl border border-l-0 border-slate-300 bg-white/95 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-out lg:hidden ${
+        className={`fixed left-0 top-27 bottom-33 touch-pan-y z-40 flex w-72 max-w-[85vw] flex-col rounded-r-2xl border border-l-0 border-slate-300 bg-white/95 shadow-[0_8px_16px_rgba(0,0,0,0.6),0_2px_5px_rgba(0,0,0,0.4)] backdrop-blur-md transition-transform duration-300 ease-out lg:hidden ${
           'pointer-events-auto'
         }`}
       >

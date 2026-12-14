@@ -4,7 +4,8 @@ import {
   ArrowRight,
   BookOpen,
   DoorOpen,
-  History,
+  Wifi,
+  Film,
   Layers,
   Smartphone,
   Gamepad2,
@@ -117,11 +118,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = '', initial
   ];
 
   const navItems = [
-    {id: 'play', label: STRINGS.home.navGridPlay, icon: Users},
+    {id: 'play', label: STRINGS.home.navGridPlay, icon: Gamepad2},
     {id: 'join', label: STRINGS.home.navGridJoin, icon: DoorOpen},
     {id: 'tilesets', label: STRINGS.home.navGridTileSets, icon: Layers},
     {id: 'dictionaries', label: STRINGS.home.navGridDictionaries, icon: BookOpen},
-    {id: 'replay', label: STRINGS.home.navGridReplays, icon: History},
+    {id: 'replay', label: STRINGS.home.navGridReplays, icon: Film},
   ];
 
   return (
@@ -265,9 +266,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = '', initial
               type="submit"
               form="create-room-form"
               disabled={creating}
-              className="w-full min-h-[38px] rounded-xl border border-emerald-600 bg-emerald-800 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition-colors disabled:opacity-50 cursor-pointer shadow-md shrink-0"
+              className="flex items-center justify-between rounded-xl border border-emerald-600 bg-emerald-800 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition-colors disabled:opacity-50 cursor-pointer group"
+
             >
+            <div className="flex items-center text-sm gap-2.5 min-w-0">
+              <Wifi className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
               {creating ? 'Creating…' : STRINGS.home.createAction}
+            </div>
             </button>
           </section>
 
@@ -395,12 +400,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({prefillCode = '', initial
               className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition-all cursor-pointer ${
                 isActive
                   ? ' border-[#5c3e27] bg-[#1a110a] text-white shadow-md'
-                  : 'border-amber-300 bg-amber-100 text-[#a89078] hover:text-[#f4ebd0] hover:bg-[#382518]/95'
+                  : 'border-amber-300 bg-amber-100 text-amber-900 hover:text-[#f4ebd0] hover:bg-[#382518]/95'
               }`}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
             >
-              <Icon className="w-4 h-4 mb-0.5" aria-hidden="true" />
+              <Icon className="w-6 h-6 mb-0.5 mt-1" aria-hidden="true" />
               <span className="text-[10px] font-semibold tracking-tight truncate max-w-full">
                 {item.label}
               </span>

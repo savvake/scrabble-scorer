@@ -1,6 +1,6 @@
 import React from 'react';
 import {useInRouterContext, useLocation, useNavigate} from 'react-router-dom';
-import {Download, Film, Video, Save, DoorOpen, RotateCcw, Trophy} from 'lucide-react';
+import {Download, Film, Play, Save, DoorOpen, RotateCcw, Trophy} from 'lucide-react';
 import {stripBagSecretsFromGame} from '../../engine/index.ts';
 import type {GameState, Member} from '../../engine/types.ts';
 import {Board} from '../components/Board.tsx';
@@ -48,7 +48,7 @@ const ResultsReplayLink: React.FC<{game: GameState}> = ({game}) => {
       }
       className="inline-flex items-center gap-1.5 p-2 rounded-r-lg bg-emerald-900 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
     >
-      <Video className="w-3.5 h-3.5" aria-hidden="true" />
+      <Play className="w-3.5 h-3.5" aria-hidden="true" />
       <span className="hidden sm:inline">{STRINGS.results.replayGame}</span>
     </button>
   );
