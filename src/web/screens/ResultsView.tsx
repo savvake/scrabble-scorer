@@ -1,11 +1,12 @@
 import React from 'react';
 import {useInRouterContext, useLocation, useNavigate} from 'react-router-dom';
-import {Download, History, RotateCcw, Trophy} from 'lucide-react';
+import {Download, Film, Video, Save, DoorOpen, RotateCcw, Trophy} from 'lucide-react';
 import {stripBagSecretsFromGame} from '../../engine/index.ts';
 import type {GameState, Member} from '../../engine/types.ts';
 import {Board} from '../components/Board.tsx';
 import {MoveHistory} from '../components/MoveHistory.tsx';
 import {formatClockSeconds} from '../components/TimerDisplay.tsx';
+import {getPlayerRemainingSeconds} from '../../engine/timer.ts';
 import {STRINGS} from '../strings.ts';
 
 interface ResultsViewProps {
@@ -45,13 +46,53 @@ const ResultsReplayLink: React.FC<{game: GameState}> = ({game}) => {
           },
         })
       }
-      className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg border border-emerald-700 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
+      className="inline-flex items-center gap-1.5 p-2 rounded-r-lg bg-emerald-900 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
     >
-      <History className="w-3.5 h-3.5" aria-hidden="true" />
-      <span>{STRINGS.results.replayGame}</span>
+      <Video className="w-3.5 h-3.5" aria-hidden="true" />
+      <span className="hidden sm:inline">{STRINGS.results.replayGame}</span>
     </button>
   );
 };
+
+function getResultTime(game: GameState, playerId: string) {
+  const {timer} = game.settings;
+  if (timer.mode === 'none') return null;
+
+  const activePlayerId = game.players[game.turnIndex]?.id;
+  const isActive = activePlayerId === playerId;
+
+  const remaining = getPlayerRemainingSeconds(
+    game.clock,
+    activePlayerId,
+    playerId,
+    timer,
+    Date.now(),
+                                              true,
+  );
+
+  const cumulative = game.clock.cumulativeOvertime?.[playerId] ?? 0;
+
+  if (remaining < 0) {
+    return {
+      text: `(-${formatClockSeconds(cumulative + Math.abs(remaining))}) overtime`,
+      overtime: true,
+    };
+  }
+
+  if (cumulative > 0 && (timer.mode === 'chess' || !isActive)) {
+    return {
+      text: `(-${formatClockSeconds(cumulative)}) overtime`,
+      overtime: true,
+    };
+  }
+
+  if (timer.mode === 'fixed' && !isActive) return null;
+
+  return {
+    text: `${formatClockSeconds(remaining)} time left`,
+    overtime: false,
+  };
+}
 
 export const ResultsView: React.FC<ResultsViewProps> = ({
   game,
@@ -224,28 +265,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            {STRINGS.results.exportCsv}
-          </button>
-          <button
-            type="button"
-            onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            {STRINGS.results.exportJson}
-          </button>
-          {inRouter && <ResultsReplayLink game={game} />}
           {isHost && onRematch && (
             <button
               type="button"
               onClick={onRematch}
-              className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               {STRINGS.host.rematch}
@@ -255,11 +279,27 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             <button
               type="button"
               onClick={onBackToLobby}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
             >
+              <DoorOpen className="w-3.5 h-3.5" aria-hidden="true" />
               {STRINGS.host.backToLobby}
             </button>
           )}
+          <div className="flex flex-row items-center gap-1.5 p-2 bg-white rounded rounded-lg">
+            <Film className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="text-xs text-slate-600">{STRINGS.results.replay}:</span>
+            <div className="gap-0">
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1.5 p-2 border border-emerald-50 rounded-l-lg bg-emerald-900 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{STRINGS.results.exportJson}</span>
+              </button>
+              {inRouter && <ResultsReplayLink game={game} />}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -290,25 +330,36 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       <div className="min-w-0">
                         <div className="font-bold text-slate-950 truncate">
                           <bdi>{p.name}</bdi>
-                          {tied && (
-                            <span className="ms-2 text-xs font-medium text-slate-500">(Tied)</span>
-                          )}
+                            {tied && (
+                              <span className="ms-2 text-xs font-medium text-slate-500">(Tied)</span>
+                            )}
                         </div>
                         <div className="text-xs mt-0.5 tabular-nums">
                           {r.finisherBonus > 0 && (
                             <span className="text-green-600">
-                            +{r.finisherBonus} finisher bonus
+                              +{r.finisherBonus} pts finisher bonus
                             </span>
                           )}
+
                           {r.leftoverPoints > 0 && (
                             <span className="text-red-600">
-                            {r.finisherBonus > 0 ? ' · ' : ''}
-                            -{r.leftoverPoints} leftover tiles
+                              {r.finisherBonus > 0 ? ' · ' : ''}
+                              -{r.leftoverPoints} pts leftover tiles
                             </span>
                           )}
+
                           {r.finisherBonus === 0 && r.leftoverPoints === 0 && (
                             <span className="text-slate-500">Even ending</span>
                           )}
+
+                          {(() => {
+                            const time = getResultTime(game, r.playerId);
+                            return time && (
+                              <span className={time.overtime ? 'text-red-600' : 'text-emerald-600'}>
+                                {' · '}{time.text}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </div>
                     </div>

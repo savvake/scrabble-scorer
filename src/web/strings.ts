@@ -354,7 +354,7 @@ export const STRINGS = {
     endGame: 'Early Ending',
     cancelEnding: 'Cancel Ending',
     finalize: 'Finalize Scores',
-    rematch: 'Rematch (Reset Scores)',
+    rematch: 'Rematch',
     backToLobby: 'Back to Lobby',
     tokenLossNote:
       'Host rights are stored in this browser. Use Make Host before switching devices or clearing browser storage.',
@@ -362,9 +362,11 @@ export const STRINGS = {
   },
   results: {
     title: 'Final Results',
+    replay: 'Replay',
     exportJson: 'Export JSON',
+    save: 'Save',
     exportCsv: 'Export CSV',
-    replayGame: 'Replay Game',
+    replayGame: 'Watch',
     bestMove: 'Highest Scoring Move',
     wordList: 'Words Played',
     history: 'Full Move History',
