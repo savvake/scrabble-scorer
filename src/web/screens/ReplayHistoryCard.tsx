@@ -112,24 +112,6 @@ export const ReplayHistoryCard: React.FC = () => {
           <span className="text-[10px] font-mono text-[#a89078] tabular-nums">
             {archivedEntries.length} saved
           </span>
-          <label className="inline-flex items-center gap-1 rounded-lg border border-emerald-600 bg-emerald-800 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 cursor-pointer">
-            <FileUp className="w-3 h-3" aria-hidden="true" />
-            <span>{STRINGS.replay.importJson}</span>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              aria-label={STRINGS.replay.openJson}
-              className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  void handleFile(file);
-                }
-                e.target.value = '';
-              }}
-            />
-          </label>
         </div>
       </div>
 

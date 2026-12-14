@@ -453,13 +453,13 @@ export const Board: React.FC<BoardProps> = ({
                         <CursorArrow className="w-4 h-4 stroke-[3] text-amber-300 drop-shadow-[0_0_2px_rgba(0,0,0,1)] pointer-events-none animate-cursor-expand" />
                     ) : isCenter ? (
                       <span
-                        className="text-[clamp(10px,3.2cqw,30px)] font-bold leading-none"
+                        className="text-[clamp(10px,3.2cqw,30px)] font-bold leading-none pointer-events-none"
                         aria-hidden="true"
                       >
                         ★
                       </span>
                     ) : prem ? (
-                      <span className="text-[clamp(6px,1.85cqw,18px)] font-bold tracking-tight leading-none">
+                      <span className="text-[clamp(6px,1.85cqw,18px)] font-bold tracking-tight leading-none pointer-events-none">
                         {prem}
                       </span>
                     ) : null}

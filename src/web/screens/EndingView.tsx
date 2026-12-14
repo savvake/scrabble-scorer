@@ -296,39 +296,6 @@ export const EndingView: React.FC<EndingViewProps> = ({
             );
           })}
         </section>
-
-        {/* Right: Live Preview of Final Scores
-        <section className="lg:col-span-5 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-100 px-4 py-3">
-            <h2 className="font-display text-sm font-bold text-slate-900">
-              Live Final Score Preview
-            </h2>
-          </div>
-          <ul className="divide-y divide-slate-100">
-            {preview.ranking.map((r) => {
-              const p = game.players.find((pl) => pl.id === r.playerId)!;
-              const base = game.scores[p.id] ?? 0;
-              return (
-                <li key={p.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-slate-900">
-                      <span className="font-mono text-xs text-slate-400 me-2">#{r.rank}</span>
-                      <bdi>{p.name}</bdi>
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                      Base {base}
-                      {r.finisherBonus > 0 ? ` + ${r.finisherBonus} bonus` : ''}
-                      {r.leftoverPoints > 0 ? ` - ${r.leftoverPoints} leftover` : ''}
-                    </div>
-                  </div>
-                  <span className="font-mono tabular-nums text-xl font-bold text-emerald-950">
-                    {r.score}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section> */}
       </div>
 
       <ChallengeModals

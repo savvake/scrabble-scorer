@@ -272,7 +272,6 @@ function buildBannerForStep(
 
     case 'MOVE': {
       const actor = playerName(ev.playerId);
-      const penaltyPart = ev.penalty > 0 ? ` · -${ev.penalty} pts overtime` : '';
       const bingoPart = ev.bingo ? ' · Bingo' : '';
       const words = ev.words.map((w) => ({text: w.text, score: w.score}));
       return {
@@ -281,9 +280,9 @@ function buildBannerForStep(
         badge: isRetractedLater ? 'Move (Retracted Later)' : 'Move',
         actorName: actor,
         headline: ev.words.length > 0 ? `played for +${ev.score} pts` : 'cleared move (+0 pts)',
-        detail: `${ev.tiles.length} tile${ev.tiles.length === 1 ? '' : 's'}${bingoPart}${penaltyPart}`,
+        detail: `${ev.tiles.length} tile${ev.tiles.length === 1 ? '' : 's'}${bingoPart}`,
         words: words.length > 0 ? words : undefined,
-        scoreDelta: ev.score - ev.penalty,
+        scoreDelta: ev.score,
         isHostOverride: isHostOverrideFor(ev.playerId, ev.byMemberId),
         isUndoneLater,
         isRetractedLater,
@@ -298,8 +297,6 @@ function buildBannerForStep(
         badge: 'Pass',
         actorName: actor,
         headline: 'passed turn',
-        detail: ev.penalty > 0 ? `-${ev.penalty} pts overtime` : undefined,
-        scoreDelta: ev.penalty > 0 ? -ev.penalty : 0,
         isHostOverride: isHostOverrideFor(ev.playerId, ev.byMemberId),
         isUndoneLater,
       };
@@ -313,9 +310,6 @@ function buildBannerForStep(
       if (ev.symbols && ev.symbols.length > 0) {
         detailParts.push(`Returned: ${ev.symbols.join(' ')}`);
       }
-      if (ev.penalty > 0) {
-        detailParts.push(`-${ev.penalty} pts overtime`);
-      }
       return {
         category: 'exchange',
         severity: 'info',
@@ -323,7 +317,6 @@ function buildBannerForStep(
         actorName: actor,
         headline: `exchanged ${countLabel}`,
         detail: detailParts.length > 0 ? detailParts.join(' · ') : undefined,
-        scoreDelta: ev.penalty > 0 ? -ev.penalty : 0,
         isHostOverride: isHostOverrideFor(ev.playerId, ev.byMemberId),
         isUndoneLater,
       };
@@ -337,8 +330,6 @@ function buildBannerForStep(
         badge: 'Turn Skipped',
         actorName: actor,
         headline: 'turn skipped by Host',
-        detail: ev.penalty > 0 ? `-${ev.penalty} pts overtime` : undefined,
-        scoreDelta: ev.penalty > 0 ? -ev.penalty : 0,
         isUndoneLater,
       };
     }
@@ -544,9 +535,22 @@ function buildBannerForStep(
           headline = `Winner: ${playerName(top.playerId)} with ${top.score} pts`;
         }
       }
-      const summary = ranking
+      const penaltySummary = Object.entries(ev.timerPenalties)
+        .filter(([, penalty]) => penalty > 0)
+        .map(([playerId, penalty]) => `${playerName(playerId)} -${penalty} pts overtime`);
+
+      const rankingSummary = ranking
         .map((r) => `#${r.rank} ${playerName(r.playerId)} (${r.score})`)
         .join(' · ');
+
+      const summary = [
+        rankingSummary,
+        penaltySummary.length > 0
+          ? `Overtime penalties: ${penaltySummary.join(' · ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
       return {
         category: 'finalize',
         severity: 'success',
