@@ -1,5 +1,5 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
-import {Check, Crown, Flag, ScrollText, SkipForward, Undo2, X, ZoomIn, ZoomOut} from 'lucide-react';
+import {Check, Crown, Flag, ScrollText, SkipForward, Undo2, X, ZoomIn, ZoomOut, ArrowDown, ArrowLeft, ArrowRight} from 'lucide-react';
 import {getPremium, STANDARD_LAYOUT} from '../../engine/layout.ts';
 import type {scoreMove} from '../../engine/scoring.ts';
 import type {GameState, PlacedTile, Premium} from '../../engine/types.ts';
@@ -263,7 +263,12 @@ export const Board: React.FC<BoardProps> = ({
     </button>
   ) : null;
 
-  const cursorArrow = cursor?.dir === 'down' ? '↓' : isRtl ? '←' : '→';
+  const CursorArrow =
+    cursor?.dir === 'down'
+      ? ArrowDown
+      : isRtl
+        ? ArrowLeft
+        : ArrowRight;
 
   const squareStyle =
     fitStage && fittedSize !== null
@@ -445,9 +450,7 @@ export const Board: React.FC<BoardProps> = ({
                         )}
                       </>
                     ) : isCursor ? (
-                      <span className="font-bold text-slate-400 leading-none drop-shadow-xs">
-                        {cursorArrow}
-                      </span>
+                        <CursorArrow className="w-4 h-4 stroke-[3] text-amber-300 drop-shadow-[0_0_2px_rgba(0,0,0,1)] pointer-events-none animate-cursor-expand" />
                     ) : isCenter ? (
                       <span
                         className="text-[clamp(10px,3.2cqw,30px)] font-bold leading-none"

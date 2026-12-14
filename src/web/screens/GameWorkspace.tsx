@@ -1001,7 +1001,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
           <div
             id="floating-anim-card"
             style={animatingEvent.phase === 'glide' ? animatingEvent.style : undefined}
-            className={`w-full max-w-md rounded-2xl border-2 border-slate-400 bg-white p-4 shadow-2xl backdrop-blur-md transition-all duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`w-full max-w-md rounded-2xl border-2 border-slate-400 bg-white/70 p-4 shadow-2xl backdrop-blur-sm transition-all duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
               animatingEvent.phase === 'hold' ? 'animate-in fade-in zoom-in-95 duration-200' : ''
             }`}
           >
