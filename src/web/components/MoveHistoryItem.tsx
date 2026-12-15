@@ -199,7 +199,7 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
       <div
         className={`flex items-baseline justify-between gap-2 ${isUndone || isRetracted ? 'line-through' : ''}`}
       >
-        <div className="min-w-0">
+        <div className="min-w-0 w-full">
           <span className="font-mono text-[11px] text-slate-400 tabular-nums me-1.5">
             #{ev.seq}
           </span>
@@ -453,19 +453,37 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
             </span>
           )}
 
+          {ev.type === 'ENDGAME_ADJUSTMENTS' && (
+            <div className="font-medium text-slate-800">
+              {ev.adjustments.map((a) => {
+                const player = playerById(a.playerId);
+                if (!player) return null;
+
+                return (
+                  <div key={a.playerId} className="mt-1 flex items-center gap-2">
+                    <div>
+                      <bdi>{player.name}</bdi>:
+                      {a.leftoverDeduction > 0 &&
+                        ` leftovers -${a.leftoverDeduction}`}
+                      {a.finisherBonus > 0 &&
+                        ` bonus +${a.finisherBonus}`}
+                      {a.overtimePenalty > 0 &&
+                        ` overtime -${a.overtimePenalty}`}
+                    </div>
+                    <span className={`ml-auto shrink-0 text-right ${
+                      a.netAdjustment >= 0 ? 'text-emerald-800' : 'text-red-700'
+                    }`}>
+                      {a.netAdjustment > 0 ? '+' : ''}{a.netAdjustment}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {ev.type === 'FINALIZE' && (
             <span className="font-medium text-slate-800">
-            {STRINGS.history.scoresFinalized}
-            {game.players.map((player) => {
-              const penalty = ev.timerPenalties[player.id] ?? 0;
-              if (penalty <= 0) return null;
-
-              return (
-                <span key={player.id} className="ms-2 text-red-700">
-                {player.name} -{penalty}pts ·
-                </span>
-              );
-            })}
+              {STRINGS.history.scoresFinalized}
             </span>
           )}
         </div>

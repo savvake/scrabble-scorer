@@ -23,6 +23,7 @@ export type ReplayBannerCategory =
   | 'ending'
   | 'cancel_ending'
   | 'leftovers'
+  | 'endgame_adjustments'
   | 'finalize';
 
 export interface ReplayBannerWord {
@@ -82,6 +83,7 @@ const VALID_EVENT_TYPES = new Set<GameEvent['type']>([
   'CHALLENGE_RAISED',
   'CHALLENGE_RESOLVED',
   'ABANDON',
+  'ENDGAME_ADJUSTMENTS',
   'FINALIZE',
 ]);
 
@@ -522,6 +524,30 @@ function buildBannerForStep(
       };
     }
 
+    case 'ENDGAME_ADJUSTMENTS': {
+      const details = ev.adjustments.map((a) => {
+        const name = playerName(a.playerId);
+        const parts = [
+          a.leftoverDeduction > 0 ? `leftovers -${a.leftoverDeduction}` : '',
+          a.finisherBonus > 0 ? `finisher bonus +${a.finisherBonus}` : '',
+          a.overtimePenalty > 0 ? `overtime -${a.overtimePenalty}` : '',
+        ].filter(Boolean);
+
+        const net =
+        a.netAdjustment > 0 ? `+${a.netAdjustment}` : `${a.netAdjustment}`;
+
+        return `${name}: ${parts.join(', ') || 'no deductions'} (${net})`;
+      });
+
+      return {
+        category: 'endgame_adjustments',
+        severity: 'info',
+        badge: 'Endgame Adjustments',
+        headline: 'Final score adjustments applied',
+        detail: details.join(' · '),
+      };
+    }
+
     case 'FINALIZE': {
       const ranking = game.result?.ranking ?? [];
       const top = ranking[0];
@@ -535,9 +561,6 @@ function buildBannerForStep(
           headline = `Winner: ${playerName(top.playerId)} with ${top.score} pts`;
         }
       }
-      const penaltySummary = Object.entries(ev.timerPenalties)
-        .filter(([, penalty]) => penalty > 0)
-        .map(([playerId, penalty]) => `${playerName(playerId)} -${penalty} pts overtime`);
 
       const rankingSummary = ranking
         .map((r) => `#${r.rank} ${playerName(r.playerId)} (${r.score})`)
@@ -545,9 +568,6 @@ function buildBannerForStep(
 
       const summary = [
         rankingSummary,
-        penaltySummary.length > 0
-          ? `Overtime penalties: ${penaltySummary.join(' · ')}`
-          : '',
       ]
         .filter(Boolean)
         .join(' | ');

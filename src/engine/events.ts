@@ -11,7 +11,11 @@ import type {
 import {STANDARD_LAYOUT} from './layout.ts';
 import {scoreMove} from './scoring.ts';
 import {applyTurnEndClock, getFinalTimerPenalties, getPlayerRemainingSeconds} from './timer.ts';
-import {validateLeftoverSymbols} from './endgame.ts';
+import {
+  computeEndgameRanking,
+  sumLeftoverPoints,
+  validateLeftoverSymbols,
+} from './endgame.ts';
 import {
   applySingleEffectiveEvent,
   foldEvents,
@@ -40,6 +44,16 @@ export type CommandErrorCode =
 export type CommandOutcome =
   | {ok: true; event: GameEvent}
   | {ok: false; code: CommandErrorCode; message: string; details?: MoveErrorCode};
+
+export type FinalizeCommandOutcome =
+| {
+    ok: true;
+    events: [
+      Extract<GameEvent, {type: 'ENDGAME_ADJUSTMENTS'}>,
+      Extract<GameEvent, {type: 'FINALIZE'}>,
+    ];
+  }
+| Extract<CommandOutcome, {ok: false}>;
 
 function nextSeq(state: GameState): number {
   const last = state.events[state.events.length - 1];
@@ -729,10 +743,15 @@ export function finalizeCommand(
   state: GameState,
   byMemberId: MemberId,
   nowMs: number,
-): CommandOutcome {
-  if (state.status !== 'ending') {
-    return {ok: false, code: 'WRONG_PHASE', message: 'Game must be in ending phase to finalize.'};
+): FinalizeCommandOutcome {
+  if (state.status !== 'ending' || !state.ending) {
+    return {
+      ok: false,
+      code: 'WRONG_PHASE',
+      message: 'Game must be in ending phase to finalize.',
+    };
   }
+
   if (state.pendingChallenge) {
     return {
       ok: false,
@@ -740,23 +759,73 @@ export function finalizeCommand(
       message: 'Resolve the pending challenge before finalizing.',
     };
   }
+
   const activePlayerId = state.players[state.turnIndex]?.id;
+
+  const timerPenalties = getFinalTimerPenalties(
+    state.clock,
+    state.players.map((p) => p.id),
+    activePlayerId,
+    state.settings.timer,
+    nowMs,
+  );
+
+  const baseScores = {...state.scores};
+
+  for (const player of state.players) {
+    baseScores[player.id] =
+    (baseScores[player.id] ?? 0) - (timerPenalties[player.id] ?? 0);
+  }
+
+  const {finalScores, ranking} = computeEndgameRanking(
+    baseScores,
+    state.players,
+    state.settings.tileSet,
+    state.ending.leftovers,
+    state.ending.finisherId,
+  );
+
+  const adjustments = state.players.map((player) => {
+    const leftoverPoints = sumLeftoverPoints(
+      state.ending!.leftovers[player.id] ?? [],
+      state.settings.tileSet,
+    );
+
+    const isFinisher = state.ending!.finisherId === player.id;
+    const leftoverDeduction = isFinisher ? 0 : leftoverPoints;
+    const finisherBonus =
+    ranking.find((r) => r.playerId === player.id)?.finisherBonus ?? 0;
+    const overtimePenalty = timerPenalties[player.id] ?? 0;
+
+    return {
+      playerId: player.id,
+      leftoverDeduction,
+      finisherBonus,
+      overtimePenalty,
+      netAdjustment: finisherBonus - leftoverDeduction - overtimePenalty,
+    };
+  });
+
+  const seq = nextSeq(state);
 
   return {
     ok: true,
-    event: {
-      seq: nextSeq(state),
-      atMs: nowMs,
-      type: 'FINALIZE',
-      timerPenalties: getFinalTimerPenalties(
-        state.clock,
-        state.players.map((p) => p.id),
-                                             activePlayerId,
-                                             state.settings.timer,
-                                             nowMs,
-      ),
-      byMemberId,
-    },
+    events: [
+      {
+        seq,
+        atMs: nowMs,
+        type: 'ENDGAME_ADJUSTMENTS',
+        adjustments,
+        ranking,
+        byMemberId,
+      },
+      {
+        seq: seq + 1,
+        atMs: nowMs,
+        type: 'FINALIZE',
+        byMemberId,
+      },
+    ],
   };
 }
 

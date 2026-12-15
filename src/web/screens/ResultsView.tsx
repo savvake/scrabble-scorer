@@ -334,33 +334,6 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                               <span className="ms-2 text-xs font-medium text-slate-500">(Tied)</span>
                             )}
                         </div>
-                        <div className="text-xs mt-0.5 tabular-nums">
-                          {r.finisherBonus > 0 && (
-                            <span className="text-green-600">
-                              +{r.finisherBonus} pts finisher bonus
-                            </span>
-                          )}
-
-                          {r.leftoverPoints > 0 && (
-                            <span className="text-red-600">
-                              {r.finisherBonus > 0 ? ' · ' : ''}
-                              -{r.leftoverPoints} pts leftover tiles
-                            </span>
-                          )}
-
-                          {r.finisherBonus === 0 && r.leftoverPoints === 0 && (
-                            <span className="text-slate-500">Even ending</span>
-                          )}
-
-                          {(() => {
-                            const time = getResultTime(game, r.playerId);
-                            return time && (
-                              <span className={time.overtime ? 'text-red-600' : 'text-emerald-600'}>
-                                {' · '}{time.text}
-                              </span>
-                            );
-                          })()}
-                        </div>
                       </div>
                     </div>
                     <span className="font-mono tabular-nums text-2xl font-bold text-emerald-950">

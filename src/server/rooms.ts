@@ -1533,7 +1533,9 @@ export class RoomManager {
         if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
         const outcome = finalizeCommand(room.game, actor.id, nowMs);
         if (!outcome.ok) return {ack: err(outcome.code, outcome.message)};
-        this.appendEvent(room, outcome.event, nowMs);
+        for (const event of outcome.events) {
+          this.appendEvent(room, event, nowMs);
+        }
         return {ack: ok(), broadcastRoomCode: room.code};
       }
 

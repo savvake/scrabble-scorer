@@ -83,7 +83,10 @@ describe('Engine replay timeline & parser', () => {
       expect(parsed.game.events).toHaveLength(2);
       expect(parsed.game.scores.p1).toBe(24);
     }
-
+    const adjustmentStep = timeline.steps[timeline.steps.length - 2]!;
+    expect(adjustmentStep.event.type).toBe('ENDGAME_ADJUSTMENTS');
+    expect(adjustmentStep.game.status).toBe('ending');
+    expect(adjustmentStep.game.scores).toEqual(state.scores);
     expect(parseExportedGameJson('not json')).toMatchObject({ok: false});
     expect(parseExportedGameJson(JSON.stringify({events: []}))).toMatchObject({ok: false});
     expect(parseExportedGameJson(JSON.stringify({events: [{seq: 1, atMs: 1, type: 'MOVE'}]}))).toMatchObject({
@@ -161,7 +164,7 @@ describe('Engine replay timeline & parser', () => {
     state = foldEvents(events)!;
 
     const fin = unwrap(finalizeCommand(state, 'm1', 10000));
-    events.push(fin.event);
+    events.push(...fin.event);
     state = foldEvents(events)!;
 
     const timeline = buildReplayTimeline(state);
@@ -250,7 +253,7 @@ describe('Engine replay timeline & parser', () => {
     state = foldEvents(events)!;
 
     const fin = unwrap(finalizeCommand(state, 'm1', 4000));
-    events.push(fin.event);
+    events.push(...fin.event);
     state = foldEvents(events)!;
 
     // Export strips bagOrder & secret bag

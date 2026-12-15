@@ -190,9 +190,9 @@ export const EndingView: React.FC<EndingViewProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Leftover tile entry per player */}
-        <section className="lg:col-span-7 flex flex-col gap-4">
+        <section className="lg:col-span-7 flex flex-col gap-1">
           {game.players.map((p) => {
             const syms = ending.leftovers[p.id] ?? [];
             const pts = sumLeftoverPoints(syms, tileSet);
@@ -295,6 +295,53 @@ export const EndingView: React.FC<EndingViewProps> = ({
               </div>
             );
           })}
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-4">
+          <h2 className="font-semibold text-slate-900 mb-3">
+            Final score preview
+          </h2>
+
+          <div className="flex flex-col gap-3">
+            {game.players.map((player) => {
+              const leftoverPoints = sumLeftoverPoints(
+                ending.leftovers[player.id] ?? [],
+                tileSet,
+              );
+              const isFinisher = ending.finisherId === player.id;
+              const leftoverDeduction = isFinisher ? 0 : leftoverPoints;
+              const finisherBonus =
+                preview.ranking.find((r) => r.playerId === player.id)
+                  ?.finisherBonus ?? 0;
+              const overtimePenalty = timerPenalties[player.id] ?? 0;
+              const net = finisherBonus - leftoverDeduction - overtimePenalty;
+
+              return (
+                <div
+                  key={player.id}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 last:border-0"
+                >
+                  <bdi className="font-semibold text-slate-800">
+                    {player.name}
+                  </bdi>
+
+                  <div className="text-right text-xs text-slate-600">
+                    <div>
+                      Leftovers: -{leftoverDeduction}
+                      {' · '}Finisher bonus: +{finisherBonus}
+                      {' · '}Overtime: -{overtimePenalty}
+                    </div>
+                    <div className="font-mono font-bold text-sm text-slate-900">
+                      {game.scores[player.id] ?? 0}
+                      {' '}
+                      {net >= 0 ? '+' : ''}{net}
+                      {' = '}{preview.finalScores[player.id] ?? 0} pts
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
       </div>
 

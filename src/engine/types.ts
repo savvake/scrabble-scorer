@@ -401,8 +401,22 @@ export type GameEvent =
   | {
       seq: number;
       atMs: number;
+      type: 'ENDGAME_ADJUSTMENTS';
+      adjustments: {
+        playerId: PlayerId;
+        leftoverDeduction: number;
+        finisherBonus: number;
+        overtimePenalty: number;
+        netAdjustment: number;
+      }[];
+      ranking: PlayerRanking[];
+      byMemberId: MemberId;
+    }
+  | {
+      seq: number;
+      atMs: number;
       type: 'FINALIZE';
-      timerPenalties: Record<PlayerId, number>;
+      timerPenalties?: Record<PlayerId, number>;
       byMemberId: MemberId;
     };
 

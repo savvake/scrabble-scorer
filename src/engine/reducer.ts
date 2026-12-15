@@ -636,26 +636,42 @@ export function applySingleEffectiveEvent(
       }
       break;
     }
+    case 'ENDGAME_ADJUSTMENTS': {
+      if (state.status === 'ending' && state.ending) {
+        for (const adjustment of event.adjustments) {
+          state.scores[adjustment.playerId] =
+          (state.scores[adjustment.playerId] ?? 0) +
+          adjustment.netAdjustment;
+        }
+        state.result = {ranking: event.ranking};
+      }
+      break;
+    }
     case 'FINALIZE': {
       if (state.status === 'ending' && state.ending) {
-        const baseScores = {...state.scores};
+        // Backward compatibility for games exported before
+        // ENDGAME_ADJUSTMENTS was introduced.
+        if (!state.result) {
+          const baseScores = {...state.scores};
 
-        for (const player of state.players) {
-          baseScores[player.id] =
-          (baseScores[player.id] ?? 0) -
-          (event.timerPenalties[player.id] ?? 0);
+          for (const player of state.players) {
+            baseScores[player.id] =
+            (baseScores[player.id] ?? 0) -
+            (event.timerPenalties?.[player.id] ?? 0);
+          }
+
+          const {finalScores, ranking} = computeEndgameRanking(
+            baseScores,
+            state.players,
+            state.settings.tileSet,
+            state.ending.leftovers,
+            state.ending.finisherId,
+          );
+
+          state.scores = finalScores;
+          state.result = {ranking};
         }
 
-        const {finalScores, ranking} = computeEndgameRanking(
-          baseScores,
-          state.players,
-          state.settings.tileSet,
-          state.ending.leftovers,
-          state.ending.finisherId,
-        );
-
-        state.scores = finalScores;
-        state.result = {ranking};
         state.challengeWindow = null;
         state.pendingChallenge = null;
         state.status = 'finished';
