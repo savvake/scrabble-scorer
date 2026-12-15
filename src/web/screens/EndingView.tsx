@@ -8,7 +8,11 @@ import {
   getChallengeRemainingSeconds,
   useControllableEligibleChallengers,
 } from '../components/ChallengeControls.tsx';
-import {getFinalTimerPenalties} from '../../engine/timer.ts';
+import {
+  getFinalTimerPenalties,
+  getPlayerRemainingSeconds,
+  getOvertimeSeconds,
+} from '../../engine/timer.ts';
 import {STRINGS} from '../strings.ts';
 
 interface EndingViewProps {
@@ -105,6 +109,13 @@ export const EndingView: React.FC<EndingViewProps> = ({
     ending.finisherId,
   );
 
+  function formatTime(seconds: number): string {
+    const total = Math.ceil(Math.max(0, seconds));
+    const minutes = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${minutes}:${String(secs).padStart(2, '0')}`;
+  }
+
   return (
     <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 flex flex-col gap-6">
       {actionError && (
@@ -191,24 +202,50 @@ export const EndingView: React.FC<EndingViewProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left: Leftover tile entry per player */}
-        <section className="lg:col-span-7 flex flex-col gap-1">
+        {/* Left: Leftover tile, overtime, and final score preview sections */}
+        <section className="flex flex-col gap-3">
           {game.players.map((p) => {
             const syms = ending.leftovers[p.id] ?? [];
             const pts = sumLeftoverPoints(syms, tileSet);
-            const canEditPlayer = !isAutoMode && (isHost || p.memberId === myMemberId);
             const isFinisher = ending.finisherId === p.id;
+            const canEditPlayer = !isAutoMode && (isHost || p.memberId === myMemberId);
+            const showPicker =
+              canEditPlayer && (!isFinisher || isStrictRackMode(game.settings.distributionMode));
+
+            const leftoverDeduction = isFinisher ? 0 : pts;
+            const finisherBonus =
+              preview.ranking.find((r) => r.playerId === p.id)?.finisherBonus ?? 0;
+            const overtimePenalty = timerPenalties[p.id] ?? 0;
+            const net = finisherBonus - leftoverDeduction - overtimePenalty;
+
+            const timer = game.settings.timer;
+            const activePlayerId = game.players[game.turnIndex]?.id;
+            const nowMs = Date.now();
+            const remaining = getPlayerRemainingSeconds(
+              game.clock,
+              activePlayerId,
+              p.id,
+              timer,
+              nowMs,
+              true,
+            );
+            const overtime =
+              (game.clock.cumulativeOvertime?.[p.id] ?? 0) +
+              (p.id === activePlayerId
+                ? getOvertimeSeconds(game.clock, p.id, timer, nowMs)
+                : 0);
 
             return (
               <div
                 key={p.id}
                 className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col gap-3"
               >
+                {/* Header: player + final score */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span
                       className="w-3 h-3 rounded-xs shrink-0"
-                      style={{backgroundColor: p.color}}
+                      style={{ backgroundColor: p.color }}
                       aria-hidden="true"
                     />
                     <span className="font-semibold text-slate-900">
@@ -223,125 +260,110 @@ export const EndingView: React.FC<EndingViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className="font-mono tabular-nums text-sm font-bold text-slate-700">
-                    -{pts} pts ({syms.length} tiles)
+                  <span className="font-mono tabular-nums text-lg font-bold text-slate-900 shrink-0">
+                    {preview.finalScores[p.id] ?? 0} pts
                   </span>
                 </div>
 
-                {/* Current leftover chips */}
-                <div
-                  dir={tileSet.direction}
-                  className="flex flex-wrap items-center gap-1.5 min-h-[36px]"
-                >
-                  {syms.length === 0 ? (
-                    <span className="text-xs text-slate-400">No leftover tiles</span>
-                  ) : (
-                    syms.map((s, idx) => (
+                {/* Leftover tiles + leftover pts in the same row */}
+                <div className="flex items-start justify-between gap-3">
+                  <div
+                    dir={tileSet.direction}
+                    className="flex flex-wrap items-center gap-1.5 min-h-[36px] flex-1"
+                  >
+                    {syms.length === 0 ? (
+                      <span className="text-xs text-slate-400">No leftover tiles</span>
+                    ) : (
+                      syms.map((s, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={!canEditPlayer}
+                          onClick={() => onSetLeftovers(p.id, syms.filter((_, i) => i !== idx))}
+                          title={canEditPlayer ? 'Tap to remove' : undefined}
+                          className="min-h-[36px] min-w-[36px] px-2 rounded border border-amber-300 bg-[#FEF9E7] text-sm font-bold text-slate-900 cursor-pointer disabled:cursor-default"
+                        >
+                          {s}
+                        </button>
+                      ))
+                    )}
+                    {canEditPlayer && syms.length > 0 && (
                       <button
-                        key={idx}
                         type="button"
-                        disabled={!canEditPlayer}
-                        onClick={() => {
-                          if (!canEditPlayer) return;
-                          onSetLeftovers(
-                            p.id,
-                            syms.filter((_, i) => i !== idx),
-                          );
-                        }}
-                        title={canEditPlayer ? 'Tap to remove' : undefined}
-                        className="min-h-[36px] min-w-[36px] px-2 rounded border border-amber-300 bg-[#FEF9E7] text-sm font-bold text-slate-900 cursor-pointer disabled:cursor-default"
+                        onClick={() => onSetLeftovers(p.id, syms.slice(0, -1))}
+                        aria-label={`Remove last leftover for ${p.name}`}
+                        className="min-h-[36px] px-2.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
-                        {s}
+                        <Delete className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                    ))
-                  )}
-                  {canEditPlayer && syms.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => onSetLeftovers(p.id, syms.slice(0, -1))}
-                      aria-label={`Remove last leftover for ${p.name}`}
-                      className="min-h-[36px] px-2.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 cursor-pointer"
-                    >
-                      <Delete className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
+                    )}
+                  </div>
+
+                  {leftoverDeduction > 0 && (
+                    <span className="font-mono tabular-nums text-sm font-bold text-red-700 shrink-0 min-h-[36px] flex items-center">
+                      -{leftoverDeduction} pts
+                    </span>
                   )}
                 </div>
 
-                {canEditPlayer &&
-                  (!isFinisher || isStrictRackMode(game.settings.distributionMode)) && (
-                    <div
-                      dir={tileSet.direction}
-                      className="flex flex-wrap gap-1 pt-2 border-t border-slate-100"
-                    >
-                      {tileSet.tiles.map((t) => (
-                        <button
-                          key={t.symbol}
-                          type="button"
-                          onClick={() => onSetLeftovers(p.id, [...syms, t.symbol])}
-                          className="min-h-[38px] min-w-[38px] px-1.5 rounded border border-slate-200 bg-slate-50 hover:bg-amber-50 text-xs font-bold text-slate-900 cursor-pointer"
-                        >
-                          {t.symbol}
-                        </button>
-                      ))}
+                {/* Tile picker */}
+                {showPicker && (
+                  <div
+                    dir={tileSet.direction}
+                    className="flex flex-wrap gap-1 pt-2 border-t border-slate-100"
+                  >
+                    {tileSet.tiles.map((t) => (
                       <button
+                        key={t.symbol}
                         type="button"
-                        onClick={() => onSetLeftovers(p.id, [...syms, '?'])}
-                        className="min-h-[38px] min-w-[38px] px-2 rounded border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                        onClick={() => onSetLeftovers(p.id, [...syms, t.symbol])}
+                        className="min-h-[38px] min-w-[38px] px-1.5 rounded border border-slate-200 bg-slate-50 hover:bg-amber-50 text-xs font-bold text-slate-900 cursor-pointer"
                       >
-                        ?
+                        {t.symbol}
                       </button>
-                    </div>
-                  )}
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => onSetLeftovers(p.id, [...syms, '?'])}
+                      className="min-h-[38px] min-w-[38px] px-2 rounded border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                    >
+                      ?
+                    </button>
+                  </div>
+                )}
+
+                {/* Time + score breakdown */}
+                {(timer.mode !== 'none' || finisherBonus !== 0 || overtimePenalty !== 0) && (
+                  <div className="flex flex-col gap-1 pt-2 border-t border-slate-100 text-sm font-mono tabular-nums">
+                    {timer.mode !== 'none' && (
+                      <>
+                        <div className="flex justify-between text-slate-600">
+                          <span>Time left</span>
+                          <span className={remaining > 0 ? 'text-emerald-400' : ''}>{formatTime(remaining)}</span>
+                        </div>
+                        <div className="flex justify-between text-slate-600">
+                          <span>Overtime</span>
+                          <span className={overtime > 0 ? 'rounded shrink-0 px-1 bg-slate-900 text-red-400' : 'text-slate-300'}>{formatTime(overtime)}</span>
+                        </div>
+                      </>
+                    )}
+                    {finisherBonus !== 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>Finisher bonus</span>
+                        <span>+{finisherBonus}</span>
+                      </div>
+                    )}
+                    {overtimePenalty !== 0 && (
+                      <div className="flex justify-between text-red-700">
+                        <span>Overtime penalty</span>
+                        <span>-{overtimePenalty}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
-        </section>
-
-        <section className="rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="font-semibold text-slate-900 mb-3">
-            Final score preview
-          </h2>
-
-          <div className="flex flex-col gap-3">
-            {game.players.map((player) => {
-              const leftoverPoints = sumLeftoverPoints(
-                ending.leftovers[player.id] ?? [],
-                tileSet,
-              );
-              const isFinisher = ending.finisherId === player.id;
-              const leftoverDeduction = isFinisher ? 0 : leftoverPoints;
-              const finisherBonus =
-                preview.ranking.find((r) => r.playerId === player.id)
-                  ?.finisherBonus ?? 0;
-              const overtimePenalty = timerPenalties[player.id] ?? 0;
-              const net = finisherBonus - leftoverDeduction - overtimePenalty;
-
-              return (
-                <div
-                  key={player.id}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 last:border-0"
-                >
-                  <bdi className="font-semibold text-slate-800">
-                    {player.name}
-                  </bdi>
-
-                  <div className="text-right text-xs text-slate-600">
-                    <div>
-                      Leftovers: -{leftoverDeduction}
-                      {' · '}Finisher bonus: +{finisherBonus}
-                      {' · '}Overtime: -{overtimePenalty}
-                    </div>
-                    <div className="font-mono font-bold text-sm text-slate-900">
-                      {game.scores[player.id] ?? 0}
-                      {' '}
-                      {net >= 0 ? '+' : ''}{net}
-                      {' = '}{preview.finalScores[player.id] ?? 0} pts
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </section>
       </div>
 
