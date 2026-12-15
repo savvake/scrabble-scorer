@@ -32,7 +32,6 @@ interface BoardProps {
   logOpen?: boolean;
   onToggleLog?: () => void;
   dimmedCells?: Set<string>;
-  hideBottomBar?: boolean;
   onZoomChange?: (zoomed: boolean) => void;
 }
 
@@ -71,7 +70,6 @@ export const Board: React.FC<BoardProps> = ({
   logOpen = false,
   onToggleLog,
   dimmedCells,
-  hideBottomBar = false,
   onZoomChange,
 }) => {
   const {tileSet} = game.settings;
@@ -91,8 +89,6 @@ export const Board: React.FC<BoardProps> = ({
     draftMap.set(`${t.r},${t.c}`, t);
   }
 
-  const BAR_RESERVE = 0; // bar (40px) + gap (6px) + margin
-
   useEffect(() => {
     if (!fitStage) return;
     const el = stageRef.current;
@@ -101,7 +97,7 @@ export const Board: React.FC<BoardProps> = ({
       const w = el.clientWidth;
       const h = el.clientHeight;
       if (w > 0 && h > 0) {
-        const sq = Math.floor(Math.min(w - 20, Math.max(160, h - BAR_RESERVE)));
+        const sq = Math.floor(Math.min(w - 20, Math.max(160, h)));
         setFittedSize((prev) => (prev === sq ? prev : sq));
       }
     };
@@ -470,92 +466,6 @@ export const Board: React.FC<BoardProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Board Bottom Action Bar */}
-      {!hideBottomBar && (
-        <div
-          data-testid="board-bottom-bar"
-          className="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-700 min-h-[40px] w-full"
-        >
-          <div className="flex items-center gap-2 shrink-0">
-            {logButton}
-            {showZoomToggle && zoomButton}
-            {deselectButton}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {onRecallDraft && (
-              <button
-                type="button"
-                onClick={onRecallDraft}
-                disabled={draftTiles.length === 0}
-                aria-label={STRINGS.play.rackRecallDraft}
-                title={STRINGS.play.rackRecallDraft}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-600 text-white shadow-sm hover:bg-slate-300 cursor-pointer"
-              >
-                <Undo2 className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-            {showSubmit ? (
-              showCrown ? (
-                <button
-                  type="button"
-                  onClick={onSubmitIfValid}
-                  aria-label={STRINGS.play.submitAndOutOfTiles}
-                  title={
-                    scored && scored.ok
-                      ? `${STRINGS.play.submitAndOutOfTiles} +${scored.move.total}`
-                      : STRINGS.play.submitAndOutOfTiles
-                  }
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 cursor-pointer"
-                >
-                  <Crown className="h-4 w-4" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onSubmitIfValid}
-                  aria-label={STRINGS.play.submit}
-                  title={
-                    scored && scored.ok
-                      ? `${STRINGS.play.submit} +${scored.move.total}`
-                      : STRINGS.play.submit
-                  }
-                  className="flex h-10 px-3 items-center gap-1 justify-center rounded-full bg-emerald-800 text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
-                >
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                  <span className="text-xs font-bold">{STRINGS.play.submit}</span>
-                </button>
-              )
-            ) : showFlag ? (
-              <button
-                type="button"
-                onClick={onOutOfTiles}
-                disabled={!interactive}
-                aria-label={STRINGS.play.outOfTiles}
-                title={STRINGS.play.outOfTiles}
-                className="flex h-10 px-3 items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 disabled:opacity-45 cursor-pointer"
-              >
-                <Flag className="h-4 w-4" aria-hidden="true" />
-              </button>
-            ) : (
-              onPass && (
-                <button
-                  type="button"
-                  onClick={onPass}
-                  disabled={!interactive}
-                  aria-label={STRINGS.play.pass}
-                  title={STRINGS.play.pass}
-                  className="flex h-10 px-3 gap-1 items-center justify-center rounded-full bg-rose-700 text-white shadow-sm hover:bg-rose-600 disabled:opacity-45 cursor-pointer"
-                >
-                  <SkipForward className="h-4 w-4" aria-hidden="true" />
-                  <span className="text-xs font-bold">{STRINGS.play.pass}</span>
-                </button>
-              )
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 };
