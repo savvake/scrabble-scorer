@@ -48,7 +48,7 @@ const ResultsReplayLink: React.FC<{game: GameState}> = ({game}) => {
       }
       className="inline-flex items-center gap-1.5 p-2 rounded-r-lg bg-emerald-900 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
     >
-      <Play className="w-3.5 h-3.5" aria-hidden="true" />
+      <Play className="w-4 h-4" aria-hidden="true" />
       <span className="hidden sm:inline">{STRINGS.results.replayGame}</span>
     </button>
   );
@@ -269,9 +269,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             <button
               type="button"
               onClick={onRematch}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-[44px] rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
               {STRINGS.host.rematch}
             </button>
           )}
@@ -279,13 +279,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             <button
               type="button"
               onClick={onBackToLobby}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-[44px] rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
             >
-              <DoorOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              <DoorOpen className="w-4 h-4" aria-hidden="true" />
               {STRINGS.host.backToLobby}
             </button>
           )}
-          <div className="flex flex-row items-center gap-1.5 p-2 bg-white rounded rounded-lg">
+          <div className="flex flex-row border border-emerald-100 items-center gap-1.5  h-[44px] px-1.5 bg-white rounded rounded-lg">
             <Film className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="text-xs text-slate-600">{STRINGS.results.replay}:</span>
             <div className="gap-0">
@@ -294,7 +294,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 onClick={handleExportJson}
                 className="inline-flex items-center gap-1.5 p-2 border border-emerald-50 rounded-l-lg bg-emerald-900 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                <Save className="w-4 h-4" aria-hidden="true" />
                 <span className="hidden sm:inline">{STRINGS.results.exportJson}</span>
               </button>
               {inRouter && <ResultsReplayLink game={game} />}

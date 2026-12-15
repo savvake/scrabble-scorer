@@ -260,7 +260,7 @@ export const EndingView: React.FC<EndingViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className="font-mono tabular-nums text-lg font-bold text-slate-900 shrink-0">
+                  <span className="font-mono tabular-nums text-lg font-bold text-red-800 shrink-0">
                     {preview.finalScores[p.id] ?? 0} pts
                   </span>
                 </div>
