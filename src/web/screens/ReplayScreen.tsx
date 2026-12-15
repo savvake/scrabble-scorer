@@ -1,14 +1,12 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Link, useLocation} from 'react-router-dom';
+import {Link, Navigate, useLocation} from 'react-router-dom';
 import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Clock,
   DoorOpen,
-  FileUp,
   Flag,
-  History,
   Home,
   Layers,
   ListOrdered,
@@ -21,7 +19,6 @@ import {
   SkipForward,
   Sliders,
   Swords,
-  Trash2,
   Trophy,
   UserMinus,
   X,
@@ -29,18 +26,12 @@ import {
 } from 'lucide-react';
 import {
   buildReplayTimeline,
-  parseExportedGameJson,
   type ReplayBannerCategory,
   type ReplayBannerSeverity,
   type ReplayTimeline,
 } from '../../engine/index.ts';
 import type {GameState} from '../../engine/types.ts';
 import {Board} from '../components/Board.tsx';
-import {
-  deleteArchivedReplay,
-  loadArchivedReplays,
-  type ArchivedReplayEntry,
-} from '../gameHistoryCache.ts';
 import {STRINGS} from '../strings.ts';
 
 interface ReplayLocationState {
@@ -110,18 +101,11 @@ function renderCategoryIcon(category: ReplayBannerCategory) {
   }
 }
 
-function formatShortDate(ms: number): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(ms));
-  } catch {
-    return '';
-  }
-}
+const ICON_BTN =
+  'inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0';
+
+const NAV_BTN =
+  'inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer';
 
 export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
   const location = useLocation();
@@ -130,26 +114,19 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
   const returnTo = routeState?.returnTo ?? null;
   const lobbyPath = routeState?.lobbyPath ?? null;
 
-  const [timeline, setTimeline] = useState<ReplayTimeline | null>(() => {
+  const timeline = useMemo<ReplayTimeline | null>(() => {
     if (!seedGame) return null;
     try {
       return buildReplayTimeline(seedGame);
     } catch {
       return null;
     }
-  });
+  }, [seedGame]);
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2>(1);
-  const [parseError, setParseError] = useState<string | null>(null);
-  const [showPicker, setShowPicker] = useState(() => !seedGame);
-  const [dragOver, setDragOver] = useState(false);
   const [logDrawerOpen, setLogDrawerOpen] = useState(false);
-  const [archivedEntries, setArchivedEntries] = useState<ArchivedReplayEntry[]>(() =>
-    loadArchivedReplays(),
-  );
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeRowRef = useRef<HTMLButtonElement | null>(null);
 
   const steps = useMemo(() => timeline?.steps ?? [], [timeline]);
@@ -184,10 +161,10 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
     if (typeof row.scrollIntoView === 'function') {
       row.scrollIntoView({block: 'nearest'});
     }
-  }, [clampedStepIndex, showPicker]);
+  }, [clampedStepIndex]);
 
   useEffect(() => {
-    if (showPicker || totalSteps === 0) return;
+    if (totalSteps === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName ?? '';
@@ -227,42 +204,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showPicker, totalSteps, clampedStepIndex]);
-
-  const loadGameIntoReplay = (game: GameState) => {
-    try {
-      const built = buildReplayTimeline(game);
-      setTimeline(built);
-      setCurrentStep(0);
-      setIsPlaying(false);
-      setParseError(null);
-      setShowPicker(false);
-    } catch (err) {
-      setParseError(err instanceof Error ? err.message : 'Could not build replay timeline.');
-    }
-  };
-
-  const handleFile = async (file: File) => {
-    try {
-      const text =
-        typeof file.text === 'function'
-          ? await file.text()
-          : await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result ?? ''));
-              reader.onerror = () => reject(new Error('Failed reading file.'));
-              reader.readAsText(file);
-            });
-      const parsed = parseExportedGameJson(text);
-      if (!parsed.ok) {
-        setParseError(parsed.message);
-        return;
-      }
-      loadGameIntoReplay(parsed.game);
-    } catch {
-      setParseError('Unable to read the selected JSON file.');
-    }
-  };
+  }, [totalSteps, clampedStepIndex]);
 
   const handleTogglePlay = () => {
     if (totalSteps <= 1) return;
@@ -352,564 +294,401 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
 
   const renderStandingsStrip = () => {
     if (!activeStep) return null;
-    return (
-      <div className="shrink-0 flex items-center justify-between gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border border-slate-200 bg-white/95 shadow-xs overflow-x-auto scrollbar-none mb-1">
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none min-w-0">
-          {standingsPlayers.map((p, idx) => {
-            const score = activeStep.game.scores[p.id] ?? 0;
-            const delta = activeStep.scoreDeltas[p.id] ?? 0;
-            const isAbandoned = (activeStep.game.abandonedPlayerIds ?? []).includes(p.id);
-            const activeTurnPlayer = activeStep.game.players[activeStep.game.turnIndex];
-            const isNextTurn =
-              (activeStep.game.status === 'in_progress' || activeStep.game.status === 'paused') &&
-              activeTurnPlayer?.id === p.id &&
-              !isAbandoned;
-            const rank = activeStep.game.result?.ranking.find((r) => r.playerId === p.id)?.rank;
+    const game = activeStep.game;
+    const activeTurnPlayer = game.players[game.turnIndex];
+    const isLive = game.status === 'in_progress' || game.status === 'paused';
+    // One thin row for up to 4 players; 5+ players wrap into further rows of 4.
+    const columns = Math.min(Math.max(standingsPlayers.length, 1), 4);
 
-            return (
-              <React.Fragment key={p.id}>
-                {idx > 0 && (
-                  <span className="text-slate-300 text-xs shrink-0 select-none" aria-hidden="true">
-                    |
+    return (
+      <div
+        data-testid="replay-standings"
+        className="shrink-0 grid gap-1 mb-1"
+        style={{gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`}}
+      >
+        {standingsPlayers.map((p) => {
+          const score = game.scores[p.id] ?? 0;
+          const delta = activeStep.scoreDeltas[p.id] ?? 0;
+          const isAbandoned = (game.abandonedPlayerIds ?? []).includes(p.id);
+          const isNextTurn = isLive && activeTurnPlayer?.id === p.id && !isAbandoned;
+          const rank = game.result?.ranking.find((r) => r.playerId === p.id)?.rank;
+
+          return (
+            <div
+              key={p.id}
+              className={`relative min-w-0 rounded-lg border px-1.5 pt-1.5 pb-1 ${
+                isNextTurn
+                  ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600/40'
+                  : isAbandoned
+                    ? 'border-slate-200 bg-slate-50 opacity-60'
+                    : 'border-slate-200 bg-white'
+              }`}
+            >
+              <span
+                className="absolute inset-x-2 top-0 h-[3px] rounded-b-full"
+                style={{backgroundColor: p.color}}
+                aria-hidden="true"
+              />
+              <div className="flex items-center gap-1 min-w-0">
+                {rank !== undefined && (
+                  <span className="font-mono tabular-nums text-[10px] font-bold text-slate-500 shrink-0">
+                    #{rank}
                   </span>
                 )}
-                <div
-                  className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-xs shrink-0 ${
-                    isNextTurn
-                      ? 'bg-emerald-50 ring-1 ring-emerald-600/40 font-semibold'
-                      : isAbandoned
-                        ? 'opacity-60 bg-slate-50'
-                        : ''
-                  }`}
-                >
-                  {rank !== undefined && (
-                    <span className="font-mono tabular-nums text-[11px] font-bold text-slate-500 shrink-0">
-                      #{rank}
-                    </span>
-                  )}
-                  <span
-                    className="w-2.5 h-2.5 rounded-xs shrink-0"
-                    style={{backgroundColor: p.color}}
-                    aria-hidden="true"
-                  />
-                  <span className="font-medium text-slate-900 truncate max-w-[85px] sm:max-w-[120px]">
-                    <bdi>{p.name}</bdi>
-                  </span>
-                  {delta !== 0 && (
+                <span className="truncate text-[11px] font-semibold leading-tight text-slate-700">
+                  <bdi>{p.name}</bdi>
+                </span>
+                {isNextTurn && (
+                  <>
                     <span
-                      className={`font-mono tabular-nums text-[11px] font-bold shrink-0 ${
-                        delta > 0 ? 'text-emerald-700' : 'text-rose-700'
-                      }`}
-                    >
-                      {delta > 0 ? `+${delta}` : delta}
-                    </span>
-                  )}
-                  <span className="font-mono tabular-nums font-bold text-slate-950 shrink-0">
-                    {score}
+                      className="ms-auto w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-600"
+                      aria-hidden="true"
+                    />
+                    <span className="sr-only">{STRINGS.replay.activeTurnTag}</span>
+                  </>
+                )}
+              </div>
+              <div className="mt-0.5 flex items-baseline gap-1 min-w-0">
+                <span className="font-mono tabular-nums text-xl font-extrabold leading-none text-slate-950">
+                  {score}
+                </span>
+                {delta !== 0 && (
+                  <span
+                    className={`font-mono tabular-nums text-[11px] font-bold leading-none ${
+                      delta > 0 ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {delta > 0 ? `+${delta}` : delta}
                   </span>
-                  {isNextTurn && (
-                    <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider shrink-0 bg-emerald-100/70 px-1 rounded-xs">
-                      {STRINGS.replay.activeTurnTag}
-                    </span>
-                  )}
-                  {isAbandoned && (
-                    <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider shrink-0 bg-rose-100/70 px-1 rounded-xs">
-                      {STRINGS.replay.abandonedTag}
-                    </span>
-                  )}
-                </div>
-              </React.Fragment>
-            );
-          })}
-        </div>
-        <span className="text-[11px] font-medium text-slate-500 capitalize shrink-0 ml-1 hidden xs:inline">
-          {activeStep.game.status.replace('_', ' ')}
-        </span>
+                )}
+                {isAbandoned && (
+                  <span className="truncate text-[9px] font-bold uppercase tracking-wide text-rose-700">
+                    {STRINGS.replay.abandonedTag}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
     );
   };
 
+  const renderMoveCard = () => {
+    if (!activeStep) return null;
+    const {banner} = activeStep;
+    const delta = banner.scoreDelta ?? 0;
+    const words = banner.words ?? [];
+
+    return (
+      <section
+        data-testid="replay-event-banner"
+        role="status"
+        aria-live="polite"
+        // Fixed height on phones so the board never resizes between steps;
+        // long content scrolls inside the card instead.
+        className={`shrink-0 mb-1 rounded-xl border px-2.5 py-1.5 shadow-xs transition-colors h-[112px] overflow-y-auto lg:h-auto lg:min-h-[112px] lg:overflow-visible ${
+          BANNER_STYLES[banner.severity]
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+            {renderCategoryIcon(banner.category)}
+            <span
+              className={`rounded px-1.5 py-0.5 text-[11px] font-bold leading-none shrink-0 ${
+                BADGE_STYLES[banner.severity]
+              }`}
+            >
+              {banner.badge}
+            </span>
+            {banner.isHostOverride && (
+              <span className="rounded bg-white/60 px-1 text-[10px] font-semibold shrink-0">
+                {STRINGS.replay.hostOverrideTag}
+              </span>
+            )}
+            {banner.isUndoneLater && (
+              <span className="rounded bg-white/60 px-1 text-[10px] font-semibold text-amber-900 shrink-0">
+                {STRINGS.replay.undoneLaterTag}
+              </span>
+            )}
+            {banner.isRetractedLater && (
+              <span className="rounded bg-white/60 px-1 text-[10px] font-semibold text-rose-900 shrink-0">
+                {STRINGS.replay.retractedLaterTag}
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-[11px] tabular-nums opacity-70 shrink-0">
+            #{activeStep.seq} · {STRINGS.replay.turnLabel(activeStep.game.turnNumber)}
+          </span>
+        </div>
+
+        <div className="mt-1 flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold leading-snug line-clamp-2">
+              {banner.actorName && (
+                <>
+                  <bdi>{banner.actorName}</bdi>{' '}
+                </>
+              )}
+              <span>{banner.headline}</span>
+            </p>
+
+            {words.length > 0 && (
+              <div dir={activeStep.game.settings.tileSet.direction} className="mt-1 flex flex-wrap gap-1">
+                {words.map((w, idx) => (
+                  <span
+                    key={idx}
+                    className={`inline-flex items-baseline gap-1 rounded-md px-1.5 py-0.5 ring-1 ${
+                      w.valid === false
+                        ? 'bg-rose-100 text-rose-900 ring-rose-300'
+                        : 'bg-white/70 ring-black/10'
+                    }`}
+                  >
+                    <bdi className="text-sm font-extrabold">{w.text}</bdi>
+                    {w.score !== undefined && (
+                      <span className="font-mono text-[11px] font-semibold tabular-nums opacity-80">
+                        +{w.score}
+                      </span>
+                    )}
+                    {w.valid !== undefined && (
+                      <span className="text-[10px] font-semibold opacity-80">
+                        {w.valid ? 'OK' : 'Invalid'}
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {banner.detail && (
+              <p className="mt-1 text-xs font-medium opacity-90 line-clamp-2">
+                <bdi>{banner.detail}</bdi>
+              </p>
+            )}
+          </div>
+
+          {delta !== 0 && (
+            <div
+              className={`shrink-0 font-mono tabular-nums text-2xl font-extrabold leading-none ${
+                delta > 0 ? 'text-emerald-800' : 'text-rose-700'
+              }`}
+            >
+              {delta > 0 ? `+${delta}` : delta}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  };
+
+  // No game to replay (direct visit, refresh, or a timeline that failed to build):
+  // the home replay card is where a game gets chosen or imported.
+  if (!activeStep) {
+    return <Navigate to="/?card=replay" replace />;
+  }
+
   return (
     <main className="h-full w-full max-w-7xl mx-auto flex flex-col overflow-hidden p-1.5 sm:p-2 lg:p-3 text-slate-900 select-none">
-      {/* Top Bar - Minimal & compact, icon buttons only */}
-      <header className="h-9 sm:h-10 shrink-0 flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5 sm:pb-2">
-        <div className="flex items-center gap-1.5 min-w-0">
+      {/* Header: back / lobby / home + title */}
+      <header className="h-10 shrink-0 flex items-center gap-2 border-b border-slate-200 pb-1.5 mb-1">
+        <div className="flex items-center gap-1 shrink-0">
           {returnTo && returnTo !== '/?card=replay' ? (
-            <div className="flex items-center gap-1 shrink-0">
+            <>
               <Link
                 to={returnTo}
                 title={STRINGS.replay.backToResults}
                 aria-label={STRINGS.replay.backToResults}
-                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
+                className={ICON_BTN}
               >
-                <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 <span className="sr-only">{STRINGS.replay.backToResults}</span>
               </Link>
               <Link
                 to={lobbyPath ?? (returnTo.startsWith('/r/') ? returnTo : '/local/lobby')}
                 title={STRINGS.replay.backToLobby}
                 aria-label={STRINGS.replay.backToLobby}
-                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
+                className={ICON_BTN}
               >
-                <DoorOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                <DoorOpen className="w-4 h-4" aria-hidden="true" />
                 <span className="sr-only">{STRINGS.replay.backToLobby}</span>
               </Link>
-              <Link
-                to="/"
-                title={STRINGS.replay.backHome}
-                aria-label={STRINGS.replay.backHome}
-                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
-              >
-                <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                <span className="sr-only">{STRINGS.replay.backHome}</span>
-              </Link>
-            </div>
+            </>
           ) : (
-            <div className="flex items-center gap-1 shrink-0">
-              <Link
-                to="/?card=replay"
-                title={STRINGS.replay.backToReplays}
-                aria-label={STRINGS.replay.backToReplays}
-                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                <span className="sr-only">{STRINGS.replay.backToReplays}</span>
-              </Link>
-              <Link
-                to="/"
-                title={STRINGS.replay.backHome}
-                aria-label={STRINGS.replay.backHome}
-                className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0"
-              >
-                <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                <span className="sr-only">{STRINGS.replay.backHome}</span>
-              </Link>
-            </div>
-          )}
-          <div className="min-w-0 flex items-baseline gap-1.5 truncate">
-            <h1 className="font-display text-sm sm:text-base font-bold text-slate-950 truncate shrink-0">
-              {STRINGS.replay.title}
-            </h1>
-            {!showPicker && renderHeaderSummary()}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            aria-label={STRINGS.replay.openJson}
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                void handleFile(file);
-              }
-              e.target.value = '';
-            }}
-          />
-          <button
-            type="button"
-            title="Import Replay File"
-            aria-label="Import Replay File"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 cursor-pointer shrink-0"
-          >
-            <FileUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-            <span className="sr-only">Import Replay File</span>
-          </button>
-          {timeline && (
-            <button
-              type="button"
-              title={showPicker ? 'Back to Replay' : STRINGS.replay.switchGame}
-              aria-label={showPicker ? 'Back to Replay' : STRINGS.replay.switchGame}
-              onClick={() => {
-                setArchivedEntries(loadArchivedReplays());
-                setShowPicker((prev) => !prev);
-              }}
-              className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+            <Link
+              to="/?card=replay"
+              title={STRINGS.replay.backToReplays}
+              aria-label={STRINGS.replay.backToReplays}
+              className={ICON_BTN}
             >
-              <History className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-              <span className="sr-only">
-                {showPicker ? 'Back to Replay' : STRINGS.replay.switchGame}
-              </span>
-            </button>
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span className="sr-only">{STRINGS.replay.backToReplays}</span>
+            </Link>
           )}
+          <Link
+            to="/"
+            title={STRINGS.replay.backHome}
+            aria-label={STRINGS.replay.backHome}
+            className={ICON_BTN}
+          >
+            <Home className="w-4 h-4" aria-hidden="true" />
+            <span className="sr-only">{STRINGS.replay.backHome}</span>
+          </Link>
+        </div>
+        <div className="min-w-0 flex items-baseline gap-1.5 truncate">
+          <h1 className="font-display text-base font-bold text-slate-950 truncate shrink-0">
+            {STRINGS.replay.title}
+          </h1>
+          {renderHeaderSummary()}
         </div>
       </header>
 
-      {parseError && (
-        <div
-          role="alert"
-          className="shrink-0 flex items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-900 mt-1 mb-1"
-        >
-          <span>{parseError}</span>
-          <button
-            type="button"
-            onClick={() => setParseError(null)}
-            className="font-semibold underline cursor-pointer shrink-0 min-h-[30px] px-1"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:gap-4">
+        {/* Arena: scoreboard, board, current move, transport */}
+        <section className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden lg:col-span-8">
+          {renderStandingsStrip()}
 
-      {/* Source Picker View */}
-      {showPicker || !activeStep ? (
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 pt-2">
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                const file = e.dataTransfer.files?.[0];
-                if (file) {
-                  void handleFile(file);
-                }
-              }}
-              className={`lg:col-span-5 rounded-xl border-2 border-dashed p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-4 transition-colors ${
-                dragOver ? 'border-emerald-700 bg-emerald-50/70' : 'border-slate-300 bg-white'
-              }`}
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
-                <FileUp className="w-6 h-6" aria-hidden="true" />
-              </div>
-              <div className="space-y-1.5">
-                <h2 className="font-display text-lg font-bold text-slate-950">
-                  {STRINGS.replay.emptyTitle}
-                </h2>
-                <p className="text-sm text-slate-600 max-w-sm">{STRINGS.replay.dropHint}</p>
-              </div>
+          {/* Board slot takes all leftover height. The board is absolutely placed inside
+              so it always measures a definite box and fits it entirely. */}
+          <div className="relative flex-1 min-h-0 w-full">
+            <div className="absolute inset-0">
+              <Board
+                game={activeStep.game}
+                draftTiles={[]}
+                cursor={null}
+                interactive={false}
+                fitStage
+              />
+            </div>
+          </div>
+
+          {renderMoveCard()}
+
+          {/* Transport dock: scrubber row + one row of 44px-tall controls */}
+          <div
+            data-testid="replay-transport"
+            className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 shadow-xs flex flex-col gap-1.5"
+          >
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, totalSteps - 1)}
+                value={clampedStepIndex}
+                aria-label={STRINGS.replay.scrubberLabel}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setCurrentStep(Number(e.target.value));
+                }}
+                className="flex-1 accent-emerald-800 cursor-pointer h-6"
+              />
+              <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap shrink-0">
+                {STRINGS.replay.stepCounter(clampedStepIndex + 1, totalSteps)}
+              </span>
+            </div>
+
+            <div className="mx-auto flex w-full max-w-md items-center gap-1">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 min-h-[44px] rounded-lg bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
+                aria-label={STRINGS.replay.timelineTitle}
+                title={STRINGS.replay.timelineTitle}
+                onClick={() => setLogDrawerOpen(true)}
+                className={`${NAV_BTN} lg:hidden bg-slate-50`}
               >
-                <FileUp className="w-4 h-4" aria-hidden="true" />
-                <span>{STRINGS.replay.openJson}</span>
+                <ListOrdered className="w-5 h-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={STRINGS.replay.firstStep}
+                title={STRINGS.replay.firstStep}
+                disabled={clampedStepIndex === 0}
+                onClick={() => {
+                  setIsPlaying(false);
+                  setCurrentStep(0);
+                }}
+                className={NAV_BTN}
+              >
+                <SkipBack className="w-5 h-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={STRINGS.replay.prevStep}
+                title={STRINGS.replay.prevStep}
+                disabled={clampedStepIndex === 0}
+                onClick={() => {
+                  setIsPlaying(false);
+                  setCurrentStep((prev) => Math.max(0, prev - 1));
+                }}
+                className={NAV_BTN}
+              >
+                <ChevronLeft className="w-6 h-6" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={effectivePlaying ? STRINGS.replay.pause : STRINGS.replay.play}
+                title={effectivePlaying ? STRINGS.replay.pause : STRINGS.replay.play}
+                disabled={totalSteps <= 1}
+                onClick={handleTogglePlay}
+                className="inline-flex h-11 min-w-0 flex-[1.6] items-center justify-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
+              >
+                {effectivePlaying ? (
+                  <Pause className="w-6 h-6" aria-hidden="true" />
+                ) : (
+                  <Play className="w-6 h-6" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label={STRINGS.replay.nextStep}
+                title={STRINGS.replay.nextStep}
+                disabled={clampedStepIndex >= totalSteps - 1}
+                onClick={() => {
+                  setIsPlaying(false);
+                  setCurrentStep((prev) => Math.min(totalSteps - 1, prev + 1));
+                }}
+                className={NAV_BTN}
+              >
+                <ChevronRight className="w-6 h-6" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={STRINGS.replay.lastStep}
+                title={STRINGS.replay.lastStep}
+                disabled={clampedStepIndex >= totalSteps - 1}
+                onClick={() => {
+                  setIsPlaying(false);
+                  setCurrentStep(totalSteps - 1);
+                }}
+                className={NAV_BTN}
+              >
+                <SkipForward className="w-5 h-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Toggle playback speed"
+                onClick={() => setSpeedMultiplier((s) => (s === 1 ? 2 : 1))}
+                className={`${NAV_BTN} font-mono text-xs font-bold tabular-nums`}
+              >
+                {speedMultiplier === 1 ? STRINGS.replay.speed1x : STRINGS.replay.speed2x}
               </button>
             </div>
-
-            <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-                <h2 className="font-display text-sm font-bold text-slate-900">
-                  {STRINGS.replay.savedGamesTitle}
-                </h2>
-                <span className="text-xs text-slate-500 tabular-nums">
-                  {archivedEntries.length} saved
-                </span>
-              </div>
-
-              {archivedEntries.length === 0 ? (
-                <div className="px-4 py-8 text-center text-sm text-slate-500">
-                  {STRINGS.replay.savedGamesEmpty}
-                </div>
-              ) : (
-                <ul className="divide-y divide-slate-100">
-                  {archivedEntries.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="font-semibold text-sm text-slate-950 truncate">
-                          <bdi>{entry.playerNames.join(', ')}</bdi>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums">
-                          {entry.winnerName && (
-                            <span>
-                              Winner:{' '}
-                              <strong className="text-emerald-900">
-                                <bdi>{entry.winnerName}</bdi>
-                              </strong>
-                              {entry.topScore !== null ? ` (${entry.topScore} pts)` : ''}
-                            </span>
-                          )}
-                          {entry.winnerName && <span aria-hidden="true">·</span>}
-                          <span>
-                            <bdi>{entry.tileSetName}</bdi>
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{entry.turnCount} turns</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatShortDate(entry.savedAtMs)}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => loadGameIntoReplay(entry.game)}
-                          className="inline-flex items-center gap-1.5 min-h-[44px] rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{STRINGS.replay.replaySavedAction}</span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`${STRINGS.replay.deleteSavedAction} ${entry.playerNames.join(', ')}`}
-                          onClick={() => setArchivedEntries(deleteArchivedReplay(entry.id))}
-                          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-700 hover:border-rose-300 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </section>
-        </div>
-      ) : (
-        /* Active Replay Workspace - Scroll-Free Mobile Arena & Desktop Split */
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden pt-1">
-          <div className="lg:grid lg:grid-cols-12 lg:gap-4 h-full min-h-0 flex-1 flex flex-col overflow-hidden">
-            {/* Arena Column: Standings + Board + Banner + Transport */}
-            <section className="lg:col-span-8 flex flex-col h-full min-h-0 overflow-hidden">
-              {/* Standings Strip above board */}
-              {renderStandingsStrip()}
-
-              {/* Board Stage - dynamic flex container, fits exactly */}
-              <div className="flex-1 min-h-0 flex flex-col items-center justify-center overflow-hidden w-full relative mb-1">
-                <Board
-                  game={activeStep.game}
-                  draftTiles={[]}
-                  cursor={null}
-                  interactive={false}
-                  fitStage
-                />
-              </div>
-
-              {/* Prominent Event Notification Banner - positioned directly above bottom transport dock */}
-              <section
-                data-testid="replay-event-banner"
-                role="status"
-                aria-live="polite"
-                className={`shrink-0 rounded-xl border px-3 py-1.5 sm:py-2 transition-colors ${
-                  BANNER_STYLES[activeStep.banner.severity]
-                } shadow-xs mb-1.5`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-0.5">
-                  <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
-                    {renderCategoryIcon(activeStep.banner.category)}
-                    <span
-                      className={`rounded px-1.5 py-0.2 text-[11px] font-bold shrink-0 ${
-                        BADGE_STYLES[activeStep.banner.severity]
-                      }`}
-                    >
-                      {activeStep.banner.badge}
-                    </span>
-                    <span className="font-mono text-xs tabular-nums opacity-75 shrink-0">
-                      #{activeStep.seq}
-                    </span>
-                    {activeStep.banner.isHostOverride && (
-                      <span className="text-xs font-semibold underline decoration-dotted shrink-0">
-                        {STRINGS.replay.hostOverrideTag}
-                      </span>
-                    )}
-                    {activeStep.banner.isUndoneLater && (
-                      <span className="text-xs font-semibold text-amber-900 shrink-0">
-                        ({STRINGS.replay.undoneLaterTag})
-                      </span>
-                    )}
-                    {activeStep.banner.isRetractedLater && (
-                      <span className="text-xs font-semibold text-rose-900 shrink-0">
-                        ({STRINGS.replay.retractedLaterTag})
-                      </span>
-                    )}
-                  </div>
-                  <span className="font-mono text-xs tabular-nums opacity-75 shrink-0">
-                    {STRINGS.replay.turnLabel(activeStep.game.turnNumber)}
-                  </span>
-                </div>
-
-                <div className="text-sm sm:text-base font-bold leading-tight truncate">
-                  {activeStep.banner.actorName && (
-                    <>
-                      <bdi>{activeStep.banner.actorName}</bdi>{' '}
-                    </>
-                  )}
-                  <span>{activeStep.banner.headline}</span>
-                  {activeStep.banner.words && activeStep.banner.words.length > 0 && (
-                    <span
-                      dir={activeStep.game.settings.tileSet.direction}
-                      className="ms-2 inline-flex flex-wrap items-baseline gap-1.5"
-                    >
-                      {activeStep.banner.words.map((w, idx) => (
-                        <span key={idx} className="inline-flex items-baseline gap-1 font-extrabold">
-                          {idx > 0 && <span aria-hidden="true">,</span>}
-                          <bdi>{w.text}</bdi>
-                          {w.score !== undefined && (
-                            <span className="font-mono text-xs tabular-nums font-semibold opacity-80">
-                              +{w.score}
-                            </span>
-                          )}
-                          {w.valid !== undefined && (
-                            <span className="text-xs font-semibold opacity-80">
-                              ({w.valid ? 'OK' : 'Invalid'})
-                            </span>
-                          )}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </div>
-
-                {activeStep.banner.detail && (
-                  <p className="mt-0.5 text-xs font-medium opacity-85 truncate">
-                    <bdi>{activeStep.banner.detail}</bdi>
-                  </p>
-                )}
-              </section>
-
-              {/* Compact Bottom Transport Dock */}
-              <div
-                data-testid="replay-transport"
-                className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 sm:p-2.5 shadow-xs flex flex-col gap-1.5"
-              >
-                {/* Row 1: Scrubber + Step Counter + Mobile Timeline Drawer Button */}
-                <div className="flex items-center gap-2">
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(0, totalSteps - 1)}
-                    value={clampedStepIndex}
-                    aria-label={STRINGS.replay.scrubberLabel}
-                    onChange={(e) => {
-                      setIsPlaying(false);
-                      setCurrentStep(Number(e.target.value));
-                    }}
-                    className="flex-1 accent-emerald-800 cursor-pointer h-4"
-                  />
-                  <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap shrink-0">
-                    {STRINGS.replay.stepCounter(clampedStepIndex + 1, totalSteps)}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={STRINGS.replay.timelineTitle}
-                    title={STRINGS.replay.timelineTitle}
-                    onClick={() => setLogDrawerOpen(true)}
-                    className="lg:hidden inline-flex items-center justify-center h-7 w-7 rounded-md border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer shrink-0"
-                  >
-                    <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="sr-only">{STRINGS.replay.timelineTitle}</span>
-                  </button>
-                </div>
-
-                {/* Row 2: Transport Controls + Speed */}
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1 sm:gap-1.5">
-                    <button
-                      type="button"
-                      aria-label={STRINGS.replay.firstStep}
-                      title={STRINGS.replay.firstStep}
-                      disabled={clampedStepIndex === 0}
-                      onClick={() => {
-                        setIsPlaying(false);
-                        setCurrentStep(0);
-                      }}
-                      className="inline-flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer shrink-0"
-                    >
-                      <SkipBack className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={STRINGS.replay.prevStep}
-                      title={STRINGS.replay.prevStep}
-                      disabled={clampedStepIndex === 0}
-                      onClick={() => {
-                        setIsPlaying(false);
-                        setCurrentStep((prev) => Math.max(0, prev - 1));
-                      }}
-                      className="inline-flex items-center justify-center gap-1 h-8 px-2 sm:h-9 sm:px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                      <span className="hidden xs:inline">Prev</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={effectivePlaying ? STRINGS.replay.pause : STRINGS.replay.play}
-                      disabled={totalSteps <= 1}
-                      onClick={handleTogglePlay}
-                      className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 sm:h-9 sm:px-4 rounded-lg bg-emerald-800 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      {effectivePlaying ? (
-                        <>
-                          <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                          <span>{STRINGS.replay.pause}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                          <span>{STRINGS.replay.play}</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={STRINGS.replay.nextStep}
-                      title={STRINGS.replay.nextStep}
-                      disabled={clampedStepIndex >= totalSteps - 1}
-                      onClick={() => {
-                        setIsPlaying(false);
-                        setCurrentStep((prev) => Math.min(totalSteps - 1, prev + 1));
-                      }}
-                      className="inline-flex items-center justify-center gap-1 h-8 px-2 sm:h-9 sm:px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <span className="hidden xs:inline">Next</span>
-                      <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={STRINGS.replay.lastStep}
-                      title={STRINGS.replay.lastStep}
-                      disabled={clampedStepIndex >= totalSteps - 1}
-                      onClick={() => {
-                        setIsPlaying(false);
-                        setCurrentStep(totalSteps - 1);
-                      }}
-                      className="inline-flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer shrink-0"
-                    >
-                      <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    aria-label="Toggle playback speed"
-                    onClick={() => setSpeedMultiplier((s) => (s === 1 ? 2 : 1))}
-                    className="inline-flex items-center justify-center h-8 px-2.5 sm:h-9 sm:px-3 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
-                  >
-                    {speedMultiplier === 1 ? STRINGS.replay.speed1x : STRINGS.replay.speed2x}
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            {/* Desktop Chronological Events List */}
-            <section className="hidden lg:flex lg:col-span-4 h-full min-h-0 flex-col overflow-hidden">
-              <div className="flex-1 min-h-0 rounded-xl border border-slate-200 bg-white flex flex-col overflow-hidden">
-                <div className="border-b border-slate-100 px-3.5 py-2.5 flex items-center justify-between shrink-0">
-                  <h2 className="font-display text-sm font-bold text-slate-900">
-                    {STRINGS.replay.timelineTitle}
-                  </h2>
-                  <span className="text-xs text-slate-500 tabular-nums">{steps.length} events</span>
-                </div>
-                {renderTimelineEvents()}
-              </div>
-            </section>
           </div>
-        </div>
-      )}
+        </section>
 
-      {/* Mobile Event Timeline Drawer */}
+        {/* Desktop chronological events list */}
+        <section className="hidden lg:flex lg:col-span-4 min-h-0 flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 rounded-xl border border-slate-200 bg-white flex flex-col overflow-hidden">
+            <div className="border-b border-slate-100 px-3.5 py-2.5 flex items-center justify-between shrink-0">
+              <h2 className="font-display text-sm font-bold text-slate-900">
+                {STRINGS.replay.timelineTitle}
+              </h2>
+              <span className="text-xs text-slate-500 tabular-nums">{steps.length} events</span>
+            </div>
+            {renderTimelineEvents()}
+          </div>
+        </section>
+      </div>
+
+      {/* Mobile event timeline drawer */}
       {logDrawerOpen && (
         <>
           <div
