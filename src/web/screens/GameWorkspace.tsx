@@ -1212,10 +1212,18 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       ) : (
         /* PLAY VIEW — VIEWPORT-LOCKED TABLETOP ARENA */
         <>
+          {cursor && (
+            <div
+            aria-hidden
+            data-testid="cursor-scrim"
+            className="pointer-events-none fixed inset-0 z-30 bg-slate-900/40"
+            />
+          )}
+
           <div className="relative flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-1 gap-2 lg:gap-5 overflow-hidden">
             <div
               ref={boardRef}
-              className="relative flex min-h-0 flex-1 flex-col items-center justify-start lg:justify-center overflow-hidden lg:col-span-7 lg:h-full"
+              className="relative z-40 flex min-h-0 flex-1 flex-col items-center justify-start lg:justify-center overflow-hidden lg:col-span-7 lg:h-full"
             >
               <Board
                 game={game}
@@ -1266,7 +1274,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               />
             </div>
 
-            <div className="shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col justify-end lg:gap-2 overflow-hidden flex-none min-h-0">
+            <div className=" relative z-40 shrink-0 lg:static lg:col-span-5 lg:min-h-0 lg:h-full flex flex-col justify-end lg:gap-2 overflow-hidden flex-none min-h-0">
               {isDesktop && hudWithNotice}
               <div
                 data-testid="floating-entry-dock"
