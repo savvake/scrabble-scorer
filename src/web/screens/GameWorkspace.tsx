@@ -475,7 +475,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         target &&
         typeof target.closest === 'function' &&
         target.closest(
-          'button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="grid"], [data-testid="floating-entry-dock"]',
+          'button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="grid"]',
         )
       ) {
         return;
