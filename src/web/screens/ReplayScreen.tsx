@@ -102,10 +102,10 @@ function renderCategoryIcon(category: ReplayBannerCategory) {
 }
 
 const ICON_BTN =
-  'inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shrink-0';
+  'inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-300 bg-emerald-800 text-slate-100 hover:bg-slate-50 hover:text-slate-900 shrink-0';
 
 const NAV_BTN =
-  'inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 cursor-pointer';
+  'inline-flex h-8 min-w-0 flex-1 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-800 text-white hover:bg-emerald-700 disabled:opacity-40 shadow-xl cursor-pointer';
 
 export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
   const location = useLocation();
@@ -549,7 +549,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
 
           {/* Board slot takes all leftover height. The board is absolutely placed inside
               so it always measures a definite box and fits it entirely. */}
-          <div className="relative flex-1 min-h-0 w-full">
+          <div className="relative flex-1 min-h-0 pb-1 w-full">
             <div className="absolute inset-0">
               <Board
                 game={activeStep.game}
@@ -592,9 +592,9 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 aria-label={STRINGS.replay.timelineTitle}
                 title={STRINGS.replay.timelineTitle}
                 onClick={() => setLogDrawerOpen(true)}
-                className={`${NAV_BTN} lg:hidden bg-slate-50`}
+                className={`${NAV_BTN} lg:hidden bg-slate-600`}
               >
-                <ListOrdered className="w-5 h-5" aria-hidden="true" />
+                <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -628,7 +628,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 title={effectivePlaying ? STRINGS.replay.pause : STRINGS.replay.play}
                 disabled={totalSteps <= 1}
                 onClick={handleTogglePlay}
-                className="inline-flex h-11 min-w-0 flex-[1.6] items-center justify-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
+                className="inline-flex h-8 min-w-0 flex-[1.6] items-center justify-center rounded-lg bg-emerald-900 text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
               >
                 {effectivePlaying ? (
                   <Pause className="w-6 h-6" aria-hidden="true" />
@@ -666,7 +666,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 type="button"
                 aria-label="Toggle playback speed"
                 onClick={() => setSpeedMultiplier((s) => (s === 1 ? 2 : 1))}
-                className={`${NAV_BTN} font-mono text-xs font-bold tabular-nums`}
+                className={`${NAV_BTN} bg-slate-700 font-mono text-xs font-bold tabular-nums`}
               >
                 {speedMultiplier === 1 ? STRINGS.replay.speed1x : STRINGS.replay.speed2x}
               </button>
