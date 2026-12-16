@@ -133,6 +133,17 @@ export const ReplayHistoryCard: React.FC = () => {
       )}
 
       {/* Dropzone Upload Area */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void handleFile(file);
+          e.target.value = '';
+        }}
+      />
       <div
         onDragOver={(e) => {
           e.preventDefault();
