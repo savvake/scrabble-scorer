@@ -6,7 +6,7 @@ import {useAppStore} from '../store/appStore.ts';
 import {ConfirmDialog} from './ConfirmDialog.tsx';
 
 const STRIP_BTN = 'flex h-10 w-10 items-center justify-center rounded-xl cursor-pointer';
-const STRIP_IDLE = 'text-amber-200 hover:bg-emerald-700';
+const STRIP_IDLE = 'text-emerald-200 hover:bg-emerald-700';
 const STRIP_ON = 'bg-emerald-800 text-white hover:bg-emerald-700';
 
 const RouterSafeHooks: React.FC<{
@@ -73,7 +73,7 @@ export const GameSidePanel: React.FC = () => {
     <>
       {inRouter && <RouterSafeHooks onRouteState={handleRouteState} />}
 
-      <div role="toolbar" aria-label="Game controls" className="fixed end-1 top-1.5 z-50">
+      <div role="toolbar" aria-label="Game controls" className="fixed end-1 top-1.5 z-70">
         <button
           type="button"
           onClick={() => setPanelOpen(!panelOpen)}
@@ -91,11 +91,11 @@ export const GameSidePanel: React.FC = () => {
           <div
             aria-hidden="true"
             onClick={() => setPanelOpen(false)}
-            className="fixed inset-0 z-30 bg-slate-900/25"
+            className="fixed inset-0 z-60 bg-slate-900/25"
           />
           <aside
             aria-label="Side panel"
-            className="fixed inset-y-0 end-0 z-40 flex w-72 max-w-[85vw] flex-col gap-5 border-s-2 border-slate-700 bg-white p-4 pt-5 text-slate-900 shadow-2xl"
+            className="fixed inset-y-0 end-0 z-60 flex w-72 max-w-[85vw] flex-col gap-5 border-s-2 border-slate-700 bg-white p-4 pt-5 text-slate-900 shadow-2xl"
           >
             <div className="flex items-center justify-between pe-12">
               <span className="font-display text-base font-bold text-slate-900">
@@ -145,7 +145,7 @@ export const GameSidePanel: React.FC = () => {
               </div>
             </section>
 
-            <div className="mt-auto flex flex-col gap-2 border-t border-slate-200 pt-3">
+            <div className="mt-auto flex flex-col gap-2 border-t border-slate-200 z-70 pt-3">
               {isHost && (
                 <button
                   type="button"

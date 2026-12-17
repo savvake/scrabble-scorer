@@ -466,24 +466,24 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     };
   }, [boardZoomed, logOpen]);
 
-  // Tapping anywhere outside interactive buttons/controls deselects the active board cursor
+  // Tapping anywhere outside the board and rack slots deselects the cursor
   useEffect(() => {
     if (activeView !== 'play' || !canAct || !cursor) return;
+
     const onDocumentClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
+      const target = e.target;
       if (
-        target &&
-        typeof target.closest === 'function' &&
-        target.closest(
-          'button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="grid"]',
-        )
+        target instanceof Element &&
+        target.closest('[role="grid"], [data-rack-slot]')
       ) {
         return;
       }
+
       clearCursor();
     };
-    document.addEventListener('click', onDocumentClick);
-    return () => document.removeEventListener('click', onDocumentClick);
+
+    document.addEventListener('click', onDocumentClick, true);
+    return () => document.removeEventListener('click', onDocumentClick, true);
   }, [activeView, canAct, cursor, clearCursor]);
 
   const myMember = members.find((m) => m.id === myMemberId);
@@ -1289,14 +1289,14 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                     <MovePreview game={game} draftTiles={draftTiles} entryError={entryError} />
                   </div>
                   {!rackLocked && canAct && (
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex z-40 items-center gap-1.5 shrink-0">
                       {draftTiles.length > 0 ? (
                         <button
                           type="button"
                           onClick={submitIfValid}
                           disabled={!canSubmit}
                           aria-label={canCrown ? 'Crown game' : 'Submit move'}
-                          className="flex px-2.5 py-1.5 items-center gap-1.5 rounded-xl bg-emerald-700 text-xs font-bold text-white shadow-lg hover:bg-emerald-600 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                          className="flex z-40 px-2.5 py-2.5 items-center gap-1.5 rounded-xl bg-emerald-700 text-sm font-bold text-white shadow-white shadow-sm hover:bg-emerald-600 disabled:opacity-45 cursor-pointer whitespace-nowrap"
                         >
                           {canCrown ? (
                             <Crown className="h-4 w-4" aria-hidden="true" />
@@ -1318,7 +1318,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                             setManualOutModalOpen(true);
                           }}
                           aria-label="Declare out of tiles"
-                          className="flex px-2.5 py-1.5 items-center gap-1.5 rounded-xl bg-indigo-600 text-xs font-bold text-white shadow-lg hover:bg-indigo-50 cursor-pointer whitespace-nowrap animate-pulse"
+                          className="flex z-40 px-2.5 py-2.5 items-center gap-1.5 rounded-xl bg-indigo-600 text-sm font-bold text-white shadow-white shadow-sm hover:bg-indigo-50 cursor-pointer whitespace-nowrap animate-pulse"
                         >
                           <Crown className="h-4 w-4" aria-hidden="true" />
                           <span>Out of Tiles</span>
@@ -1328,7 +1328,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                           type="button"
                           onClick={() => setPassOpen(true)}
                           aria-label="Pass turn"
-                          className="flex px-2.5 py-1.5 items-center gap-1.5 rounded-xl bg-red-700 text-xs font-bold text-slate-200 shadow-md hover:bg-red-600 cursor-pointer whitespace-nowrap"
+                          className="flex px-2.5 py-2.5 items-center gap-1.5 rounded-xl bg-red-700 text-sm font-bold text-slate-200 shadow-white shadow-sm hover:bg-red-600 cursor-pointer whitespace-nowrap"
                         >
                           <SkipForward className="h-4 w-4" aria-hidden="true" />
                           <span>Pass</span>

@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Flag, Layers, Pause, Play, RotateCcw, Settings2, Shield, SkipForward} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import type {GameState} from '../../engine/types.ts';
@@ -69,8 +69,23 @@ export function HostBubbles({
   );
   const showRackEditBubble = game.settings.distributionMode === 'manual' && hasRackEdit;
 
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleOutsideClick = (event: PointerEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsideClick);
+    return () => document.removeEventListener('pointerdown', handleOutsideClick);
+  }, [open]);
+
   return (
-    <div className="relative flex min-w-0 items-center gap-1.5">
+    <div ref={containerRef} className="relative flex min-w-0 items-center gap-1.5">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

@@ -114,6 +114,15 @@ function coherent(c: Challenge): Challenge {
   });
 }
 
+export function toggleChallengeTurnBurn(c: Challenge): Challenge {
+  return patchChallenge(c, {
+    rules: {
+      ...c.rules,
+      validChallengerBurn: !c.rules.validChallengerBurn,
+    },
+  });
+}
+
 export function patchChallenge(c: Challenge, partial: Partial<Challenge>): Challenge {
   return coherent({...c, ...partial});
 }

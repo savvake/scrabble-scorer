@@ -9,6 +9,7 @@ import {
   BookOpen,
   Check,
   ChessPawn,
+  Flame,
   Copy,
   Gamepad2,
   Hourglass,
@@ -38,6 +39,7 @@ import {
   detectLobbyPreset,
   dictionariesForLocale,
   patchChallenge,
+  toggleChallengeTurnBurn,
   reconcileDictionary,
   rulesModeOf,
   selectDictionary,
@@ -118,7 +120,7 @@ interface Patch {
   challenge?: ChallengeSettings;
 }
 
-type LobbyModalId = 'tileset' | 'dictionary' | 'timer' | 'rules' | 'members' | null;
+type LobbyModalId = 'tileset' | 'dictionary' | 'timer' | 'rules' | 'members' | 'challenge-verdict' | null;
 
 // ---------- Options and labels ----------
 
@@ -577,6 +579,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     const next =
       currentChallenge.challengerScope === 'next_player' ? 'any_opponent' : 'next_player';
     commit({challenge: patchChallenge(currentChallenge, {challengerScope: next})});
+  };
+
+  const toggleTurnBurn = () => {
+    commit({challenge: toggleChallengeTurnBurn(currentChallenge)});
   };
 
   const toggleWindow = () => {
@@ -1080,23 +1086,19 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               onText: () => setActiveModal('rules'),
             })}
 
-            {/* Challenger: greyed unless Challenge is active */}
+            {/* Challenge verdict: icon toggles turn burn, text opens point settings */}
             {presetCell({
               dim: rulesMode !== 'challenge',
-              icon:
-                currentChallenge.challengerScope === 'next_player' ? (
-                  <UserCheck className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <Users className="h-5 w-5" aria-hidden="true" />
-                ),
-              iconLabel: `Toggle challenger scope: ${currentChallenge.challengerScope}`,
-              onIcon: toggleScope,
-              top:
-                currentChallenge.challengerScope === 'next_player'
-                  ? STRINGS.lobby.scopeShortNext
-                  : STRINGS.lobby.scopeShortAny,
-              desc: 'Challenger',
-              onText: () => setActiveModal('rules'),
+              icon: currentChallenge.rules.validChallengerBurn ? (
+                <Flame className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Flame className="h-5 w-5 opacity-40" aria-hidden="true" />
+              ),
+              iconLabel: `Toggle turn burn: ${currentChallenge.rules.validChallengerBurn ? 'on' : 'off'}`,
+              onIcon: toggleTurnBurn,
+              top: currentChallenge.rules.validChallengerBurn ? 'Burn On' : 'Burn Off',
+              desc: 'Challenge Verdict',
+              onText: () => setActiveModal('challenge-verdict'),
             })}
 
             {/* Challenge window: greyed unless Challenge is active */}
@@ -1584,6 +1586,55 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 {STRINGS.lobby.noMatchingDictWarning}
               </p>
             )}
+          </Popup>
+        )}
+
+        {activeModal === 'challenge-verdict' && (
+          <Popup title="Challenge Verdict" onClose={() => setActiveModal(null)}>
+          <p className="text-xs text-slate-600">
+          Configure point adjustments for each challenge outcome.
+          </p>
+
+          {([
+            ['validChallengedPts', 'WINNER: Challenged player (Valid word ✅)'],
+            ['invalidChallengerPts', 'WINNER: Challenger (Invalid word ❌)'],
+            ['invalidChallengedPts', 'LOSER: Challenged player (Invalid word ❌)'],
+            ['validChallengerPts', 'LOSER: Challenger (Valid word ✅)'],
+          ] as const).map(([key, label]) => {
+            const isWinner = label.startsWith('WINNER:');
+
+            return (
+              <Field key={key} label={label}>
+              <DraftInput
+              type="number"
+              min={isWinner ? 0 : undefined}
+              max={isWinner ? undefined : 0}
+              aria-label={label}
+              className={`${FIELD} tabular-nums ${
+                currentChallenge.rules[key] < 0 ? 'text-red-500' : ''
+              }`}
+              value={String(currentChallenge.rules[key])}
+              disabled={readOnly}
+              onCommit={(d) => {
+                if (d.trim() === '') return;
+
+                const points = Number(d);
+                if (!Number.isSafeInteger(points)) return;
+                if (isWinner ? points < 0 : points > 0) return;
+
+                commit({
+                  challenge: patchChallenge(currentChallenge, {
+                    rules: {
+                      ...currentChallenge.rules,
+                      [key]: points,
+                    },
+                  }),
+                });
+              }}
+              />
+              </Field>
+            );
+          })}
           </Popup>
         )}
 
