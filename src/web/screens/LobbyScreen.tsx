@@ -10,6 +10,7 @@ import {
   Check,
   ChessPawn,
   Flame,
+  Numbers,
   Copy,
   Gamepad2,
   Hourglass,
@@ -639,13 +640,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   const timerPaletteTop =
     lobbySettings.timer.mode === 'none'
       ? STRINGS.lobby.timerOffShort
-      : `${lobbySettings.timer.mode === 'chess' ? STRINGS.lobby.timerChessShort : STRINGS.lobby.timerFixedShort} ${lobbySettings.timer.seconds}s`;
+      : `${lobbySettings.timer.mode === 'chess' ? STRINGS.lobby.timerChessShort : STRINGS.lobby.timerFixedShort}`;
   const timerPaletteDesc =
     lobbySettings.timer.mode === 'none'
       ? 'Untimed'
-      : lobbySettings.timer.penaltyPerMinute > 0
+      : `${lobbySettings.timer.seconds}s`;
+  const penaltyPaletteTop =
+    lobbySettings.timer.penaltyPerMinute > 0
         ? `-${lobbySettings.timer.penaltyPerMinute} pts/m`
-        : 'No penalty';
+        : 'No penalty (?!)'
 
   const startButton = (
     <button
@@ -1050,11 +1053,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               icon: <Ban className="h-5 w-5" aria-hidden="true" />,
               iconLabel: 'Scoreless turn limit',
               onIcon: () => setActiveModal('timer'),
-              top:
+              top: penaltyPaletteTop,
+              desc:
                 lobbySettings.scorelessTurnLimit === 0
                   ? STRINGS.lobby.scorelessOffShort
-                  : `${lobbySettings.scorelessTurnLimit}t`,
-              desc: 'Turn limit',
+                  : `${lobbySettings.scorelessTurnLimit} Skip`,
               textLabel: `${STRINGS.lobby.scorelessPaletteLabel}: ${
                 lobbySettings.scorelessTurnLimit === 0
                   ? STRINGS.lobby.scorelessOffShort
@@ -1092,11 +1095,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               icon: currentChallenge.rules.validChallengerBurn ? (
                 <Flame className="h-5 w-5" aria-hidden="true" />
               ) : (
-                <Flame className="h-5 w-5 opacity-40" aria-hidden="true" />
+                <Numbers className="h-5 w-5" aria-hidden="true" />
               ),
               iconLabel: `Toggle turn burn: ${currentChallenge.rules.validChallengerBurn ? 'on' : 'off'}`,
               onIcon: toggleTurnBurn,
-              top: currentChallenge.rules.validChallengerBurn ? 'Burn On' : 'Burn Off',
+              top: currentChallenge.rules.validChallengerBurn ? 'Turn Burn' : 'Point only',
               desc: 'Challenge Verdict',
               onText: () => setActiveModal('challenge-verdict'),
             })}

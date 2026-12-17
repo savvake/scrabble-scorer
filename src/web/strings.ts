@@ -108,7 +108,7 @@ export const STRINGS = {
     timerChessShort: 'Chess',
     timerFixedShort: 'Fixed',
     scorelessPaletteLabel: 'Scoreless',
-    scorelessOffShort: 'Off',
+    scorelessOffShort: 'No warning',
     rulesFreeDesc: 'No validation',
     rulesValidOnlyDesc: 'Reject invalid',
     rulesChallengeDesc: 'Post-play',
