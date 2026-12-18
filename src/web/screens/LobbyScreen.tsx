@@ -121,7 +121,7 @@ interface Patch {
   challenge?: ChallengeSettings;
 }
 
-type LobbyModalId = 'tileset' | 'dictionary' | 'timer' | 'rules' | 'members' | 'challenge-verdict' | null;
+type LobbyModalId = 'tileset' | 'dictionary' | 'timer' | 'rules' | 'members' | 'misc' | null;
 
 // ---------- Options and labels ----------
 
@@ -1124,7 +1124,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 </span>
                 </>
               ),
-              onText: () => setActiveModal('challenge-verdict'),
+              onText: () => setActiveModal('rules'),
             })}
 
             {/* Challenge window: greyed unless Challenge is active */}
@@ -1607,61 +1607,61 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               </>
             )}
 
+            {rulesMode === 'challenge' && (
+              <>
+                <p className="p-2 text-sm text-emerald-700">
+                  Challenge point adjustment
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                {([
+                  ['invalidChallengerPts', 'WINNER: Challenger (Invalid word ❌)'],
+                  ['validChallengerPts', 'LOSER: Challenger (Valid word ✅)'],
+                  ['validChallengedPts', 'WINNER: Challenged player (Valid word ✅)'],
+                  ['invalidChallengedPts', 'LOSER: Challenged player (Invalid word ❌)'],
+                ] as const).map(([key, label]) => {
+                  const isWinner = label.startsWith('WINNER:');
+
+                  return (
+                    <Field key={key} label={label}>
+                    <DraftInput
+                    type="number"
+                    min={isWinner ? 0 : undefined}
+                    max={isWinner ? undefined : 0}
+                    aria-label={label}
+                    className={`${FIELD} tabular-nums ${
+                      currentChallenge.rules[key] < 0 ? 'text-red-500' : ''
+                    }`}
+                    value={String(currentChallenge.rules[key])}
+                    disabled={readOnly}
+                    onCommit={(d) => {
+                      if (d.trim() === '') return;
+
+                      const points = Number(d);
+                      if (!Number.isSafeInteger(points)) return;
+                      if (isWinner ? points < 0 : points > 0) return;
+
+                      commit({
+                        challenge: patchChallenge(currentChallenge, {
+                          rules: {
+                            ...currentChallenge.rules,
+                            [key]: points,
+                          },
+                        }),
+                      });
+                    }}
+                    />
+                    </Field>
+                  );
+                })}
+                </div>
+              </>
+            )}
+
             {dictMatches.length === 0 && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-950">
                 {STRINGS.lobby.noMatchingDictWarning}
               </p>
             )}
-          </Popup>
-        )}
-
-        {activeModal === 'challenge-verdict' && (
-          <Popup title="Challenge Verdict" onClose={() => setActiveModal(null)}>
-          <p className="text-xs text-slate-600">
-          Configure point adjustments for each challenge outcome.
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            {([
-              ['invalidChallengerPts', 'WINNER: Challenger (Invalid word ❌)'],
-              ['validChallengerPts', 'LOSER: Challenger (Valid word ✅)'],
-              ['validChallengedPts', 'WINNER: Challenged player (Valid word ✅)'],
-              ['invalidChallengedPts', 'LOSER: Challenged player (Invalid word ❌)'],
-            ] as const).map(([key, label]) => {
-              const isWinner = label.startsWith('WINNER:');
-
-              return (
-                <Field key={key} label={label}>
-                <DraftInput
-                type="number"
-                min={isWinner ? 0 : undefined}
-                max={isWinner ? undefined : 0}
-                aria-label={label}
-                className={`${FIELD} tabular-nums ${
-                  currentChallenge.rules[key] < 0 ? 'text-red-500' : ''
-                }`}
-                value={String(currentChallenge.rules[key])}
-                disabled={readOnly}
-                onCommit={(d) => {
-                  if (d.trim() === '') return;
-
-                  const points = Number(d);
-                  if (!Number.isSafeInteger(points)) return;
-                  if (isWinner ? points < 0 : points > 0) return;
-
-                  commit({
-                    challenge: patchChallenge(currentChallenge, {
-                      rules: {
-                        ...currentChallenge.rules,
-                        [key]: points,
-                      },
-                    }),
-                  });
-                }}
-                />
-                </Field>
-              );
-            })}
-            </div>
           </Popup>
         )}
 
