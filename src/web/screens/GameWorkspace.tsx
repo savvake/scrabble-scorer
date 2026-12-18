@@ -715,7 +715,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const hud = (
     <section
       aria-label="Turn, timer, and signed-in player details"
-      className={`relative shrink-0 z-30 flex flex-col gap-1.5 py-2 shadow-sm pr-12 rounded-none border-x-0 border-t-0 border-b-2 px-3 sm:-mx-6 sm:-mt-3 sm:px-6 sm:pr-12 lg:mx-0 lg:mt-0 lg:rounded-xl lg:border-2 lg:px-3 ${bannerTone}`}
+      className={`relative shrink-0 flex flex-col gap-1.5 py-2 shadow-sm pr-12 rounded-none border-x-0 border-t-0 border-b-2 px-3 sm:-mx-6 sm:-mt-3 sm:px-6 sm:pr-12 lg:mx-0 lg:mt-0 lg:rounded-xl lg:border-2 lg:px-3 ${bannerTone} ${cursor ? 'z-20' : 'z-60'}`}
     >
       {/* Row 1: identity, turn/timer summary, shield host toggle, view toggle, details chevron */}
       <div className="flex items-center justify-between gap-1.5">
@@ -845,7 +845,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         <div
           className={
             activeView === 'play'
-              ? 'absolute inset-x-0 top-full z-40 flex flex-col gap-3 border-2 border-slate-700 bg-white/90 p-3 text-xs text-slate-800 backdrop-blur-lg shadow-2xl'
+              ? 'absolute inset-x-0 top-full flex flex-col gap-3 border-2 border-slate-700 bg-white/90 p-3 text-xs text-slate-800 backdrop-blur-lg shadow-2xl'
               : 'flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200/80 pt-1.5 text-xs text-slate-700'
           }
         >

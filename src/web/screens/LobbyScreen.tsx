@@ -644,7 +644,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   const timerPaletteDesc =
     lobbySettings.timer.mode === 'none'
       ? 'Untimed'
-      : `${lobbySettings.timer.seconds}s`;
+      : `Timer: ${lobbySettings.timer.seconds}s (${lobbySettings.timer.seconds/60}m)`;
   const penaltyPaletteTop =
     lobbySettings.timer.penaltyPerMinute > 0
         ? `-${lobbySettings.timer.penaltyPerMinute} pts/m`
@@ -825,7 +825,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         >
           <span className="truncate text-[10px] font-bold">{top}</span>{' '}
           <span
-            className={`truncate text-[8px] italic ${greyed ? 'text-slate-400' : 'text-slate-600'}`}
+            className={`whitespace-normal line-clamp-2 text-[8px] italic ${greyed ? 'text-slate-400' : 'text-slate-600'}`}
           >
             {desc}
           </span>
@@ -1054,10 +1054,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               iconLabel: 'Scoreless turn limit',
               onIcon: () => setActiveModal('timer'),
               top: penaltyPaletteTop,
-              desc:
-                lobbySettings.scorelessTurnLimit === 0
-                  ? STRINGS.lobby.scorelessOffShort
-                  : `${lobbySettings.scorelessTurnLimit} Skip`,
+              desc: `Calculated from the end total`,
               textLabel: `${STRINGS.lobby.scorelessPaletteLabel}: ${
                 lobbySettings.scorelessTurnLimit === 0
                   ? STRINGS.lobby.scorelessOffShort
@@ -1065,6 +1062,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               }`,
               onText: () => setActiveModal('timer'),
             })}
+            {/* skip turn limit
+              ${
+              lobbySettings.scorelessTurnLimit === 0
+              ? STRINGS.lobby.scorelessOffShort
+              : `${lobbySettings.scorelessTurnLimit} Skip`
+            */}
 
             {/* Word rules: icon cycles the mode, text opens the rules modal */}
             {presetCell({
@@ -1100,7 +1103,27 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               iconLabel: `Toggle turn burn: ${currentChallenge.rules.validChallengerBurn ? 'on' : 'off'}`,
               onIcon: toggleTurnBurn,
               top: currentChallenge.rules.validChallengerBurn ? 'Turn Burn' : 'Point only',
-              desc: 'Challenge Verdict',
+              desc: (
+                <>
+                Attacker{' '}
+                <span className={currentChallenge.rules.invalidChallengerPts !== 0 ? 'text-green-600' : ''}>
+                +{currentChallenge.rules.invalidChallengerPts}
+                </span>
+                /
+                <span className={currentChallenge.rules.validChallengerPts !== 0 ? 'text-red-500' : ''}>
+                {currentChallenge.rules.validChallengerPts}
+                </span>
+                <br />
+                Defender{' '}
+                <span className={currentChallenge.rules.validChallengedPts !== 0 ? 'text-green-600' : ''}>
+                +{currentChallenge.rules.validChallengedPts}
+                </span>
+                /
+                <span className={currentChallenge.rules.invalidChallengedPts !== 0 ? 'text-red-500' : ''}>
+                {currentChallenge.rules.invalidChallengedPts}
+                </span>
+                </>
+              ),
               onText: () => setActiveModal('challenge-verdict'),
             })}
 
@@ -1597,47 +1620,48 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           <p className="text-xs text-slate-600">
           Configure point adjustments for each challenge outcome.
           </p>
+          <div className="grid grid-cols-2 gap-3">
+            {([
+              ['invalidChallengerPts', 'WINNER: Challenger (Invalid word ❌)'],
+              ['validChallengerPts', 'LOSER: Challenger (Valid word ✅)'],
+              ['validChallengedPts', 'WINNER: Challenged player (Valid word ✅)'],
+              ['invalidChallengedPts', 'LOSER: Challenged player (Invalid word ❌)'],
+            ] as const).map(([key, label]) => {
+              const isWinner = label.startsWith('WINNER:');
 
-          {([
-            ['validChallengedPts', 'WINNER: Challenged player (Valid word ✅)'],
-            ['invalidChallengerPts', 'WINNER: Challenger (Invalid word ❌)'],
-            ['invalidChallengedPts', 'LOSER: Challenged player (Invalid word ❌)'],
-            ['validChallengerPts', 'LOSER: Challenger (Valid word ✅)'],
-          ] as const).map(([key, label]) => {
-            const isWinner = label.startsWith('WINNER:');
+              return (
+                <Field key={key} label={label}>
+                <DraftInput
+                type="number"
+                min={isWinner ? 0 : undefined}
+                max={isWinner ? undefined : 0}
+                aria-label={label}
+                className={`${FIELD} tabular-nums ${
+                  currentChallenge.rules[key] < 0 ? 'text-red-500' : ''
+                }`}
+                value={String(currentChallenge.rules[key])}
+                disabled={readOnly}
+                onCommit={(d) => {
+                  if (d.trim() === '') return;
 
-            return (
-              <Field key={key} label={label}>
-              <DraftInput
-              type="number"
-              min={isWinner ? 0 : undefined}
-              max={isWinner ? undefined : 0}
-              aria-label={label}
-              className={`${FIELD} tabular-nums ${
-                currentChallenge.rules[key] < 0 ? 'text-red-500' : ''
-              }`}
-              value={String(currentChallenge.rules[key])}
-              disabled={readOnly}
-              onCommit={(d) => {
-                if (d.trim() === '') return;
+                  const points = Number(d);
+                  if (!Number.isSafeInteger(points)) return;
+                  if (isWinner ? points < 0 : points > 0) return;
 
-                const points = Number(d);
-                if (!Number.isSafeInteger(points)) return;
-                if (isWinner ? points < 0 : points > 0) return;
-
-                commit({
-                  challenge: patchChallenge(currentChallenge, {
-                    rules: {
-                      ...currentChallenge.rules,
-                      [key]: points,
-                    },
-                  }),
-                });
-              }}
-              />
-              </Field>
-            );
-          })}
+                  commit({
+                    challenge: patchChallenge(currentChallenge, {
+                      rules: {
+                        ...currentChallenge.rules,
+                        [key]: points,
+                      },
+                    }),
+                  });
+                }}
+                />
+                </Field>
+              );
+            })}
+            </div>
           </Popup>
         )}
 
