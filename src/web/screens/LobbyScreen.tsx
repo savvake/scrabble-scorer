@@ -177,7 +177,7 @@ const LOBBY_THEME_STYLES: Record<
     distIconBtn: 'bg-emerald-950/60 text-emerald-100 border-emerald-700 hover:bg-emerald-700',
     presetBox: 'border-emerald-300/90 bg-white/85',
     paletteGroup: 'border-emerald-300 bg-emerald-50/70 text-slate-900',
-    paletteIconBtn: 'border-emerald-300 bg-emerald-100 text-emerald-900 hover:bg-emerald-200',
+    paletteIconBtn: 'border-emerald-300 bg-emerald-700 text-emerald-100 hover:text-emerald-800 hover:bg-emerald-400',
     paletteTextBtn: 'hover:bg-emerald-100/70 text-slate-900',
     card: 'border-emerald-200/80 bg-white',
     segmentedGroup: 'border-emerald-300 bg-slate-100',
@@ -202,7 +202,7 @@ const LOBBY_THEME_STYLES: Record<
     distIconBtn: 'bg-amber-950/60 text-amber-100 border-amber-700 hover:bg-amber-700',
     presetBox: 'border-amber-300/90 bg-white/85',
     paletteGroup: 'border-amber-300 bg-amber-50/70 text-slate-900',
-    paletteIconBtn: 'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200',
+    paletteIconBtn: 'border-amber-300 bg-amber-700 text-amber-100 hover:text-amber-700 hover:bg-amber-400',
     paletteTextBtn: 'hover:bg-amber-100/70 text-slate-900',
     card: 'border-amber-200/80 bg-white',
     segmentedGroup: 'border-amber-300 bg-slate-100',
@@ -891,11 +891,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         {/* Top hub: game switch and combined tile set / dictionary palette. Not preset-affected. */}
         <section
           aria-label={STRINGS.lobby.settingsTitle}
-          className={`shrink-0 flex flex-wrap items-stretch gap-2 rounded-2xl border p-2.5 sm:p-3 shadow-2xs transition-colors ${themeStyles.topPanel}`}
+          className={`shrink-0 flex flex-wrap items-stretch gap-2 transition-colors`}
         >
           {/* Distribution tile (unchanged) */}
           <div
-            className={`inline-flex items-center gap-2 rounded-xl border-2 px-2.5 py-1.5 transition-colors ${themeStyles.distTile}`}
+            className={`inline-flex items-center gap-2 rounded-xl border-2 px-1.5 transition-colors ${themeStyles.distTile}`}
           >
             <button
               type="button"
@@ -994,7 +994,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           aria-label={STRINGS.lobby.lobbyPresetLabel}
           className={`relative shrink-0 min-w-0 rounded-2xl border px-2 pb-2 pt-1 sm:px-3 ${themeStyles.presetBox}`}
         >
-          <legend className="ms-2 flex flex-wrap items-center gap-1 px-1 text-[9px]">
+          <legend className="ms-2 flex flex-wrap items-center gap-1 px-1 text-[11px]">
             <span className="font-semibold text-slate-700"></span>
             {LOBBY_PRESETS.map((p, i) => (
               <React.Fragment key={p.id}>
@@ -1028,7 +1028,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             )}
           </legend>
 
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-4 gap-1">
             {/* Timer: icon cycles the mode, text opens the timer modal */}
             {presetCell({
               off: lobbySettings.timer.mode === 'none',
@@ -1105,44 +1105,25 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               top: currentChallenge.rules.validChallengerBurn ? 'Turn Burn' : 'Point only',
               desc: (
                 <>
-                Attacker{' '}
-                <span className={currentChallenge.rules.invalidChallengerPts !== 0 ? 'text-green-600' : ''}>
-                +{currentChallenge.rules.invalidChallengerPts}
-                </span>
-                /
-                <span className={currentChallenge.rules.validChallengerPts !== 0 ? 'text-red-500' : ''}>
-                {currentChallenge.rules.validChallengerPts}
-                </span>
-                <br />
-                Defender{' '}
-                <span className={currentChallenge.rules.validChallengedPts !== 0 ? 'text-green-600' : ''}>
-                +{currentChallenge.rules.validChallengedPts}
-                </span>
-                /
-                <span className={currentChallenge.rules.invalidChallengedPts !== 0 ? 'text-red-500' : ''}>
-                {currentChallenge.rules.invalidChallengedPts}
-                </span>
+                  Atk:{' '}
+                  <span className={currentChallenge.rules.invalidChallengerPts !== 0 ? 'text-green-600' : ''}>
+                    {currentChallenge.rules.invalidChallengerPts > 0 ? '+' : ''}{currentChallenge.rules.invalidChallengerPts}
+                  </span>
+                  /
+                  <span className={currentChallenge.rules.validChallengerPts !== 0 ? 'text-red-500' : ''}>
+                    {currentChallenge.rules.validChallengerPts}
+                  </span>
+                  <br />
+                    Def:{' '}
+                  <span className={currentChallenge.rules.validChallengedPts !== 0 ? 'text-green-600' : ''}>
+                    {currentChallenge.rules.validChallengedPts > 0 ? '+' : ''}{currentChallenge.rules.validChallengedPts}
+                  </span>
+                  /
+                  <span className={currentChallenge.rules.invalidChallengedPts !== 0 ? 'text-red-500' : ''}>
+                    {currentChallenge.rules.invalidChallengedPts}
+                  </span>
                 </>
               ),
-              onText: () => setActiveModal('rules'),
-            })}
-
-            {/* Challenge window: greyed unless Challenge is active */}
-            {presetCell({
-              dim: rulesMode !== 'challenge',
-              icon:
-                currentChallenge.windowMode === 'action' ? (
-                  <Zap className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <Hourglass className="h-5 w-5" aria-hidden="true" />
-                ),
-              iconLabel: `Toggle challenge window: ${currentChallenge.windowMode}`,
-              onIcon: toggleWindow,
-              top:
-                currentChallenge.windowMode === 'action'
-                  ? STRINGS.lobby.windowShortAction
-                  : `${currentChallenge.windowSeconds}s`,
-              desc: 'Chlg. Limit',
               onText: () => setActiveModal('rules'),
             })}
           </div>
