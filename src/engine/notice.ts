@@ -1,4 +1,5 @@
 import type {GameEvent, GameState, PlayerId, ScoredWord} from './types.ts';
+import {getOvertimeSeconds} from './timer.ts';
 
 export type NoticeSeverity = 'info' | 'warning' | 'danger' | 'challenge';
 
@@ -57,6 +58,12 @@ export type ResolvedNotice =
       limit: number;
       action: 'end_game' | null;
     }
+  | {
+    tier: 6;
+    kind: 'overtime_warning';
+    severity: 'warning';
+    action: 'end_game' | null;
+  }
   | {
       tier: 7;
       kind: 'event_move';
@@ -231,6 +238,37 @@ export function resolveNotice(input: ResolveNoticeInput): ResolvedNotice {
       limit: game.settings.scorelessTurnLimit,
       action: isHost ? 'end_game' : null,
     };
+  }
+
+  // 6.b Overtime warning (scoreless limit takes precedence)
+  const overtimeWarning = game.settings.overtimeWarning ?? 'none';
+
+  if (overtimeWarning !== 'none' && game.settings.timer.mode !== 'none') {
+    const activePlayer = game.players[game.turnIndex];
+
+    const playersInOvertime = game.players.filter((player) => {
+      const cumulative = game.clock.cumulativeOvertime?.[player.id] ?? 0;
+      const current =
+      activePlayer?.id === player.id
+      ? getOvertimeSeconds(game.clock, player.id, game.settings.timer, nowMs)
+      : 0;
+
+      return cumulative + current > 0;
+    }).length;
+
+    const shouldWarn =
+    overtimeWarning === 'anyone'
+    ? playersInOvertime > 0
+    : game.players.length > 0 && playersInOvertime === game.players.length;
+
+    if (shouldWarn) {
+      return {
+        tier: 6,
+        kind: 'overtime_warning',
+        severity: 'warning',
+        action: isHost ? 'end_game' : null,
+      };
+    }
   }
 
   // 7. Latest announced event (persisted until next announced event)

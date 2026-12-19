@@ -78,6 +78,7 @@ export const IntentSchema = z.discriminatedUnion('type', [
     tileSetId: z.string().min(1).max(128),
     timer: TimerSettingsSchema,
     scorelessTurnLimit: z.number().int().min(0).max(50),
+    overtimeWarning: z.enum(['none', 'anyone', 'everyone']).optional(),
     distributionMode: z.enum(['off', 'manual', 'auto']).optional(),
     trackTiles: z.boolean().optional(),
     challenge: ChallengeSettingsSchema.optional(),

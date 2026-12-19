@@ -97,6 +97,7 @@ export const LocalGameScreen: React.FC = () => {
           ...(patch.tileSet ? {tileSet: patch.tileSet} : {}),
           timer: patch.timer,
           scorelessTurnLimit: patch.scorelessTurnLimit,
+          overtimeWarning: patch.overtimeWarning,
           distributionMode: patch.distributionMode,
           ...(patch.trackTiles !== undefined ? {trackTiles: patch.trackTiles} : {}),
           ...(patch.challenge !== undefined ? {challenge: patch.challenge} : {}),

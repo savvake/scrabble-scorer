@@ -138,6 +138,7 @@ interface AppStoreState {
     timer?: TimerSettings;
     scorelessTurnLimit?: number;
     distributionMode?: DistributionMode;
+    overtimeWarning?: 'none' | 'anyone' | 'everyone';
     trackTiles?: boolean;
     challenge?: ChallengeSettings;
   }) => void;
@@ -225,6 +226,7 @@ export function createDefaultLocalLobby(): StoredLocalLobby {
       tileSet: BUILTIN_ENGLISH_SET,
       timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
       scorelessTurnLimit: 6,
+      overtimeWarning: 'none',
       turnOrder: ['local-1', 'local-2'],
       distributionMode: 'off',
       localPlayers: [
@@ -843,6 +845,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       tileSet: patch.tileSet ?? prevSettings.tileSet,
       timer: patch.timer ?? prevSettings.timer,
       scorelessTurnLimit: patch.scorelessTurnLimit ?? prevSettings.scorelessTurnLimit,
+      overtimeWarning: patch.overtimeWarning ?? prevSettings.overtimeWarning ?? 'none',
       distributionMode: nextDist,
       ...(nextChallenge ? {challenge: nextChallenge} : {}),
     };
@@ -971,6 +974,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       tileSet: lobbySettings.tileSet,
       timer: lobbySettings.timer,
       scorelessTurnLimit: lobbySettings.scorelessTurnLimit,
+      overtimeWarning: lobbySettings.overtimeWarning ?? 'none',
       distributionMode: mode,
       ...(mode === 'manual' ? {trackTiles: true} : {}),
       ...(lobbySettings.challenge

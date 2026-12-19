@@ -18,6 +18,7 @@ import {
   Plus,
   QrCode,
   RotateCcw,
+  Settings,
   Scroll,
   ShieldCheck,
   ShieldOff,
@@ -88,6 +89,7 @@ export interface LobbyAdapter {
     tileSetId?: string;
     timer: TimerSettings;
     scorelessTurnLimit: number;
+    overtimeWarning?: 'none' | 'anyone' | 'everyone';
     distributionMode: DistributionMode;
     trackTiles?: boolean;
     lobbyPreset?: 'tournament' | 'custom';
@@ -117,6 +119,7 @@ interface Patch {
   tileSet?: TileSet;
   timer?: TimerSettings;
   scorelessTurnLimit?: number;
+  overtimeWarning?: 'none' | 'anyone' | 'everyone';
   distributionMode?: DistributionMode;
   challenge?: ChallengeSettings;
 }
@@ -362,6 +365,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           tileSetId: patch.tileSetId ?? snapshot.lobbySettings.tileSet.id,
           timer: patch.timer,
           scorelessTurnLimit: patch.scorelessTurnLimit,
+          overtimeWarning: patch.overtimeWarning,
           distributionMode: patch.distributionMode,
           ...(patch.challenge !== undefined ? {challenge: patch.challenge} : {}),
         });
@@ -520,6 +524,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       tileSetId: p.tileSetId ?? p.tileSet?.id ?? lobbySettings.tileSet.id,
       timer: p.timer ?? lobbySettings.timer,
       scorelessTurnLimit: p.scorelessTurnLimit ?? lobbySettings.scorelessTurnLimit,
+      overtimeWarning: p.overtimeWarning ?? lobbySettings.overtimeWarning ?? 'none',
       distributionMode: p.distributionMode ?? lobbySettings.distributionMode ?? 'off',
       challenge: p.challenge ?? currentChallenge,
     });
@@ -891,7 +896,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         {/* Top hub: game switch and combined tile set / dictionary palette. Not preset-affected. */}
         <section
           aria-label={STRINGS.lobby.settingsTitle}
-          className={`shrink-0 flex flex-wrap items-stretch gap-2 transition-colors`}
+          className={`shrink-0 flex flex-wrap flex-row items-stretch justify-between items-center gap-2 transition-colors`}
         >
           {/* Distribution tile (unchanged) */}
           <div
@@ -987,6 +992,16 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            aria-label="Other settings"
+            title="Other settings"
+            onClick={() => setActiveModal('misc')}
+            className={`flex items-center h-9 w-9 rounded-full justify-center cursor-pointer ${themeStyles.distTile}`}
+          >
+            <Settings className={`h-6 w-6`} aria-hidden="true" />
+          </button>
         </section>
 
         {/* Preset section: every setting in the row is governed by the preset. Preset sits on the border. */}
@@ -1643,6 +1658,83 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 {STRINGS.lobby.noMatchingDictWarning}
               </p>
             )}
+          </Popup>
+        )}
+
+        {activeModal === 'misc' && (
+          <Popup title={STRINGS.lobby.modalMiscTitle} onClose={() => setActiveModal(null)}>
+            <Field label={STRINGS.lobby.challengerScopeLabel}>
+              <select
+                aria-label={STRINGS.lobby.challengerScopeLabel}
+                value={currentChallenge.challengerScope}
+                disabled={readOnly}
+                onChange={(e) => {
+                  const s = pick(e.target.value, SCOPES);
+                  if (s) {
+                    commit({
+                      challenge: patchChallenge(currentChallenge, {challengerScope: s}),
+                    });
+                  }
+                }}
+                className={FIELD}
+              >
+                <option value="next_player">{STRINGS.lobby.challengerNextPlayer}</option>
+                <option value="any_opponent">{STRINGS.lobby.challengerAnyOpponent}</option>
+              </select>
+            </Field>
+
+            <Field label={STRINGS.lobby.windowModeLabel}>
+              <Segmented
+                label={STRINGS.lobby.windowModeLabel}
+                value={currentChallenge.windowMode}
+                disabled={readOnly}
+                options={[
+                  {value: 'action', label: STRINGS.lobby.windowAction},
+                  {value: 'countdown', label: STRINGS.lobby.windowCountdown},
+                ]}
+                onChange={(w) =>
+                  commit({challenge: patchChallenge(currentChallenge, {windowMode: w})})
+                }
+              />
+            </Field>
+
+            <p className="text-xs text-slate-600">
+              {currentChallenge.windowMode === 'action'
+                ? STRINGS.lobby.windowActionHelp
+                : STRINGS.lobby.windowCountdownHelp}
+            </p>
+
+            {currentChallenge.windowMode === 'countdown' && (
+              <Field label={STRINGS.lobby.windowSecondsLabel}>
+                <DraftInput
+                  type="number"
+                  min={LIMITS.windowSeconds.min}
+                  max={LIMITS.windowSeconds.max}
+                  aria-label={STRINGS.lobby.windowSecondsLabel}
+                  className={`${FIELD} tabular-nums`}
+                  value={String(currentChallenge.windowSeconds)}
+                  disabled={readOnly}
+                  onCommit={(d) => commit({challenge: setWindowSeconds(currentChallenge, d)})}
+                />
+              </Field>
+            )}
+
+            <Field label={STRINGS.lobby.overtimeWarningLabel}>
+              <select
+                aria-label={STRINGS.lobby.overtimeWarningLabel}
+                value={lobbySettings.overtimeWarning ?? 'none'}
+                disabled={readOnly}
+                onChange={(e) => {
+                  const value = pick(e.target.value, ['none', 'anyone', 'everyone'] as const);
+                  if (value) commit({overtimeWarning: value});
+                }}
+                className={FIELD}
+              >
+                <option value="none">{STRINGS.lobby.overtimeWarningNone}</option>
+                <option value="anyone">{STRINGS.lobby.overtimeWarningAnyone}</option>
+                <option value="everyone">{STRINGS.lobby.overtimeWarningEveryone}</option>
+              </select>
+            </Field>
           </Popup>
         )}
 

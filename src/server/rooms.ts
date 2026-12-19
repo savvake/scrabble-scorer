@@ -244,6 +244,7 @@ export class RoomManager {
       tileSet: builtIn,
       timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
       scorelessTurnLimit: 6,
+      overtimeWarning: 'none',
       turnOrder: [],
       distributionMode: 'off',
       localPlayers: [],
@@ -786,6 +787,7 @@ export class RoomManager {
           tileSet: ts,
           timer: intent.timer,
           scorelessTurnLimit: intent.scorelessTurnLimit,
+          overtimeWarning: intent.overtimeWarning ?? room.lobbySettings.overtimeWarning ?? 'none',
           distributionMode: nextDistributionMode,
           ...(nextChallenge ? {challenge: nextChallenge} : {}),
         };
@@ -1005,6 +1007,7 @@ export class RoomManager {
           tileSet: room.lobbySettings.tileSet,
           timer: room.lobbySettings.timer,
           scorelessTurnLimit: room.lobbySettings.scorelessTurnLimit,
+          overtimeWarning: room.lobbySettings.overtimeWarning ?? 'none',
           distributionMode,
           ...(challenge ? {challenge} : {}),
         };

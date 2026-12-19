@@ -181,6 +181,7 @@ export interface GameSettings {
   tileSet: TileSet;
   timer: TimerSettings;
   scorelessTurnLimit: number;
+  overtimeWarning?: 'none' | 'anyone' | 'everyone';
   trackTiles?: boolean;
   distributionMode?: DistributionMode;
   challenge?: ChallengeSettings;
@@ -485,6 +486,7 @@ export interface LobbySettings {
   scorelessTurnLimit: number;
   turnOrder: string[];
   distributionMode?: DistributionMode;
+  overtimeWarning?: 'none' | 'anyone' | 'everyone';
   localPlayers?: LobbyLocalPlayer[];
   lobbyPreset?: 'tournament' | 'custom';
   challenge?: ChallengeSettings;

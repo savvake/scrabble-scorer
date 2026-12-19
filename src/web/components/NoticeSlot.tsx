@@ -54,6 +54,8 @@ function renderIcon(notice: ResolvedNotice): React.ReactNode {
       return <Pause className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />;
     case 'scoreless_limit':
       return <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />;
+    case 'overtime_warning':
+      return <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />;
     case 'event_challenge_result':
       return notice.succeeded ? (
         <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
@@ -184,6 +186,9 @@ export const NoticeSlot: React.FC<NoticeSlotProps> = ({
             </span>
           </span>
         );
+
+      case 'overtime_warning':
+        return <span className="truncate font-semibold">{nStrings.overtime}</span>;
 
       case 'event_move':
         return (
