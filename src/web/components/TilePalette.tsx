@@ -25,6 +25,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
       className="flex flex-wrap gap-1.5"
       role="group"
       aria-label="Tile palette"
+      data-cursor-protected
     >
       {tileSet.tiles.map((t) => (
         <button

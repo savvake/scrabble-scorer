@@ -474,7 +474,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       const target = e.target;
       if (
         target instanceof Element &&
-        target.closest('[role="grid"], [data-rack-slot]')
+        target.closest(
+          '[role="grid"], [data-rack-slot], [data-cursor-protected], [role="dialog"], [aria-modal="true"]',
+        )
       ) {
         return;
       }
