@@ -11,7 +11,7 @@ import type {
 } from './types.ts';
 
 export const BUILTIN_WESPA_DICTIONARY_ID = 'builtin-en-wespa';
-export const BUILTIN_WESPA_DICTIONARY_NAME = 'English — WESPA (CSW21)';
+export const BUILTIN_WESPA_DICTIONARY_NAME = 'WESPA (CSW21)';
 export const BUILTIN_WESPA_LOCALE = 'en';
 export const BUILTIN_WESPA_WORD_COUNT = 279076;
 

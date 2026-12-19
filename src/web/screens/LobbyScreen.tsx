@@ -179,7 +179,7 @@ const LOBBY_THEME_STYLES: Record<
     distTile: 'border-emerald-900 bg-emerald-800 text-white shadow-sm',
     distIconBtn: 'bg-emerald-950/60 text-emerald-100 border-emerald-700 hover:bg-emerald-700',
     presetBox: 'border-emerald-300/90 bg-white/85',
-    paletteGroup: 'border-emerald-300 bg-emerald-50/70 text-slate-900',
+    paletteGroup: 'border-emerald-200 bg-emerald-50/70 text-slate-900',
     paletteIconBtn: 'border-emerald-300 bg-emerald-700 text-emerald-100 hover:text-emerald-800 hover:bg-emerald-400',
     paletteTextBtn: 'hover:bg-emerald-100/70 text-slate-900',
     card: 'border-emerald-200/80 bg-white',
@@ -204,7 +204,7 @@ const LOBBY_THEME_STYLES: Record<
     distTile: 'border-amber-900 bg-amber-800 text-white shadow-sm',
     distIconBtn: 'bg-amber-950/60 text-amber-100 border-amber-700 hover:bg-amber-700',
     presetBox: 'border-amber-300/90 bg-white/85',
-    paletteGroup: 'border-amber-300 bg-amber-50/70 text-slate-900',
+    paletteGroup: 'border-amber-200 bg-amber-50/70 text-slate-900',
     paletteIconBtn: 'border-amber-300 bg-amber-700 text-amber-100 hover:text-amber-700 hover:bg-amber-400',
     paletteTextBtn: 'hover:bg-amber-100/70 text-slate-900',
     card: 'border-amber-200/80 bg-white',
@@ -775,6 +775,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     desc,
     onText,
     textLabel,
+    className,
     dim,
     off,
   }: {
@@ -786,15 +787,16 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     desc: string;
     onText: () => void;
     textLabel?: string;
+    className?: string;
     dim?: boolean;
     off?: boolean;
   }) => {
     const greyed = Boolean(dim || off);
     return (
       <div
-        className={`flex min-w-0 flex-col items-stretch overflow-hidden rounded-lg border ${
+        className={`flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border ${
           greyed ? 'border-slate-200 bg-slate-100 text-slate-400' : themeStyles.paletteGroup
-        }`}
+        } ${className ?? ''}`}
       >
         {onIcon ? (
           <button
@@ -896,7 +898,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         {/* Top hub: game switch and combined tile set / dictionary palette. Not preset-affected. */}
         <section
           aria-label={STRINGS.lobby.settingsTitle}
-          className={`shrink-0 flex flex-wrap items-stretch justify-between items-center gap-2 transition-colors`}
+          className={`shrink-0 flex flex-wrap items-stretch justify-center items-center gap-2 transition-colors`}
         >
           {/* Distribution tile (unchanged) */}
           <div
@@ -945,6 +947,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             className={`inline-flex min-w-0 flex-1 items-stretch overflow-hidden rounded-xl border ${themeStyles.paletteGroup}`}
           >
             <span
+              type="button"
+              onClick={() => setActiveModal('tileset')}
               className={`flex w-9 shrink-0 items-center justify-center border-e ${themeStyles.paletteIconBtn}`}
             >
               <BookOpen className="h-5 w-5" aria-hidden="true" />
@@ -993,21 +997,24 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             </div>
           </div>
 
-          <button
-            type="button"
-            aria-label="Other settings"
-            title="Other settings"
-            onClick={() => setActiveModal('misc')}
-            className={`flex items-center h-9 w-9 rounded-full justify-center cursor-pointer ${themeStyles.distTile}`}
-          >
-            <Settings className={`h-6 w-6`} aria-hidden="true" />
-          </button>
+          {/* Misc Button */}
+          <div className="flex items-center">
+            <button
+              type="button"
+              aria-label="Other settings"
+              title="Other settings"
+              onClick={() => setActiveModal('misc')}
+              className={`flex items-center h-9 w-9 rounded-full justify-center cursor-pointer ${themeStyles.paletteIconBtn}`}
+            >
+              <Settings className={`h-6 w-6`} aria-hidden="true" />
+            </button>
+          </div>
         </section>
 
         {/* Preset section: every setting in the row is governed by the preset. Preset sits on the border. */}
         <fieldset
           aria-label={STRINGS.lobby.lobbyPresetLabel}
-          className={`relative shrink-0 min-w-0 rounded-2xl border px-2 pb-2 pt-1 sm:px-3 ${themeStyles.presetBox}`}
+          className={`relative shrink-0 min-w-0 rounded-2xl border px-1 pb-1 pt-1 sm:px-3 ${themeStyles.presetBox}`}
         >
           <legend className="ms-2 flex flex-wrap items-center gap-1 px-1 text-[11px]">
             <span className="font-semibold text-slate-700"></span>
@@ -1043,7 +1050,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             )}
           </legend>
 
-          <div className="grid grid-cols-4 gap-1">
+          <div className="grid grid-cols-4">
             {/* Timer: icon cycles the mode, text opens the timer modal */}
             {presetCell({
               off: lobbySettings.timer.mode === 'none',
@@ -1056,33 +1063,24 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   <Timer className="h-5 w-5" aria-hidden="true" />
                 ),
               iconLabel: `Cycle timer mode: ${timerPaletteTop}`,
+              className: 'rounded-r-none border-r-0 ml-1',
               onIcon: cycleTimerMode,
               top: timerPaletteTop,
               desc: timerPaletteDesc,
               onText: () => setActiveModal('timer'),
             })}
 
-            {/* Scoreless turn limit: whole cell opens the timer modal */}
+            {/* Overtime penalty: whole cell opens the timer modal */}
             {presetCell({
-              off: lobbySettings.scorelessTurnLimit === 0,
+              off: lobbySettings.timer.penaltyPerMinute === 0,
               icon: <Ban className="h-5 w-5" aria-hidden="true" />,
-              iconLabel: 'Scoreless turn limit',
+              className: 'rounded-l-none mr-1',
+              iconLabel: 'Overtime penalty',
               onIcon: () => setActiveModal('timer'),
               top: penaltyPaletteTop,
               desc: `Calculated from the end total`,
-              textLabel: `${STRINGS.lobby.scorelessPaletteLabel}: ${
-                lobbySettings.scorelessTurnLimit === 0
-                  ? STRINGS.lobby.scorelessOffShort
-                  : `${lobbySettings.scorelessTurnLimit}t`
-              }`,
               onText: () => setActiveModal('timer'),
             })}
-            {/* skip turn limit
-              ${
-              lobbySettings.scorelessTurnLimit === 0
-              ? STRINGS.lobby.scorelessOffShort
-              : `${lobbySettings.scorelessTurnLimit} Skip`
-            */}
 
             {/* Word rules: icon cycles the mode, text opens the rules modal */}
             {presetCell({
@@ -1095,6 +1093,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 ) : (
                   <Swords className="h-5 w-5" aria-hidden="true" />
                 ),
+                className: 'rounded-r-none border-r-0 ml-1',
               iconLabel: `Toggle rules mode: ${RULE_LABEL[rulesMode]}`,
               onIcon: cycleRulesMode,
               top: RULE_LABEL[rulesMode],
@@ -1116,6 +1115,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 <Numbers className="h-5 w-5" aria-hidden="true" />
               ),
               iconLabel: `Toggle turn burn: ${currentChallenge.rules.validChallengerBurn ? 'on' : 'off'}`,
+              className: 'rounded-l-none mr-1',
               onIcon: toggleTurnBurn,
               top: currentChallenge.rules.validChallengerBurn ? 'Turn Burn' : 'Point only',
               desc: (
@@ -1345,7 +1345,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
         {/* ---------- Pop-up Modals for Detailed Controls ---------- */}
 
-        {activeModal === 'tileset' && (
+        {(activeModal === 'tileset' || activeModal === 'dictionary') && (
           <Popup title={STRINGS.lobby.modalTileSetTitle} onClose={() => setActiveModal(null)}>
             <Field label={STRINGS.lobby.tileSetLabel}>
               <div className="flex flex-wrap items-center gap-2">
@@ -1391,44 +1391,39 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 </button>
               </div>
             )}
-          </Popup>
-        )}
-
-        {activeModal === 'dictionary' && (
-          <Popup title={STRINGS.lobby.modalDictionaryTitle} onClose={() => setActiveModal(null)}>
             <Field label={STRINGS.lobby.dictionaryLabel}>
-              <select
-                aria-label={STRINGS.lobby.dictionaryLabel}
-                value={
-                  currentChallenge.judgeMode === 'dictionary'
-                    ? (currentChallenge.dictionaryId ?? dictMatches[0]?.id ?? '')
-                    : ''
+            <select
+              aria-label={STRINGS.lobby.dictionaryLabel}
+              value={
+                currentChallenge.judgeMode === 'dictionary'
+                  ? (currentChallenge.dictionaryId ?? dictMatches[0]?.id ?? '')
+                  : ''
+              }
+              disabled={readOnly || dictMatches.length === 0}
+              onChange={(e) => {
+                const id = e.target.value;
+                if (!id) {
+                  const base =
+                    rulesMode === 'valid_only'
+                      ? {...currentChallenge, strictReject: false, enabled: true}
+                      : currentChallenge;
+                  commit({
+                    challenge: setJudgeMode(base, 'manual', dictionaryOptions, locale),
+                  });
+                  return;
                 }
-                disabled={readOnly || dictMatches.length === 0}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  if (!id) {
-                    const base =
-                      rulesMode === 'valid_only'
-                        ? {...currentChallenge, strictReject: false, enabled: true}
-                        : currentChallenge;
-                    commit({
-                      challenge: setJudgeMode(base, 'manual', dictionaryOptions, locale),
-                    });
-                    return;
-                  }
-                  const d = dictionaryOptions.find((x) => x.id === id);
-                  if (d) commit({challenge: selectDictionary(currentChallenge, d)});
-                }}
-                className={FIELD}
-              >
-                <option value="">{STRINGS.lobby.dictionaryManualOption}</option>
-                {dictMatches.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({d.wordCount.toLocaleString()} words)
-                  </option>
-                ))}
-              </select>
+                const d = dictionaryOptions.find((x) => x.id === id);
+                if (d) commit({challenge: selectDictionary(currentChallenge, d)});
+              }}
+              className={FIELD}
+            >
+              <option value="">{STRINGS.lobby.dictionaryManualOption}</option>
+              {dictMatches.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.wordCount.toLocaleString()} words)
+                </option>
+              ))}
+            </select>
             </Field>
 
             {dictMatches.length === 0 ? (
@@ -1504,21 +1499,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 </Field>
               </div>
             )}
-
-            <Field label={STRINGS.lobby.scorelessLabel}>
-              <DraftInput
-                type="number"
-                min={LIMITS.scorelessTurnLimit.min}
-                max={LIMITS.scorelessTurnLimit.max}
-                aria-label={STRINGS.lobby.scorelessLabel}
-                className={`${FIELD} tabular-nums`}
-                value={String(lobbySettings.scorelessTurnLimit)}
-                disabled={readOnly}
-                onCommit={(d) =>
-                  commit({scorelessTurnLimit: setScoreless(lobbySettings.scorelessTurnLimit, d)})
-                }
-              />
-            </Field>
           </Popup>
         )}
 
@@ -1663,6 +1643,37 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
         {activeModal === 'misc' && (
           <Popup title={STRINGS.lobby.modalMiscTitle} onClose={() => setActiveModal(null)}>
+            <Field label={STRINGS.lobby.overtimeWarningLabel}>
+              <select
+                aria-label={STRINGS.lobby.overtimeWarningLabel}
+                value={lobbySettings.overtimeWarning ?? 'none'}
+                disabled={readOnly}
+                onChange={(e) => {
+                  const value = pick(e.target.value, ['none', 'anyone', 'everyone'] as const);
+                  if (value) commit({overtimeWarning: value});
+                }}
+                className={FIELD}
+              >
+                <option value="none">{STRINGS.lobby.overtimeWarningNone}</option>
+                <option value="anyone">{STRINGS.lobby.overtimeWarningAnyone}</option>
+                <option value="everyone">{STRINGS.lobby.overtimeWarningEveryone}</option>
+              </select>
+            </Field>
+
+            <Field label={STRINGS.lobby.scorelessLabel}>
+              <DraftInput
+                type="number"
+                min={LIMITS.scorelessTurnLimit.min}
+                max={LIMITS.scorelessTurnLimit.max}
+                aria-label={STRINGS.lobby.scorelessLabel}
+                className={`${FIELD} tabular-nums`}
+                value={String(lobbySettings.scorelessTurnLimit)}
+                disabled={readOnly}
+                onCommit={(d) =>
+                  commit({scorelessTurnLimit: setScoreless(lobbySettings.scorelessTurnLimit, d)})
+                }
+              />
+            </Field>
             <Field label={STRINGS.lobby.challengerScopeLabel}>
               <select
                 aria-label={STRINGS.lobby.challengerScopeLabel}
@@ -1719,22 +1730,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               </Field>
             )}
 
-            <Field label={STRINGS.lobby.overtimeWarningLabel}>
-              <select
-                aria-label={STRINGS.lobby.overtimeWarningLabel}
-                value={lobbySettings.overtimeWarning ?? 'none'}
-                disabled={readOnly}
-                onChange={(e) => {
-                  const value = pick(e.target.value, ['none', 'anyone', 'everyone'] as const);
-                  if (value) commit({overtimeWarning: value});
-                }}
-                className={FIELD}
-              >
-                <option value="none">{STRINGS.lobby.overtimeWarningNone}</option>
-                <option value="anyone">{STRINGS.lobby.overtimeWarningAnyone}</option>
-                <option value="everyone">{STRINGS.lobby.overtimeWarningEveryone}</option>
-              </select>
-            </Field>
           </Popup>
         )}
 
