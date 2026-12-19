@@ -896,7 +896,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
         {/* Top hub: game switch and combined tile set / dictionary palette. Not preset-affected. */}
         <section
           aria-label={STRINGS.lobby.settingsTitle}
-          className={`shrink-0 flex flex-wrap flex-row items-stretch justify-between items-center gap-2 transition-colors`}
+          className={`shrink-0 flex flex-wrap items-stretch justify-between items-center gap-2 transition-colors`}
         >
           {/* Distribution tile (unchanged) */}
           <div
