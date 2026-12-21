@@ -75,6 +75,7 @@ export interface TimerSettings {
   mode: TimerMode;
   seconds: number;
   penaltyPerMinute: number;
+  maxOvertimeSeconds: number;
 }
 
 export interface ClockState {
@@ -106,6 +107,10 @@ export interface ChallengeRules {
   validChallengedPts: number;
   invalidChallengerPts: number;
   invalidChallengedPts: number;
+  validChallengerPerWord?: boolean;
+  validChallengedPerWord?: boolean;
+  invalidChallengerPerWord?: boolean;
+  invalidChallengedPerWord?: boolean;
 }
 
 export interface DictionaryMeta {
