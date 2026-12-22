@@ -4,7 +4,7 @@
 - **Forfeit tracking:** `forfeitedPlayerIds: PlayerId[]` in `CoreMutableState`
 - **Default maxOvertimeSeconds:** `300` (5 minutes)
 - **Overtime check:** Immediately when threshold is hit (tick-based, not event-based)
-- **Word selector UI:** Always show word pickers if move has >1 word
+- **Word selector UI:** Always show word pickers. Can only challenge when at least 1 word is selected.
 - **Per-word multiplier:** Applied when toggle is ON; affects delta computation in challenge resolution
 
 ## Execution Plan (Token-Optimized)
