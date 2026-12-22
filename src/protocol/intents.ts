@@ -12,6 +12,7 @@ const TimerSettingsSchema = z
     mode: z.enum(['none', 'chess', 'fixed']),
     seconds: z.number().int().min(0).max(7200),
     penaltyPerMinute: z.number().int().min(0).max(100),
+    maxOvertimeSeconds: z.number().int().min(0).max(7200),
   })
   .superRefine((val, ctx) => {
     if ((val.mode === 'chess' || val.mode === 'fixed') && val.seconds < 1) {
@@ -29,6 +30,10 @@ const ChallengeRulesSchema = z.object({
   validChallengedPts: z.number().int().min(-99).max(99),
   invalidChallengerPts: z.number().int().min(-99).max(99),
   invalidChallengedPts: z.number().int().min(-99).max(99),
+  validChallengerPerWord: z.boolean().optional().default(false),
+  validChallengedPerWord: z.boolean().optional().default(false),
+  invalidChallengerPerWord: z.boolean().optional().default(false),
+  invalidChallengedPerWord: z.boolean().optional().default(false),
 });
 
 const DictionaryMetaSchema = z.object({
@@ -187,6 +192,7 @@ export const IntentSchema = z.discriminatedUnion('type', [
     clientIntentId: z.string().max(64).optional(),
     targetSeq: z.number().int().min(1).optional(),
     challengerId: z.string().min(1).max(64).optional(),
+    wordIndices: z.array(z.number().int().min(0)).optional(),
   }),
   z.object({
     type: z.literal('RESOLVE_MANUAL_CHALLENGE'),

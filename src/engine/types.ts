@@ -378,6 +378,7 @@ export type GameEvent =
       targetSeq: number;
       challengerId: PlayerId;
       challengedPlayerId: PlayerId;
+      wordIndices?: number[];
       byMemberId: MemberId;
     }
   | {
@@ -402,6 +403,7 @@ export type GameEvent =
       atMs: number;
       type: 'ABANDON';
       playerIds: PlayerId[];
+      forfeit?: boolean;
       byMemberId: MemberId;
     }
   | {
@@ -432,6 +434,7 @@ export interface PlayerRanking {
   rank: number;
   leftoverPoints: number;
   finisherBonus: number;
+  forfeited?: boolean;
 }
 
 export interface GameState {
@@ -462,6 +465,7 @@ export interface GameState {
   retractedMoveSeqs?: number[];
   lastChallengeOutcome?: ChallengeResolutionSummary | null;
   abandonedPlayerIds?: PlayerId[];
+  forfeitedPlayerIds?: PlayerId[];
   ending?: {
     finisherId?: PlayerId;
     leftovers: Record<PlayerId, string[]>;
