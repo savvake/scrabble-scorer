@@ -1585,50 +1585,65 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
             {rulesMode === 'challenge' && (
               <>
-                <p className="p-2 text-sm text-emerald-700">
+                <h2 className="text-sm font-bold text-slate-900">
                   Challenge point adjustment
-                </p>
-                <div className="grid grid-cols-2 gap-3">
-                {([
-                  ['invalidChallengerPts', 'WINNER: Challenger (Invalid word ❌)'],
-                  ['validChallengerPts', 'LOSER: Challenger (Valid word ✅)'],
-                  ['validChallengedPts', 'WINNER: Challenged player (Valid word ✅)'],
-                  ['invalidChallengedPts', 'LOSER: Challenged player (Invalid word ❌)'],
-                ] as const).map(([key, label]) => {
-                  const isWinner = label.startsWith('WINNER:');
+                </h2>
+                <div className="grid grid-cols-3 gap-2">
+                  <div />
+                  <div className="text-center text-emerald-700 font-semibold">WIN</div>
+                  <div className="text-center text-red-700 font-semibold">LOSE</div>
 
-                  return (
-                    <Field key={key} label={label}>
-                    <DraftInput
-                    type="number"
-                    min={isWinner ? 0 : undefined}
-                    max={isWinner ? undefined : 0}
-                    aria-label={label}
-                    className={`${FIELD} tabular-nums ${
-                      currentChallenge.rules[key] < 0 ? 'text-red-500' : ''
-                    }`}
-                    value={String(currentChallenge.rules[key])}
-                    disabled={readOnly}
-                    onCommit={(d) => {
-                      if (d.trim() === '') return;
+                  {([
+                    ['Challenger', 'invalidChallengerPts', 'validChallengerPts'],
+                    ['Challenged', 'validChallengedPts', 'invalidChallengedPts'],
+                  ] as const).map(([rowLabel, winKey, loseKey]) => (
+                    <React.Fragment key={rowLabel}>
+                      <div className="flex items-center text-sm">
+                        {rowLabel}:
+                      </div>
 
-                      const points = Number(d);
-                      if (!Number.isSafeInteger(points)) return;
-                      if (isWinner ? points < 0 : points > 0) return;
+                      {[winKey, loseKey].map((key) => {
+                        const isWinner = key === winKey;
+                        const label = `${rowLabel} ${isWinner ? 'win' : 'lose'}`;
 
-                      commit({
-                        challenge: patchChallenge(currentChallenge, {
-                          rules: {
-                            ...currentChallenge.rules,
-                            [key]: points,
-                          },
-                        }),
-                      });
-                    }}
-                    />
-                    </Field>
-                  );
-                })}
+                        return (
+                          <Field key={key} label="">
+                          <div className="relative">
+                          {(
+                            <span className={`absolute left-3 top-1/4 -translate-y-1/5 font-semibold ${!isWinner ? 'text-red-600' : 'text-emerald-600'}`}>
+                            {isWinner ? '+' : '-'}
+                            </span>
+                          )}
+
+                          <DraftInput
+                          type="number"
+                          min={0}
+                          aria-label={label}
+                          className={`${FIELD} tabular-nums pl-7 text-red-600 font-semibold`}
+                          value={String(Math.abs(currentChallenge.rules[key]))}
+                          disabled={readOnly}
+                          onCommit={(d) => {
+                            if (d.trim() === '') return;
+
+                            const points = Number(d);
+                            if (!Number.isSafeInteger(points) || points < 0) return;
+
+                            commit({
+                              challenge: patchChallenge(currentChallenge, {
+                                rules: {
+                                  ...currentChallenge.rules,
+                                  [key]: isWinner ? points : -points,
+                                },
+                              }),
+                            });
+                          }}
+                          />
+                          </div>
+                          </Field>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
                 </div>
               </>
             )}
