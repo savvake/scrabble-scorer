@@ -1,11 +1,9 @@
 # Scrabble Score Keeper: Specification
 
-> **Changelog:** v1.4. Two game types (`gameType`: `'single'`, `'multi'`). `manual` folded into `distributionMode: 'off'` as `trackTiles`. Offline Quick Play removed. Permissions unified across all modes. Pass-and-play handoff added. Rules use code identifiers only; display names live in §12.1. §10.2 adds the Open Host Controls bubble.
+> **Changelog:** v1.7. Adds automatic overtime forfeiture and per-word challenge selection with optional per-word point multipliers.
 > **Source of truth:** This document defines all product rules, protocol contracts, engine behavior, and UI specifications across `gameType: 'single'` and `gameType: 'multi'` games in `distributionMode: 'off'` (with optional `trackTiles`) and `distributionMode: 'auto'`.
 > Historical v1.0 baseline is archived in `SPEC.v1.0.md`. `PLAN.md` and `LETTER_DISTRIBUTION_PLAN.md` cover milestone build order; `DECISIONS.md` records engineering and specification resolutions.
-> Words in **MUST / SHOULD / MAY** are normative. Items tagged **[D#]** or **[RACK-#]** refer to Section 13.
->
-> **Status legend (per section):** ✅ done · 🔧 partial · ⏳ not started · ⚠️ conflict between spec and code · ❔ not yet checked
+> Words in **MUST / SHOULD / MAY** are normative. Items tagged **[D#]** or **[RACK-#]** refer to the approved decisions.
 
 ---
 
@@ -25,13 +23,9 @@
 12. [Naming Convention & Deferred Features](#12-naming-convention--deferred-features)
 13. [Approved Decisions Ledger](#13-approved-decisions-ledger)
 
-Two interpretations to check:
-- **Deselect exemptions:** taps on the rack, palette, MovePreview, the direction chooser, and the Pass/Submit/Crown/Flag button keep the cursor. Any other tap outside the board deselects.
-- **Desktop:** the chooser also appears on desktop, and arrow keys still move the cursor.
-
 ---
 
-# Scrabble Score Keeper: SPEC (v1.6)
+# Scrabble Score Keeper: SPEC (v1.7)
 
 > Source of truth for behavior. `PLAN.md` covers build order; `DECISIONS.md` records engineering choices.
 > MUST / SHOULD / MAY are normative.
@@ -43,6 +37,11 @@ Two interpretations to check:
 - Deselect, zoom, and direction now use separate gestures (§9.2 to §9.3).
 - Direction is set by a floating chooser, not by tapping the cursor (§9.1).
 - Removed obsolete sections: v1.0 history, v1.3 patch draft, status legend, separate decision ledger.
+
+**Changelog v1.7 (from v1.6):**
+- Adds configurable automatic forfeiture after a maximum overtime duration (§4.2, §8.1).
+- Adds persistent forfeit state and forfeit-aware result ranking (§6.1, §9.10).
+- Adds individual word selection for post-play challenges and optional per-word point multipliers (§6.4).
 
 ---
 
@@ -123,7 +122,8 @@ Mode never changes permissions.
 ### 4.2 Lobby
 
 - Shows the room code, QR, and join link (multi), and the member list with roles and connection state.
-- Host sets: tile set, distribution mode and `trackTiles`, timer, scoreless limit (0–50, default 6), turn order (reorder or randomize), member roles, and rules (§8).
+- Host sets: tile set, distribution mode and `trackTiles`, timer, maximum overtime duration (`maxOvertimeSeconds`), scoreless limit (0–50, default 6), turn order (reorder or randomize), member roles, and rules (§8).
+- `maxOvertimeSeconds` is an integer from 0 to 7200 seconds, default 300 seconds. A value of 0 disables automatic overtime forfeiture.
 - **Start:** 2 to 4 players total, counting logged-in and proxy players. The host may be a spectator.
 
 ### 4.3 Reconnect and leaving
@@ -230,7 +230,9 @@ Also test x4, x9, x6, a tile forming two cross-words, and a tile forming words o
 
 State is a fold over an immutable event log. Event types: START, MOVE, PASS, EXCHANGE, SKIP_TURN, ADJUST, ADJUST_TIME, ADJUST_MOVE, UNDO, PAUSE, RESUME, BEGIN_ENDING, CANCEL_ENDING, SET_LEFTOVERS, SET_RACK, HOST_SET_RACK, CHALLENGE_RAISED, CHALLENGE_RESOLVED, ABANDON, FINALIZE.
 
-Turn-ending events (MOVE, PASS, EXCHANGE, SKIP_TURN) advance the turn and update the scoreless counter. MOVE resets it to 0. Reaching the limit shows a banner only. The game never ends automatically.
+Turn-ending events (MOVE, PASS, EXCHANGE, SKIP_TURN) advance the turn and update the scoreless counter. MOVE resets it to 0. Reaching the limit shows a banner only. The game never ends automatically because of the scoreless limit.
+
+`ABANDON` supports an optional `forfeit` flag. When `forfeit: true`, the event marks the affected player as forfeited. Forfeited player IDs are retained in `forfeitedPlayerIds` in core mutable state and survive event replay. A forfeited player is removed from future turn rotation. Forfeit events are not undoable.
 
 ### 6.2 Undo (host only, strict LIFO)
 
@@ -253,8 +255,12 @@ Rules are set in the lobby (§8.2).
 - **Post-play challenge:** when strict reject is off, the next player or any opponent may challenge a move.
   - **Action window:** closes when the next player acts or the game is finalized.
   - **Countdown window:** 15–120 seconds, default 30. Closes on timeout or on any submitted move. Freezes while paused.
-- **Manual judge:** a challenge pauses the game. Only the host can rule, using "Words valid" or "Word invalid."
+- **Word selection:** word selectors are always shown for the words generated by a move. A challenge MUST select at least one word.
+- `wordIndices` contains unique, zero-based indices into the move's generated word list. Every index MUST refer to an existing word. Only selected words are judged for that challenge.
+- **Challenge result:** if any selected word is invalid, the entire move is ruled invalid and voided, with the existing invalid-challenge consequences. The move is not partially retained. If all selected words are valid, the move is ruled valid.
+- **Manual judge:** a challenge pauses the game. Only the host can rule, using "Words valid" or "Word invalid." The ruling applies to the selected words.
 - **Outcome matrix:** each outcome has point adjustments for challenger and mover. "Valid" can burn the challenger's next turn. "Invalid" voids the move and the mover loses their turn.
+- **Per-word multiplier:** an optional setting controls point adjustments in challenge resolution. When enabled, both challenger's and mover's point adjustments are multiplied by the number of selected words. When disabled, the configured adjustment is applied once. Turn burns and move/turn consequences are never multiplied.
 - Challenges can apply to the final "Out of tiles" move before finalizing.
 
 ### 6.5 Submit / Pass / Crown / Flag (one button)
@@ -315,7 +321,9 @@ Submit has no confirmation (the host can undo). Pass confirms (D14).
 - **Fixed:** a set time per turn.
 - **Penalty:** per started minute of cumulative overtime, default 10 points per minute. Overtime is cumulative across turns.
 - Defaults: chess 1500 s, fixed 120 s.
-- Timers never auto-skip turns.
+- `maxOvertimeSeconds` defaults to 300 seconds and applies to chess and fixed timer modes. A value of 0 disables automatic forfeiture. No-clock mode has no overtime deadline.
+- When the active player's current-turn overtime reaches `maxOvertimeSeconds`, that player is immediately forfeited through an `ABANDON` event with `forfeit: true`. The check is timer/tick-based and does not wait for a turn-ending event.
+- Pausing freezes the overtime deadline; it resumes when the game resumes. The existing cumulative overtime penalty calculation remains independent of the forfeiture deadline.
 
 ```
 elapsed     = carry + (running ? now - turnStart : 0)
@@ -414,7 +422,7 @@ Leftover entry per player, finisher marker, live preview of final scores, and Fi
 
 ### 9.10 Results
 
-Ranking with ties, per-player breakdown, word list, history. Exports: JSON (secrets stripped) and CSV (UTF-8 with BOM, includes the audit log). Host-only: Rematch (same settings, scores reset, new bag if `auto`) and Back to Lobby. Replay Game opens the replay screen.
+Ranking with ties, per-player breakdown, word list, history. Every non-forfeited player ranks above every forfeited player, regardless of score. Normal score ranking and ties apply within each group. Exports: JSON (secrets stripped) and CSV (UTF-8 with BOM, includes the audit log). Host-only: Rematch (same settings, scores reset, new bag if `auto`) and Back to Lobby. Replay Game opens the replay screen.
 
 ### 9.11 Replay
 
@@ -435,6 +443,13 @@ Opens exported JSON files or finished games from the browser archive (up to 15).
 ### 10.1 Protocol
 
 All intents are validated with zod. Each gets an ack of `{ok, data?}` or `{ok:false, code, message}`.
+
+Relevant fields:
+- `maxOvertimeSeconds`: lobby timer setting, integer 0–7200.
+- `wordIndices`: unique zero-based indices selecting words for a challenge.
+- `forfeit`: optional boolean on `ABANDON`; `true` identifies an automatic overtime forfeit.
+- `forfeitedPlayerIds`: persistent core game state containing forfeited player IDs.
+- `forfeited`: boolean player-state projection indicating whether a player has forfeited.
 
 **Error codes:** BAD_REQUEST, ROOM_NOT_FOUND, ROOM_FULL, NAME_TAKEN, FORBIDDEN, WRONG_PHASE, NOT_YOUR_TURN, INVALID_MOVE, RATE_LIMITED, NOT_ENOUGH_PLAYERS.
 
@@ -461,7 +476,10 @@ All intents are validated with zod. Each gets an ack of `{ok, data?}` or `{ok:fa
 
 - **Engine:** all golden examples, layout symmetry, tile set totals, validation order, and every error code.
 - **Timer:** all cases in §8.1, with an injected clock.
-- **Reducer:** turn order, scoreless counter, undo chain including penalty and clock carry, ADJUST_MOVE re-validation, endgame worked example (A 300 out, B 280 with Q, I, ? left, C 250 with E left: A 312, B 269, C 249).
+- **Reducer:** turn order, scoreless counter, undo chain including penalty and clock carry, persistent forfeit state and ABANDON replay, ADJUST_MOVE re-validation, endgame worked example (A 300 out, B 280 with Q, I, ? left, C 250 with E left: A 312, B 269, C 249).
+- **Forfeit ranking:** non-forfeited and forfeited ranking tiers, including ties and score comparisons within each tier.
+- **Challenges:** word index validation, selection of one or multiple words, mixed valid/invalid selections voiding the entire move, and point adjustments with the per-word multiplier both enabled and disabled.
+- **Overtime forfeiture:** deadline threshold, disabled deadline, pause/resume behavior, and detection across timer ticks in single-device and multi-device games.
 - **Gestures:** double-tap window, single tap on selected cell deselects after the window, rack taps keep the cursor, log swipe disabled when zoomed.
 - **Server:** multi-client permissions matrix, `NOT_YOUR_TURN`, `NAME_TAKEN`, reconnect with token, snapshot parity across roles, persistence across restart.
 - **Tile sets:** Unicode validation, locale uppercasing including `tr`, RTL parity, REST ownership and 409 on stale revision.
@@ -491,6 +509,8 @@ All intents are validated with zod. Each gets an ack of `{ok, data?}` or `{ok:fa
 | D22 | `manual` is now `off` with `trackTiles: true`. |
 | D23 | Game type is fixed at creation. |
 | D24 | Handoff covers shared devices only. |
+| D25 | Automatic overtime forfeiture occurs after 300 seconds of overtime by default. A value of 0 disables it. Forfeited players rank below all non-forfeited players, regardless of score. Forfeiture is recorded through a non-undoable `ABANDON` event and persists in game state. |
+| CHAL-3 | Challenges select one or more generated words by zero-based `wordIndices`. If any selected word is invalid, the entire move is invalid and voided. The optional per-word multiplier multiplies both players' point adjustments by the number of selected words; it does not multiply turn consequences. |
 | G1 | Action bar removed. Pass/Submit/Crown/Flag is one state-changing button (§6.5). |
 | G2 | Direction is set by a floating chooser, not by tapping the cursor. |
 | G3 | Zoom is a double tap on the board. Deselect is a tap outside the board or a second tap on the cursor after the double-tap window. |
