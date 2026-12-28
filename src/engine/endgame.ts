@@ -43,6 +43,7 @@ export function computeEndgameRanking(
   tileSet: TileSet,
   leftovers: Record<PlayerId, string[]>,
   finisherId?: PlayerId,
+  forfeitedPlayerIds: PlayerId[] = [],
 ): {finalScores: Record<PlayerId, number>; ranking: PlayerRanking[]} {
   const leftoverPointsByPlayer: Record<PlayerId, number> = {};
   let totalOtherLeftovers = 0;
@@ -66,6 +67,7 @@ export function computeEndgameRanking(
     finalScores[p.id] = finalScore;
     return {
       playerId: p.id,
+      forfeited: forfeitedPlayerIds.includes(p.id),
       score: finalScore,
       rank: 1,
       leftoverPoints: ownLeftovers,
@@ -73,10 +75,17 @@ export function computeEndgameRanking(
     };
   });
 
-  entries.sort((a, b) => b.score - a.score);
+  entries.sort(
+    (a, b) => Number(Boolean(a.forfeited)) - Number(Boolean(b.forfeited)) ||
+    b.score - a.score,
+  );
 
   for (let i = 0; i < entries.length; i++) {
-    if (i > 0 && entries[i].score === entries[i - 1].score) {
+    if (
+      i > 0 &&
+      entries[i].forfeited === entries[i - 1].forfeited &&
+      entries[i].score === entries[i - 1].score
+    ) {
       entries[i].rank = entries[i - 1].rank;
     } else {
       entries[i].rank = i + 1;

@@ -412,6 +412,7 @@ export function abandonCommand(
   playerIds: PlayerId[],
   byMemberId: MemberId,
   nowMs: number,
+  forfeit = false,
 ): CommandOutcome {
   if (state.status === 'lobby' || state.status === 'finished') {
     return {
@@ -440,6 +441,7 @@ export function abandonCommand(
       type: 'ABANDON',
       playerIds: uniqueIds,
       byMemberId,
+      ...(forfeit ? {forfeit: true} : {}),
     },
   };
 }

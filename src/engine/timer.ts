@@ -71,6 +71,18 @@ export function getOvertimeSeconds(
   return Math.max(0, elapsed - allowed);
 }
 
+export function hasHitOvertimeDeadline(
+  clock: ClockState,
+  activePlayerId: PlayerId,
+  timer: TimerSettings,
+  nowMs: number,
+): boolean {
+  if (timer.mode === 'none' || timer.maxOvertimeSeconds <= 0) return false;
+
+  return getOvertimeSeconds(clock, activePlayerId, timer, nowMs) >=
+  timer.maxOvertimeSeconds;
+}
+
 export function computePenaltyFromOvertime(
   overtimeSeconds: number,
   penaltyPerMinute: number,

@@ -64,6 +64,7 @@ export interface CoreMutableState {
   retractedMoveSeqs: number[];
   lastChallengeOutcome: ChallengeResolutionSummary | null;
   abandonedPlayerIds: PlayerId[];
+  forfeitedPlayerIds: PlayerId[];
   ending?: {
     finisherId?: PlayerId;
     leftovers: Record<PlayerId, string[]>;
@@ -614,6 +615,16 @@ export function applySingleEffectiveEvent(
       }
       state.abandonedPlayerIds = Array.from(existing);
 
+      if (event.forfeit) {
+        const forfeited = new Set(state.forfeitedPlayerIds);
+        for (const pid of event.playerIds) {
+          if (state.players.some((p) => p.id === pid)) {
+            forfeited.add(pid);
+          }
+        }
+        state.forfeitedPlayerIds = Array.from(forfeited);
+      }
+
       if (state.status === 'in_progress' || state.status === 'paused') {
         const activePlayer = state.players[state.turnIndex];
         if (activePlayer && existing.has(activePlayer.id)) {
@@ -666,6 +677,7 @@ export function applySingleEffectiveEvent(
             state.settings.tileSet,
             state.ending.leftovers,
             state.ending.finisherId,
+            state.forfeitedPlayerIds,
           );
 
           state.scores = finalScores;
@@ -724,6 +736,7 @@ export function initFromStart(start: Extract<GameEvent, {type: 'START'}>): CoreM
     retractedMoveSeqs: [],
     lastChallengeOutcome: null,
     abandonedPlayerIds: [],
+    forfeitedPlayerIds: [],
     ...(bag !== undefined ? {bag} : {}),
     ...(racks ? {racks} : {}),
   };

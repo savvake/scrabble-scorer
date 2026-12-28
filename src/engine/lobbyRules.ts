@@ -29,6 +29,7 @@ type Challenge = ChallengeSettings;
 export const LIMITS = {
   seconds: {min: 1, max: 7200},
   penaltyPerMinute: {min: 0, max: 100},
+  maxOvertimeSeconds: {min: 0, max: 7200},
   scorelessTurnLimit: {min: 0, max: 50},
   challengePoints: {min: -99, max: 99},
   windowSeconds: {min: MIN_CHALLENGE_WINDOW_SECONDS, max: MAX_CHALLENGE_WINDOW_SECONDS},
@@ -263,7 +264,7 @@ export const OFFICIAL_PRESET: LobbyPresetDef = {
   label: 'Official',
   description: 'Tournament rules: chess clock, auto-judge, action challenges.',
   rules: {
-    timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 0},
+    timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
     scorelessTurnLimit: 6,
     challenge: normalizeChallengeSettings(OFFICIAL_TOURNAMENT_CHALLENGE_SETTINGS),
   },
@@ -274,7 +275,7 @@ export const CASUAL_PRESET: LobbyPresetDef = {
   label: 'Casual',
   description: 'Relaxed: no clock, host rules on challenges.',
   rules: {
-    timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+    timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
     scorelessTurnLimit: 0,
     challenge: normalizeChallengeSettings({
       ...DEFAULT_CHALLENGE_SETTINGS,
