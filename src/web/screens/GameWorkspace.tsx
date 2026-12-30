@@ -65,7 +65,10 @@ interface GameWorkspaceProps {
     challengerId?: PlayerId,
     wordIndices?: number[],
   ) => Promise<unknown> | unknown;
-  onResolveManualChallenge?: (valid: boolean) => Promise<unknown> | unknown;
+  onResolveManualChallenge?: (
+    valid: boolean,
+    wordValids?: boolean[],
+  ) => Promise<unknown> | unknown;
   onPause: () => void;
   onResume: () => void;
   onUndo: () => void;

@@ -36,6 +36,10 @@ export const CHALLENGE_PRESET_RULES: Record<Exclude<ChallengePreset, 'custom'>, 
     validChallengedPts: 0,
     invalidChallengerPts: 0,
     invalidChallengedPts: 0,
+    validChallengerPerWord: false,
+    validChallengedPerWord: false,
+    invalidChallengerPerWord: false,
+    invalidChallengedPerWord: false,
   },
   single: {
     validChallengerPts: 0,
@@ -43,6 +47,10 @@ export const CHALLENGE_PRESET_RULES: Record<Exclude<ChallengePreset, 'custom'>, 
     validChallengedPts: 0,
     invalidChallengerPts: 0,
     invalidChallengedPts: 0,
+    validChallengerPerWord: false,
+    validChallengedPerWord: false,
+    invalidChallengerPerWord: false,
+    invalidChallengedPerWord: false,
   },
   penalty_5: {
     validChallengerPts: 0,
@@ -50,6 +58,10 @@ export const CHALLENGE_PRESET_RULES: Record<Exclude<ChallengePreset, 'custom'>, 
     validChallengedPts: 5,
     invalidChallengerPts: 0,
     invalidChallengedPts: 0,
+    validChallengerPerWord: false,
+    validChallengedPerWord: false,
+    invalidChallengerPerWord: false,
+    invalidChallengedPerWord: false,
   },
 };
 
@@ -81,6 +93,10 @@ export const OFFICIAL_TOURNAMENT_CHALLENGE_SETTINGS: ChallengeSettings = {
     validChallengedPts: 0,
     invalidChallengerPts: 0,
     invalidChallengedPts: 0,
+    validChallengerPerWord: false,
+    validChallengedPerWord: false,
+    invalidChallengerPerWord: false,
+    invalidChallengedPerWord: false,
   },
 };
 
@@ -96,7 +112,11 @@ export function rulesMatchPreset(a: ChallengeRules, b: ChallengeRules): boolean 
     a.validChallengerBurn === b.validChallengerBurn &&
     a.validChallengedPts === b.validChallengedPts &&
     a.invalidChallengerPts === b.invalidChallengerPts &&
-    a.invalidChallengedPts === b.invalidChallengedPts
+    a.invalidChallengedPts === b.invalidChallengedPts &&
+    Boolean(a.validChallengerPerWord) === Boolean(b.validChallengerPerWord) &&
+    Boolean(a.validChallengedPerWord) === Boolean(b.validChallengedPerWord) &&
+    Boolean(a.invalidChallengerPerWord) === Boolean(b.invalidChallengerPerWord) &&
+    Boolean(a.invalidChallengedPerWord) === Boolean(b.invalidChallengedPerWord)
   );
 }
 
@@ -114,6 +134,10 @@ export function normalizeChallengeRules(raw?: Partial<ChallengeRules>): Challeng
     validChallengedPts: clampInt(raw?.validChallengedPts, -99, 99, 0),
     invalidChallengerPts: clampInt(raw?.invalidChallengerPts, -99, 99, 0),
     invalidChallengedPts: clampInt(raw?.invalidChallengedPts, -99, 99, 0),
+    validChallengerPerWord: Boolean(raw?.validChallengerPerWord),
+    validChallengedPerWord: Boolean(raw?.validChallengedPerWord),
+    invalidChallengerPerWord: Boolean(raw?.invalidChallengerPerWord),
+    invalidChallengedPerWord: Boolean(raw?.invalidChallengedPerWord),
   };
 }
 

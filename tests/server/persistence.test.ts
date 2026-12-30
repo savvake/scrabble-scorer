@@ -212,6 +212,7 @@ describe('SPEC 9.5 Server Restart Event-Log Recovery', () => {
       mode: 'fixed',
       seconds: 30,
       penaltyPerMinute: 10,
+      maxOvertimeSeconds: 300,
     });
 
     const resumedWait = waitForState(r1, (s) => s.game?.status === 'in_progress');

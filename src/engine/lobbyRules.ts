@@ -57,7 +57,12 @@ const DEFAULT_SECONDS_BY_MODE: Record<TimerMode, number> = {none: 0, chess: 900,
 
 export function setTimerMode(t: TimerSettings, mode: TimerMode): TimerSettings {
   if (mode === t.mode) return t;
-  return {...t, mode, seconds: DEFAULT_SECONDS_BY_MODE[mode]};
+  return {
+    ...t,
+    mode,
+    seconds: DEFAULT_SECONDS_BY_MODE[mode],
+    maxOvertimeSeconds: t.maxOvertimeSeconds ?? 300,
+  };
 }
 
 export function setTimerSeconds(t: TimerSettings, draft: string): TimerSettings {
@@ -68,6 +73,17 @@ export function setPenalty(t: TimerSettings, draft: string): TimerSettings {
   return {
     ...t,
     penaltyPerMinute: parseDraftNumber(draft, LIMITS.penaltyPerMinute, t.penaltyPerMinute),
+  };
+}
+
+export function setMaxOvertimeSeconds(t: TimerSettings, draft: string): TimerSettings {
+  return {
+    ...t,
+    maxOvertimeSeconds: parseDraftNumber(
+      draft,
+      LIMITS.maxOvertimeSeconds,
+      t.maxOvertimeSeconds ?? 300,
+    ),
   };
 }
 
@@ -189,10 +205,24 @@ export function setRule<K extends keyof ChallengeRules>(
   return coherent({...c, rules: {...c.rules, [key]: value} as ChallengeRules});
 }
 
-export type ChallengePointKey = Exclude<keyof ChallengeRules, 'validChallengerBurn'>;
+export type ChallengePointKey =
+  | 'validChallengerPts'
+  | 'validChallengedPts'
+  | 'invalidChallengerPts'
+  | 'invalidChallengedPts';
+
+export type ChallengePerWordKey =
+  | 'validChallengerPerWord'
+  | 'validChallengedPerWord'
+  | 'invalidChallengerPerWord'
+  | 'invalidChallengedPerWord';
 
 export function setRulePoints(c: Challenge, key: ChallengePointKey, draft: string): Challenge {
   return setRule(c, key, parseDraftNumber(draft, LIMITS.challengePoints, c.rules[key], 'trunc'));
+}
+
+export function toggleRulePerWord(c: Challenge, key: ChallengePerWordKey): Challenge {
+  return setRule(c, key, !c.rules[key]);
 }
 
 export function setWindowSeconds(c: Challenge, draft: string): Challenge {

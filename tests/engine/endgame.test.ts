@@ -48,4 +48,25 @@ describe('SPEC 5.10 Endgame Scoring', () => {
     });
     expect(validateLeftoverSymbols(['$'], BUILTIN_ENGLISH_SET).ok).toBe(false);
   });
+
+  it('ranks non-forfeited players above forfeited players regardless of raw score, preserving ties within tiers', () => {
+    const players4: PlayerInfo[] = [
+      ...PLAYERS,
+      {id: 'd', memberId: 'm4', name: 'D', color: '#444'},
+    ];
+    const {ranking} = computeEndgameRanking(
+      {a: 400, b: 200, c: 200, d: 350},
+      players4,
+      BUILTIN_ENGLISH_SET,
+      {a: [], b: [], c: [], d: []},
+      undefined,
+      ['a', 'd'],
+    );
+    expect(ranking.map((r) => ({id: r.playerId, score: r.score, rank: r.rank, forfeited: r.forfeited}))).toEqual([
+      {id: 'b', score: 200, rank: 1, forfeited: false},
+      {id: 'c', score: 200, rank: 1, forfeited: false},
+      {id: 'a', score: 400, rank: 3, forfeited: true},
+      {id: 'd', score: 350, rank: 4, forfeited: true},
+    ]);
+  });
 });

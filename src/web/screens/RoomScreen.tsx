@@ -99,7 +99,13 @@ export const RoomScreen: React.FC = () => {
             ...(wordIndices ? {wordIndices} : {}),
           })
         }
-        onResolveManualChallenge={(valid) => sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})}
+        onResolveManualChallenge={(valid, wordValids) =>
+          sendIntent({
+            type: 'RESOLVE_MANUAL_CHALLENGE',
+            valid,
+            ...(wordValids ? {wordValids} : {}),
+          })
+        }
       />
     );
   }
@@ -162,14 +168,21 @@ export const RoomScreen: React.FC = () => {
       onSubmitMove={(tiles) => sendIntent({type: 'PLAY_MOVE', tiles})}
       onPass={() => sendIntent({type: 'PASS'})}
       onExchange={(tileCount, symbols) => sendIntent({type: 'EXCHANGE', tileCount, symbols})}
-      onRaiseChallenge={(targetSeq, challengerId) =>
+      onRaiseChallenge={(targetSeq, challengerId, wordIndices) =>
         sendIntent({
           type: 'RAISE_CHALLENGE',
           ...(targetSeq !== undefined ? {targetSeq} : {}),
           ...(challengerId ? {challengerId} : {}),
+          ...(wordIndices ? {wordIndices} : {}),
         })
       }
-      onResolveManualChallenge={(valid) => sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})}
+      onResolveManualChallenge={(valid, wordValids) =>
+        sendIntent({
+          type: 'RESOLVE_MANUAL_CHALLENGE',
+          valid,
+          ...(wordValids ? {wordValids} : {}),
+        })
+      }
       onPause={() => sendIntent({type: 'PAUSE'})}
       onResume={() => sendIntent({type: 'RESUME'})}
       onUndo={() => sendIntent({type: 'UNDO'})}

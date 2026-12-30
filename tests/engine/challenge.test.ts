@@ -408,4 +408,175 @@ describe('Judge Off (manual) Pause adjudication and Final ("Out of Tiles") Chall
     expect(state.board[7][7]).toBeNull();
     expect(finalizeCommand(state, 'm1', 5000).ok).toBe(false);
   });
+
+  it('judges only selected wordIndices and applies per-word mixed valid+invalid deltas', () => {
+    const events = startGame({
+      judgeMode: 'dictionary',
+      challengerScope: 'next_player',
+      rules: {
+        validChallengerPts: -5,
+        validChallengerBurn: false,
+        validChallengedPts: 4,
+        invalidChallengerPts: 10,
+        invalidChallengedPts: -3,
+        validChallengerPerWord: true,
+        validChallengedPerWord: true,
+        invalidChallengerPerWord: true,
+        invalidChallengedPerWord: true,
+      },
+    });
+    let state = foldEvents(events)!;
+
+    // p1 plays HELLO at row 7 (cols 3..7)
+    const m1 = playMoveCommand(state, 'p1', HELLO_TILES, 'm1', 2000);
+    if (!m1.ok) throw new Error(m1.message);
+    events.push(m1.event);
+    state = foldEvents(events)!;
+
+    // p2 plays a move forming 2 words: 'AA' vertically at (6,7)-(7,7)? Let's play at (8,4)-(8,5) parallel to HELLO:
+    // Actually play E at (8,3) under H -> 'HE' and A at (8,4) under E -> 'EA' and across 'EA' (3 words: EA, HE, EA)
+    // Simpler: play single tile 'S' at (7,8) -> 'HELLOS', plus at (8,8) 'O' -> forms 'HELLOS'?? No, tiles must be in line:
+    // Play (8,3)='I' (forms HI), (8,4)='N' (forms EN), across 'IN'. So words = ['IN', 'HI', 'EN'].
+    const m2 = playMoveCommand(
+      state,
+      'p2',
+      [
+        {r: 8, c: 3, symbol: 'I', blank: false},
+        {r: 8, c: 4, symbol: 'N', blank: false},
+      ],
+      'm2',
+      3000,
+    );
+    if (!m2.ok) throw new Error(m2.message);
+    expect(m2.event.words.map((w) => w.text)).toEqual(['IN', 'HI', 'EN']);
+    events.push(m2.event);
+    state = foldEvents(events)!;
+
+    // Dictionary contains IN and HI, but NOT EN.
+    // Challenge only [0, 1] ('IN', 'HI') -> all selected valid!
+    // validCount=2, invalidCount=0 -> challengerDelta = 2 * -5 = -10, challengedDelta = 2 * 4 = +8
+    const validOnly = raiseChallengeCommand(state, 'p3', 'm3', 4000, {
+      wordIndices: [0, 1],
+      dictionaryWords: new Set(['IN', 'HI']),
+    });
+    if (!validOnly.ok) throw new Error(validOnly.message);
+    expect(validOnly.event.type).toBe('CHALLENGE_RESOLVED');
+    if (validOnly.event.type === 'CHALLENGE_RESOLVED') {
+      expect(validOnly.event.succeeded).toBe(false);
+      expect(validOnly.event.wordResults).toEqual([
+        {text: 'IN', valid: true},
+        {text: 'HI', valid: true},
+      ]);
+      expect(validOnly.event.challengerDelta).toBe(-10);
+      expect(validOnly.event.challengedDelta).toBe(8);
+    }
+
+    // Now challenge [0, 1, 2] ('IN', 'HI', 'EN') -> 2 valid, 1 invalid -> move voided (succeeded=true)!
+    // challengerDelta = (2 * -5) + (1 * 10) = 0
+    // challengedDelta = (2 * 4) + (1 * -3) = +5
+    const mixed = raiseChallengeCommand(state, 'p3', 'm3', 4500, {
+      wordIndices: [0, 1, 2],
+      dictionaryWords: new Set(['IN', 'HI']),
+    });
+    if (!mixed.ok) throw new Error(mixed.message);
+    expect(mixed.event.type).toBe('CHALLENGE_RESOLVED');
+    if (mixed.event.type === 'CHALLENGE_RESOLVED') {
+      expect(mixed.event.succeeded).toBe(true);
+      expect(mixed.event.wordResults).toEqual([
+        {text: 'IN', valid: true},
+        {text: 'HI', valid: true},
+        {text: 'EN', valid: false},
+      ]);
+      expect(mixed.event.challengerDelta).toBe(0);
+      expect(mixed.event.challengedDelta).toBe(5);
+    }
+  });
+
+  it('supports per-word Host manual rulings (wordValids) with mixed valid/invalid deltas', () => {
+    const events = startGame({
+      judgeMode: 'manual',
+      challengerScope: 'next_player',
+      rules: {
+        validChallengerPts: -2,
+        validChallengerBurn: false,
+        validChallengedPts: 3,
+        invalidChallengerPts: 5,
+        invalidChallengedPts: -4,
+        validChallengerPerWord: true,
+        validChallengedPerWord: false,
+        invalidChallengerPerWord: true,
+        invalidChallengedPerWord: true,
+      },
+    });
+    let state = foldEvents(events)!;
+
+    const m1 = playMoveCommand(state, 'p1', HELLO_TILES, 'm1', 2000);
+    if (!m1.ok) throw new Error(m1.message);
+    events.push(m1.event);
+    state = foldEvents(events)!;
+
+    const m2 = playMoveCommand(
+      state,
+      'p2',
+      [
+        {r: 8, c: 3, symbol: 'I', blank: false},
+        {r: 8, c: 4, symbol: 'N', blank: false},
+      ],
+      'm2',
+      3000,
+    );
+    if (!m2.ok) throw new Error(m2.message);
+    events.push(m2.event);
+    state = foldEvents(events)!;
+
+    const raised = raiseChallengeCommand(state, 'p3', 'm3', 4000, {wordIndices: [0, 2]});
+    if (!raised.ok) throw new Error(raised.message);
+    events.push(raised.event);
+    state = foldEvents(events)!;
+
+    // Host marks word 0 ('IN') valid, word 2 ('EN') invalid -> mixed verdict:
+    // validCount=1, invalidCount=1, succeeded=true
+    // challengerDelta: validChallengerPerWord=true (1 * -2 = -2) + invalidChallengerPerWord=true (1 * 5 = +5) => +3
+    // challengedDelta: validChallengedPerWord=false (!succeeded ? 3 : 0 => 0) + invalidChallengedPerWord=true (1 * -4 = -4) => -4
+    const resolved = resolveManualChallengeCommand(state, false, 'm1', 5000, undefined, [
+      true,
+      false,
+    ]);
+    if (!resolved.ok) throw new Error(resolved.message);
+    expect(resolved.event.type).toBe('CHALLENGE_RESOLVED');
+    if (resolved.event.type === 'CHALLENGE_RESOLVED') {
+      expect(resolved.event.succeeded).toBe(true);
+      expect(resolved.event.wordResults).toEqual([
+        {text: 'IN', valid: true},
+        {text: 'EN', valid: false},
+      ]);
+      expect(resolved.event.challengerDelta).toBe(3);
+      expect(resolved.event.challengedDelta).toBe(-4);
+    }
+  });
+
+  it('validates selected challenge wordIndices bounds and duplicates', () => {
+    const events = startGame({judgeMode: 'manual'});
+    let state = foldEvents(events)!;
+
+    const move = playMoveCommand(state, 'p1', HELLO_TILES, 'm1', 2000);
+    if (!move.ok) throw new Error(move.message);
+    events.push(move.event);
+    state = foldEvents(events)!;
+
+    const invalidSelections = [[], [0, 0], [-1], [1], [0.5]];
+    for (const wordIndices of invalidSelections) {
+      const result = raiseChallengeCommand(state, 'p2', 'm2', 3000, {wordIndices});
+      expect(result.ok).toBe(false);
+    }
+
+    const valid = raiseChallengeCommand(state, 'p2', 'm2', 3000, {wordIndices: [0]});
+    expect(valid.ok).toBe(true);
+    if (!valid.ok || valid.event.type !== 'CHALLENGE_RAISED') return;
+    expect(valid.event.wordIndices).toEqual([0]);
+
+    const challengedState = foldEvents([...events, valid.event])!;
+    expect(challengedState.pendingChallenge?.words).toHaveLength(1);
+    expect(challengedState.pendingChallenge?.words[0]?.text).toBe('HELLO');
+  });
 });

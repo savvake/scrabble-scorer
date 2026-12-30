@@ -402,44 +402,132 @@ describe('SPEC 15 Dictionaries REST API & Server Challenge Flow', () => {
     expect(afterGood.game?.challengeWindow).toBeNull();
   });
 
-  it('validates selected challenge word indices', () => {
-    const events = startGame({judgeMode: 'manual'});
-    let state = foldEvents(events)!;
-
-    const move = playMoveCommand(state, 'p1', HELLO_TILES, 'm1', 2000);
-    if (!move.ok) throw new Error(move.message);
-    events.push(move.event);
-    state = foldEvents(events)!;
-
-    const invalidSelections = [
-      [],
-      [0, 0],
-      [-1],
-      [1],
-      [0.5],
-    ];
-
-    for (const wordIndices of invalidSelections) {
-      const result = raiseChallengeCommand(state, 'p2', 'm2', 3000, {
-        wordIndices,
-      });
-      expect(result.ok).toBe(false);
-    }
-
-    const valid = raiseChallengeCommand(state, 'p2', 'm2', 3000, {
-      wordIndices: [0],
+  it('supports per-word wordIndices & mixed wordValids host rulings over Socket.IO and enforces overtime forfeit auto-finalize', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'scrabble-patch1-srv-'));
+    const dbFile = path.join(tmpDir, 'db.sqlite');
+    const inst = await bootServer(dbFile);
+    cleanups.push(async () => {
+      await inst.server.close();
+      fs.rmSync(tmpDir, {recursive: true, force: true});
     });
 
-    expect(valid.ok).toBe(true);
-    if (!valid.ok) return;
+    const hostSock = await connectClient(inst.url);
+    const p2Sock = await connectClient(inst.url);
 
-    expect(valid.event.type).toBe('CHALLENGE_RAISED');
-    if (valid.event.type !== 'CHALLENGE_RAISED') return;
+    const createRes = await emitIntent<{roomCode: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'Alice',
+      playing: true,
+    });
+    expect(createRes.ok).toBe(true);
+    const roomCode = createRes.ok ? createRes.data!.roomCode : '';
+    await emitIntent(p2Sock, {type: 'JOIN_ROOM', code: roomCode, name: 'Bob', role: 'player'});
 
-    expect(valid.event.wordIndices).toEqual([0]);
+    const updRes = await emitIntent(hostSock, {
+      type: 'UPDATE_SETTINGS',
+      tileSetId: 'builtin-en-100',
+      timer: {mode: 'fixed', seconds: 30, penaltyPerMinute: 10, maxOvertimeSeconds: 60},
+      scorelessTurnLimit: 6,
+      distributionMode: 'off',
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: true,
+        challengerScope: 'any_opponent',
+        windowMode: 'action',
+        judgeMode: 'manual',
+        preset: 'custom',
+        rules: {
+          validChallengerPts: -2,
+          validChallengerBurn: false,
+          validChallengedPts: 3,
+          invalidChallengerPts: 5,
+          invalidChallengedPts: -4,
+          validChallengerPerWord: true,
+          validChallengedPerWord: false,
+          invalidChallengerPerWord: true,
+          invalidChallengedPerWord: true,
+        },
+      },
+    });
+    expect(updRes.ok).toBe(true);
 
-    const challengedState = foldEvents([...events, valid.event])!;
-    expect(challengedState.pendingChallenge?.words).toHaveLength(1);
-    expect(challengedState.pendingChallenge?.words[0]?.text).toBe('HELLO');
+    const waitStart = waitForState(hostSock, (s) => s.game?.status === 'in_progress');
+    expect((await emitIntent(hostSock, {type: 'START_GAME', firstPlayerIndex: 0})).ok).toBe(true);
+    await waitStart;
+
+    // Alice plays QI at (7,7)-(7,8)
+    expect(
+      (
+        await emitIntent(hostSock, {
+          type: 'PLAY_MOVE',
+          tiles: [
+            {r: 7, c: 7, symbol: 'Q', blank: false},
+            {r: 7, c: 8, symbol: 'I', blank: false},
+          ],
+        })
+      ).ok,
+    ).toBe(true);
+
+    // Bob plays parallel IN at (8,7)-(8,8) forming IN, Q? wait: (7,7)=Q, (7,8)=I -> (8,7)=A (QA), (8,8)=T (IT), across AT => words ['AT', 'QA', 'IT']
+    const waitBobMove = waitForState(hostSock, (s) => s.game?.challengeWindow?.targetSeq === 3);
+    expect(
+      (
+        await emitIntent(p2Sock, {
+          type: 'PLAY_MOVE',
+          tiles: [
+            {r: 8, c: 7, symbol: 'A', blank: false},
+            {r: 8, c: 8, symbol: 'T', blank: false},
+          ],
+        })
+      ).ok,
+    ).toBe(true);
+    const afterBob = await waitBobMove;
+    expect(afterBob.game?.challengeWindow?.words.map((w) => w.text)).toEqual(['AT', 'QA', 'IT']);
+
+    // Empty or out-of-bounds wordIndices rejected
+    const badChal = await emitIntent(hostSock, {type: 'RAISE_CHALLENGE', wordIndices: []});
+    expect(badChal.ok).toBe(false);
+    const oobChal = await emitIntent(hostSock, {type: 'RAISE_CHALLENGE', wordIndices: [5]});
+    expect(oobChal.ok).toBe(false);
+
+    // Alice challenges subset [0, 1] ('AT', 'QA')
+    const waitPending = waitForState(hostSock, (s) => Boolean(s.game?.pendingChallenge));
+    const chalRes = await emitIntent(hostSock, {type: 'RAISE_CHALLENGE', wordIndices: [0, 1]});
+    expect(chalRes.ok).toBe(true);
+    const pendingSnap = await waitPending;
+    expect(pendingSnap.game?.pendingChallenge?.words.map((w) => w.text)).toEqual(['AT', 'QA']);
+
+    // Host resolves mixed: AT valid, QA invalid -> validCount=1, invalidCount=1, succeeded=true
+    // Alice (challenger) delta: 1*-2 + 1*5 = +3; Bob (challenged) delta: 0 + 1*-4 = -4
+    const waitResolved = waitForState(
+      hostSock,
+      (s) => s.game?.status === 'in_progress' && s.game?.lastChallengeOutcome !== null,
+    );
+    const resolveRes = await emitIntent(hostSock, {
+      type: 'RESOLVE_MANUAL_CHALLENGE',
+      valid: false,
+      wordValids: [true, false],
+    });
+    expect(resolveRes.ok).toBe(true);
+    const resolvedSnap = await waitResolved;
+    expect(resolvedSnap.game?.lastChallengeOutcome?.succeeded).toBe(true);
+    expect(resolvedSnap.game?.lastChallengeOutcome?.challengerDelta).toBe(3);
+    expect(resolvedSnap.game?.lastChallengeOutcome?.challengedDelta).toBe(-4);
+
+    // Advance time past active player's fixed 30s + maxOvertimeSeconds 60s deadline (95s later)
+    // In a 2-player game, forfeiting active player leaves 1 active player -> auto-finalizes!
+    const changed = inst.server.roomManager.checkOvertimeForfeits(Date.now() + 95_000);
+    expect(changed).toContain(roomCode);
+    const finalSnap = inst.server.roomManager.getSnapshotForMember(
+      roomCode,
+      createRes.ok ? (createRes.data as {memberId?: string}).memberId ?? '' : '',
+    );
+    expect(finalSnap?.game?.status).toBe('finished');
+    expect(finalSnap?.game?.forfeitedPlayerIds?.length).toBe(1);
+    const forfeitedId = finalSnap!.game!.forfeitedPlayerIds![0]!;
+    const winner = finalSnap!.game!.result?.ranking.find((r) => r.rank === 1);
+    const loser = finalSnap!.game!.result?.ranking.find((r) => r.playerId === forfeitedId);
+    expect(winner?.playerId).not.toBe(forfeitedId);
+    expect(loser?.forfeited).toBe(true);
   });
 });

@@ -599,7 +599,9 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(within(picker).getByRole('button', {name: /Cara/})).toBeInTheDocument();
 
     fireEvent.click(within(picker).getByRole('button', {name: /Cara/}));
-    expect(onRaiseChallenge).toHaveBeenCalledWith(withWindow.challengeWindow!.targetSeq, 'p3');
+    expect(onRaiseChallenge).toHaveBeenCalledWith(withWindow.challengeWindow!.targetSeq, 'p3', [
+      0,
+    ]);
 
     // When countdown reaches 0, Challenge button disappears and NoticeSlot falls through to Tier 7 scored event
     const expiredGame: GameState = {
@@ -815,8 +817,8 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     );
     const modal = screen.getByRole('dialog', {name: STRINGS.play.manualChallengeModalTitle});
     expect(within(modal).getByText('QI')).toBeInTheDocument();
-    fireEvent.click(within(modal).getByRole('button', {name: STRINGS.play.manualChallengeReject}));
-    expect(onResolve).toHaveBeenCalledWith(false);
+    fireEvent.click(within(modal).getByRole('button', {name: /All Words Invalid/i}));
+    expect(onResolve).toHaveBeenCalledWith(false, [false]);
   });
 
   it('EndingView: exposes Challenge Final Move button without opening removed Verdict modal', () => {
@@ -844,7 +846,9 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
       name: new RegExp(STRINGS.play.challengeFinalMoveButton),
     });
     fireEvent.click(btn);
-    expect(onRaiseChallenge).toHaveBeenCalledWith(inEnding.challengeWindow!.targetSeq, 'p2');
+    const endingPicker = screen.getByRole('dialog', {name: STRINGS.play.challengePickerTitle});
+    fireEvent.click(within(endingPicker).getByRole('button', {name: /Bob/}));
+    expect(onRaiseChallenge).toHaveBeenCalledWith(inEnding.challengeWindow!.targetSeq, 'p2', [0]);
 
     // Simulate resolved challenge outcome during ending — Verdict modal stays removed
     const resolvedInEnding = applyOutcome(
@@ -1092,5 +1096,72 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     render(<LobbyScreen adapter={adapter} />);
     await waitFor(() => expect(srvSpy).toHaveBeenCalled());
     expect(screen.queryByText(/Offline Only Custom/)).not.toBeInTheDocument();
+  });
+
+  it('ChallengeControls: toggles individual words Valid/Invalid in Host manual ruling modal and submits wordValids', () => {
+    const startMs = 1_700_000_000_000;
+    const base = makeChallengeGame({
+      startMs,
+      challenge: {
+        ...DEFAULT_CHALLENGE_SETTINGS,
+        enabled: true,
+        judgeMode: 'manual',
+        rules: {
+          ...CHALLENGE_PRESET_RULES.double,
+          validChallengerPerWord: true,
+          invalidChallengedPerWord: true,
+        },
+      },
+    }).game;
+
+    const multiWordGame: GameState = {
+      ...base,
+      status: 'paused',
+      pendingChallenge: {
+        targetSeq: 2,
+        challengerId: 'p2',
+        challengedPlayerId: 'p1',
+        words: [
+          {text: 'QI', cells: [], score: 11},
+          {text: 'ZA', cells: [], score: 11},
+        ],
+        raisedAtMs: startMs + 3000,
+        preChallengeStatus: 'in_progress',
+      },
+    };
+
+    const onResolve = vi.fn();
+    render(
+      <GameWorkspace
+        game={multiWordGame}
+        myMemberId="m1"
+        myRole="player"
+        isHost
+        clockOffsetMs={0}
+        onSubmitMove={vi.fn()}
+        onPass={vi.fn()}
+        onExchange={vi.fn()}
+        onResolveManualChallenge={onResolve}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onUndo={vi.fn()}
+        onSkipTurn={vi.fn()}
+        onAdjustScore={vi.fn()}
+        onEndGame={vi.fn()}
+      />,
+    );
+
+    const modal = screen.getByRole('dialog', {name: STRINGS.play.manualChallengeModalTitle});
+    expect(within(modal).getByText('QI')).toBeInTheDocument();
+    expect(within(modal).getByText('ZA')).toBeInTheDocument();
+    expect(within(modal).getAllByText(/\/word/).length).toBe(2);
+
+    const invalidButtons = within(modal).getAllByRole('button', {name: 'Invalid'});
+    fireEvent.click(invalidButtons[1]!);
+
+    fireEvent.click(
+      within(modal).getByRole('button', {name: /Confirm Ruling \(1 Valid, 1 Invalid\)/}),
+    );
+    expect(onResolve).toHaveBeenCalledWith(false, [true, false]);
   });
 });

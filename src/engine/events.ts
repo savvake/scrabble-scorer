@@ -1,4 +1,6 @@
 import type {
+  ChallengeRules,
+  ChallengeWordResult,
   GameEvent,
   GameSettings,
   GameState,
@@ -785,6 +787,7 @@ export function finalizeCommand(
     state.settings.tileSet,
     state.ending.leftovers,
     state.ending.finisherId,
+    state.forfeitedPlayerIds,
   );
 
   const adjustments = state.players.map((player) => {
@@ -854,6 +857,40 @@ function buildAutoRetractBagOrder(
   }
   const nextBagOrder = shuffleWithRng([...(state.bag ?? []), ...returnedToBag], rng);
   return {ok: true, nextBagOrder};
+}
+
+export function computeChallengeDeltas(
+  rules: ChallengeRules,
+  validCount: number,
+  invalidCount: number,
+  succeeded: boolean,
+): {challengerDelta: number; challengedDelta: number} {
+  const challengerValid = rules.validChallengerPerWord
+    ? validCount * rules.validChallengerPts
+    : !succeeded
+      ? rules.validChallengerPts
+      : 0;
+  const challengerInvalid = rules.invalidChallengerPerWord
+    ? invalidCount * rules.invalidChallengerPts
+    : succeeded
+      ? rules.invalidChallengerPts
+      : 0;
+
+  const challengedValid = rules.validChallengedPerWord
+    ? validCount * rules.validChallengedPts
+    : !succeeded
+      ? rules.validChallengedPts
+      : 0;
+  const challengedInvalid = rules.invalidChallengedPerWord
+    ? invalidCount * rules.invalidChallengedPts
+    : succeeded
+      ? rules.invalidChallengedPts
+      : 0;
+
+  return {
+    challengerDelta: challengerValid + challengerInvalid,
+    challengedDelta: challengedValid + challengedInvalid,
+  };
 }
 
 export function raiseChallengeCommand(
@@ -965,14 +1002,21 @@ export function raiseChallengeCommand(
     };
   }
 
+  const challengedWords = wordIndices.map((index) => targetMove.words[index]!);
   const evalRes = evaluateWordsAgainstSet(
-    targetMove.words,
+    challengedWords,
     options.dictionaryWords,
     state.settings.tileSet.locale,
   );
-  const succeeded = evalRes.succeeded;
-  const challengerDelta = succeeded ? cfg.rules.invalidChallengerPts : cfg.rules.validChallengerPts;
-  const challengedDelta = succeeded ? cfg.rules.invalidChallengedPts : cfg.rules.validChallengedPts;
+  const validCount = evalRes.wordResults.filter((r) => r.valid).length;
+  const invalidCount = evalRes.wordResults.filter((r) => !r.valid).length;
+  const succeeded = invalidCount > 0;
+  const {challengerDelta, challengedDelta} = computeChallengeDeltas(
+    cfg.rules,
+    validCount,
+    invalidCount,
+    succeeded,
+  );
   const challengerTurnBurned = !succeeded && cfg.rules.validChallengerBurn;
 
   let nextBagOrder: string[] | undefined;
@@ -1028,6 +1072,7 @@ export function resolveManualChallengeCommand(
   byMemberId: MemberId,
   nowMs: number,
   rng?: RngFn,
+  wordValids?: boolean[],
 ): CommandOutcome {
   const cfg = state.settings.challenge
     ? normalizeChallengeSettings(state.settings.challenge)
@@ -1048,9 +1093,20 @@ export function resolveManualChallengeCommand(
     return {ok: false, code: 'BAD_REQUEST', message: 'Challenged move could not be found.'};
   }
 
-  const succeeded = !valid;
-  const challengerDelta = succeeded ? cfg.rules.invalidChallengerPts : cfg.rules.validChallengerPts;
-  const challengedDelta = succeeded ? cfg.rules.invalidChallengedPts : cfg.rules.validChallengedPts;
+  const wordResults: ChallengeWordResult[] = pending.words.map((w, idx) => ({
+    text: w.text,
+    valid: wordValids && wordValids[idx] !== undefined ? wordValids[idx]! : valid,
+  }));
+  const validCount = wordResults.filter((r) => r.valid).length;
+  const invalidCount = wordResults.filter((r) => !r.valid).length;
+  const succeeded = invalidCount > 0;
+
+  const {challengerDelta, challengedDelta} = computeChallengeDeltas(
+    cfg.rules,
+    validCount,
+    invalidCount,
+    succeeded,
+  );
   const challengerTurnBurned = !succeeded && cfg.rules.validChallengerBurn;
 
   let nextBagOrder: string[] | undefined;
@@ -1089,7 +1145,7 @@ export function resolveManualChallengeCommand(
       challengerId: pending.challengerId,
       challengedPlayerId: pending.challengedPlayerId,
       mode: 'manual',
-      wordResults: pending.words.map((w) => ({text: w.text, valid})),
+      wordResults,
       succeeded,
       challengerDelta,
       challengedDelta,

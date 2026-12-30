@@ -9,6 +9,7 @@ import {RoomManager, type SocketSession} from './rooms.ts';
 export interface SocketServerHandle {
   io: SocketIOServer;
   emitRoomClosed: (roomCode: string, reason?: string) => void;
+  close?: () => void;
 }
 
 export function attachSocketServer(
@@ -172,5 +173,19 @@ export function attachSocketServer(
     });
   });
 
-  return {io, emitRoomClosed};
+  const forfeitInterval = setInterval(() => {
+    const updatedCodes = roomManager.checkOvertimeForfeits();
+    for (const code of updatedCodes) {
+      broadcastRoomState(code);
+    }
+  }, 1000);
+  forfeitInterval.unref();
+
+  return {
+    io,
+    emitRoomClosed,
+    close: () => {
+      clearInterval(forfeitInterval);
+    },
+  };
 }

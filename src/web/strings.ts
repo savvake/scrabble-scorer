@@ -80,6 +80,8 @@ export const STRINGS = {
     timerFixed: 'Fixed time per turn',
     secondsLabel: 'Time (seconds)',
     penaltyLabel: 'Overtime penalty (pts / started min)',
+    maxOvertimeLabel: 'Max overtime forfeit (s, 0 = off)',
+    perWordLabel: 'Per word',
     scorelessLabel: 'Scoreless-turn warning limit (0 = off)',
     distributionLabel: 'Tile Distribution Mode',
     distributionOff: 'Manual',

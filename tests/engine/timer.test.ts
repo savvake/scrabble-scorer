@@ -5,6 +5,7 @@ import {
   getAllowedSeconds,
   getElapsedSeconds,
   getProjectedPenalty,
+  hasHitOvertimeDeadline,
 } from '../../src/engine/timer.ts';
 import type {PlayerInfo, TimerSettings} from '../../src/engine/types.ts';
 
@@ -91,5 +92,41 @@ describe('SPEC 6.1 Timer Math', () => {
     expect(res2.penalty).toBe(10);
     expect(getAllowedSeconds(res2.nextClock, 'p2', timer)).toBe(60);
     expect(res2.nextClock.fixedOverrides).toBeUndefined();
+  });
+
+  it('hasHitOvertimeDeadline detects deadline in chess/fixed, respects disabled (0) and none mode', () => {
+    const t0 = 1_000_000;
+    const chessTimer: TimerSettings = {
+      mode: 'chess',
+      seconds: 60,
+      penaltyPerMinute: 10,
+      maxOvertimeSeconds: 300,
+    };
+    const chessClock = createInitialClock(PLAYERS, chessTimer, t0);
+    // 60s bank + 299s overtime = 359s -> not hit
+    expect(hasHitOvertimeDeadline(chessClock, 'p1', chessTimer, t0 + 359_000)).toBe(false);
+    // 60s bank + 300s overtime = 360s -> hit
+    expect(hasHitOvertimeDeadline(chessClock, 'p1', chessTimer, t0 + 360_000)).toBe(true);
+
+    const disabledTimer: TimerSettings = {...chessTimer, maxOvertimeSeconds: 0};
+    expect(hasHitOvertimeDeadline(chessClock, 'p1', disabledTimer, t0 + 1_000_000)).toBe(false);
+
+    const noneTimer: TimerSettings = {
+      mode: 'none',
+      seconds: 0,
+      penaltyPerMinute: 0,
+      maxOvertimeSeconds: 300,
+    };
+    expect(hasHitOvertimeDeadline(chessClock, 'p1', noneTimer, t0 + 1_000_000)).toBe(false);
+
+    const fixedTimer: TimerSettings = {
+      mode: 'fixed',
+      seconds: 30,
+      penaltyPerMinute: 5,
+      maxOvertimeSeconds: 60,
+    };
+    const fixedClock = createInitialClock(PLAYERS, fixedTimer, t0);
+    expect(hasHitOvertimeDeadline(fixedClock, 'p1', fixedTimer, t0 + 89_000)).toBe(false);
+    expect(hasHitOvertimeDeadline(fixedClock, 'p1', fixedTimer, t0 + 90_000)).toBe(true);
   });
 });

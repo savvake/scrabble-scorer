@@ -1,4 +1,4 @@
-import React, {useMemo, useState, useEffect} from 'react';
+import React, {useMemo, useState} from 'react';
 import {CheckCircle2, ShieldAlert, XCircle} from 'lucide-react';
 import {getEligibleChallengerIds, normalizeChallengeSettings} from '../../engine/dictionary.ts';
 import {getChallengeRemainingSeconds} from '../../engine/notice.ts';
@@ -39,7 +39,7 @@ interface ChallengeModalsProps {
   eligibleChallengers: PlayerInfo[];
   onClosePicker: () => void;
   onConfirmChallenger: (challengerId: PlayerId, wordIndices: number[]) => void;
-  onResolveManualChallenge?: (valid: boolean) => unknown;
+  onResolveManualChallenge?: (valid: boolean, wordValids?: boolean[]) => unknown;
 }
 
 export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
@@ -59,11 +59,11 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
   const showManualModal = Boolean(pending && isHost && onResolveManualChallenge);
   const cfg = normalizeChallengeSettings(game.settings.challenge);
 
-  const handleManualResolve = async (valid: boolean) => {
+  const handleManualResolve = async (valid: boolean, wordValids?: boolean[]) => {
     if (!onResolveManualChallenge || submitting) return;
     setSubmitting(true);
     try {
-      await onResolveManualChallenge(valid);
+      await onResolveManualChallenge(valid, wordValids);
     } finally {
       setSubmitting(false);
     }
@@ -71,19 +71,34 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
 
   const targetSeq = game.challengeWindow?.targetSeq;
 
-  const targetMove = game.events.find(
-    (event) => event.type === 'MOVE' && event.seq === targetSeq,
+  const targetMove = useMemo(
+    () => game.events.find((event) => event.type === 'MOVE' && event.seq === targetSeq),
+    [game.events, targetSeq],
   );
 
-  const challengeWords = targetMove?.type === 'MOVE' ? targetMove.words : [];
+  const challengeWords = useMemo(
+    () => (targetMove?.type === 'MOVE' ? targetMove.words : []),
+    [targetMove],
+  );
 
-  const [selectedWordIndices, setSelectedWordIndices] = useState<number[]>([]);
+  const [selectedWordIndices, setSelectedWordIndices] = useState<number[]>(() =>
+    challengeWords.map((_, index) => index),
+  );
+  const [lastTargetSeq, setLastTargetSeq] = useState<number | undefined>(targetSeq);
+  if (targetSeq !== lastTargetSeq) {
+    setLastTargetSeq(targetSeq);
+    setSelectedWordIndices(challengeWords.map((_, index) => index));
+  }
 
-  useEffect(() => {
-    if (pickerOpen) {
-      setSelectedWordIndices(challengeWords.map((_, index) => index));
-    }
-  }, [pickerOpen, targetSeq, challengeWords]);
+  const pendingWordsCount = pending?.words.length ?? 0;
+  const [lastPendingSeq, setLastPendingSeq] = useState<number | undefined>(pending?.targetSeq);
+  const [manualWordValids, setManualWordValids] = useState<boolean[]>(() =>
+    Array(pendingWordsCount).fill(true),
+  );
+  if (pending?.targetSeq !== lastPendingSeq) {
+    setLastPendingSeq(pending?.targetSeq);
+    setManualWordValids(Array(pendingWordsCount).fill(true));
+  }
 
   return (
     <>
@@ -199,18 +214,59 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
                 </strong>{' '}
                 (#{pending.targetSeq})
               </div>
-              <div className="pt-1">
-                <span className="font-semibold text-slate-600">Words Played: </span>
-                <span dir={dir} className="inline-flex flex-wrap gap-1.5 align-middle">
-                  {pending.words.map((w, idx) => (
-                    <span
-                      key={idx}
-                      className="rounded border border-amber-300 bg-[#FEF9E7] px-2 py-0.5 text-xs font-bold text-slate-950"
-                    >
-                      <bdi>{w.text}</bdi>
-                    </span>
-                  ))}
+              <div className="pt-1 flex flex-col gap-1.5">
+                <span className="font-semibold text-slate-600">
+                  Challenged Words (Host Ruling):
                 </span>
+                <div dir={dir} className="flex flex-col gap-2">
+                  {pending.words.map((w, idx) => {
+                    const isValid = manualWordValids[idx] ?? true;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2"
+                      >
+                        <bdi className="font-bold text-slate-900">{w.text}</bdi>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManualWordValids((prev) => {
+                                const next = [...prev];
+                                next[idx] = true;
+                                return next;
+                              });
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
+                              isValid
+                                ? 'bg-emerald-700 text-white shadow-xs'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
+                          >
+                            Valid
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManualWordValids((prev) => {
+                                const next = [...prev];
+                                next[idx] = false;
+                                return next;
+                              });
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
+                              !isValid
+                                ? 'bg-rose-700 text-white shadow-xs'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
+                          >
+                            Invalid
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -220,45 +276,68 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
                 {cfg.rules.validChallengerPts >= 0
                   ? `+${cfg.rules.validChallengerPts}`
                   : cfg.rules.validChallengerPts}{' '}
-                pts
+                pts{cfg.rules.validChallengerPerWord ? '/word' : ''}
                 {cfg.rules.validChallengerBurn ? ' + Turn Burn' : ''}; Challenged{' '}
                 {cfg.rules.validChallengedPts >= 0
                   ? `+${cfg.rules.validChallengedPts}`
                   : cfg.rules.validChallengedPts}{' '}
-                pts.
+                pts{cfg.rules.validChallengedPerWord ? '/word' : ''}.
               </div>
               <div>
                 <strong>If Invalid:</strong> Move void & lose turn; Challenged{' '}
                 {cfg.rules.invalidChallengedPts >= 0
                   ? `+${cfg.rules.invalidChallengedPts}`
                   : cfg.rules.invalidChallengedPts}{' '}
-                pts; Challenger{' '}
+                pts{cfg.rules.invalidChallengedPerWord ? '/word' : ''}; Challenger{' '}
                 {cfg.rules.invalidChallengerPts >= 0
                   ? `+${cfg.rules.invalidChallengerPts}`
                   : cfg.rules.invalidChallengerPts}{' '}
-                pts.
+                pts{cfg.rules.invalidChallengerPerWord ? '/word' : ''}.
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <div className="flex flex-col gap-2 pt-1">
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => void handleManualResolve(true)}
-                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                onClick={() => {
+                  const allValid = manualWordValids.every(Boolean);
+                  void handleManualResolve(allValid, manualWordValids);
+                }}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border-2 border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
               >
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {STRINGS.play.manualChallengeAccept}
+                Confirm Ruling ({manualWordValids.filter(Boolean).length} Valid,{' '}
+                {manualWordValids.filter((v) => !v).length} Invalid)
               </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleManualResolve(false)}
-                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-rose-950 bg-rose-700 px-4 text-sm font-bold text-white hover:bg-rose-800 disabled:opacity-50 cursor-pointer"
-              >
-                <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {STRINGS.play.manualChallengeReject}
-              </button>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    const valids = Array(pendingWordsCount).fill(true);
+                    setManualWordValids(valids);
+                    void handleManualResolve(true, valids);
+                  }}
+                  className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                >
+                  All Words Valid
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    const valids = Array(pendingWordsCount).fill(false);
+                    setManualWordValids(valids);
+                    void handleManualResolve(false, valids);
+                  }}
+                  className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                >
+                  <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  All Words Invalid
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -46,12 +46,14 @@ import {
   rulesModeOf,
   selectDictionary,
   setJudgeMode,
+  setMaxOvertimeSeconds,
   setPenalty,
   setScoreless,
   setRulesMode,
   setTimerMode,
   setTimerSeconds,
   setWindowSeconds,
+  toggleRulePerWord,
   type LobbyPresetId,
   type RulesMode,
 } from '../../engine/lobbyRules.ts';
@@ -1123,19 +1125,23 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   Atk:{' '}
                   <span className={currentChallenge.rules.invalidChallengerPts !== 0 ? 'text-green-600' : ''}>
                     {currentChallenge.rules.invalidChallengerPts > 0 ? '+' : ''}{currentChallenge.rules.invalidChallengerPts}
+                    {currentChallenge.rules.invalidChallengerPerWord ? '/w' : ''}
                   </span>
                   /
                   <span className={currentChallenge.rules.validChallengerPts !== 0 ? 'text-red-500' : ''}>
                     {currentChallenge.rules.validChallengerPts}
+                    {currentChallenge.rules.validChallengerPerWord ? '/w' : ''}
                   </span>
                   <br />
                     Def:{' '}
                   <span className={currentChallenge.rules.validChallengedPts !== 0 ? 'text-green-600' : ''}>
                     {currentChallenge.rules.validChallengedPts > 0 ? '+' : ''}{currentChallenge.rules.validChallengedPts}
+                    {currentChallenge.rules.validChallengedPerWord ? '/w' : ''}
                   </span>
                   /
                   <span className={currentChallenge.rules.invalidChallengedPts !== 0 ? 'text-red-500' : ''}>
                     {currentChallenge.rules.invalidChallengedPts}
+                    {currentChallenge.rules.invalidChallengedPerWord ? '/w' : ''}
                   </span>
                 </>
               ),
@@ -1497,6 +1503,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                     onCommit={(d) => commit({timer: setPenalty(lobbySettings.timer, d)})}
                   />
                 </Field>
+                <Field label={STRINGS.lobby.maxOvertimeLabel}>
+                  <DraftInput
+                    type="number"
+                    min={LIMITS.maxOvertimeSeconds.min}
+                    max={LIMITS.maxOvertimeSeconds.max}
+                    aria-label={STRINGS.lobby.maxOvertimeLabel}
+                    className={`${FIELD} tabular-nums`}
+                    value={String(lobbySettings.timer.maxOvertimeSeconds ?? 300)}
+                    disabled={readOnly}
+                    onCommit={(d) => commit({timer: setMaxOvertimeSeconds(lobbySettings.timer, d)})}
+                  />
+                </Field>
               </div>
             )}
           </Popup>
@@ -1594,52 +1612,79 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                   <div className="text-center text-red-700 font-semibold">LOSE</div>
 
                   {([
-                    ['Challenger', 'invalidChallengerPts', 'validChallengerPts'],
-                    ['Challenged', 'validChallengedPts', 'invalidChallengedPts'],
-                  ] as const).map(([rowLabel, winKey, loseKey]) => (
+                    [
+                      'Challenger',
+                      ['invalidChallengerPts', 'invalidChallengerPerWord'],
+                      ['validChallengerPts', 'validChallengerPerWord'],
+                    ],
+                    [
+                      'Challenged',
+                      ['validChallengedPts', 'validChallengedPerWord'],
+                      ['invalidChallengedPts', 'invalidChallengedPerWord'],
+                    ],
+                  ] as const).map(([rowLabel, [winKey, winPerWordKey], [loseKey, losePerWordKey]]) => (
                     <React.Fragment key={rowLabel}>
                       <div className="flex items-center text-sm">
                         {rowLabel}:
                       </div>
 
-                      {[winKey, loseKey].map((key) => {
-                        const isWinner = key === winKey;
+                      {[
+                        {key: winKey, perWordKey: winPerWordKey, isWinner: true},
+                        {key: loseKey, perWordKey: losePerWordKey, isWinner: false},
+                      ].map(({key, perWordKey, isWinner}) => {
                         const label = `${rowLabel} ${isWinner ? 'win' : 'lose'}`;
+                        const perWord = Boolean(currentChallenge.rules[perWordKey]);
 
                         return (
-                          <Field key={key} label="">
-                          <div className="relative">
-                          {(
-                            <span className={`absolute left-3 top-1/4 -translate-y-1/5 font-semibold ${!isWinner ? 'text-red-600' : 'text-emerald-600'}`}>
-                            {isWinner ? '+' : '-'}
-                            </span>
-                          )}
+                          <div key={key} className="flex flex-col gap-1">
+                            <Field label="">
+                              <div className="relative">
+                                <span
+                                  className={`absolute left-3 top-1/4 -translate-y-1/5 font-semibold ${!isWinner ? 'text-red-600' : 'text-emerald-600'}`}
+                                >
+                                  {isWinner ? '+' : '-'}
+                                </span>
 
-                          <DraftInput
-                          type="number"
-                          min={0}
-                          aria-label={label}
-                          className={`${FIELD} tabular-nums pl-7 text-red-600 font-semibold`}
-                          value={String(Math.abs(currentChallenge.rules[key]))}
-                          disabled={readOnly}
-                          onCommit={(d) => {
-                            if (d.trim() === '') return;
+                                <DraftInput
+                                  type="number"
+                                  min={0}
+                                  aria-label={label}
+                                  className={`${FIELD} tabular-nums pl-7 text-red-600 font-semibold`}
+                                  value={String(Math.abs(currentChallenge.rules[key]))}
+                                  disabled={readOnly}
+                                  onCommit={(d) => {
+                                    if (d.trim() === '') return;
 
-                            const points = Number(d);
-                            if (!Number.isSafeInteger(points) || points < 0) return;
+                                    const points = Number(d);
+                                    if (!Number.isSafeInteger(points) || points < 0) return;
 
-                            commit({
-                              challenge: patchChallenge(currentChallenge, {
-                                rules: {
-                                  ...currentChallenge.rules,
-                                  [key]: isWinner ? points : -points,
-                                },
-                              }),
-                            });
-                          }}
-                          />
+                                    commit({
+                                      challenge: patchChallenge(currentChallenge, {
+                                        rules: {
+                                          ...currentChallenge.rules,
+                                          [key]: isWinner ? points : -points,
+                                        },
+                                      }),
+                                    });
+                                  }}
+                                />
+                              </div>
+                            </Field>
+                            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={perWord}
+                                disabled={readOnly}
+                                aria-label={`${label} ${STRINGS.lobby.perWordLabel}`}
+                                onChange={() =>
+                                  commit({
+                                    challenge: toggleRulePerWord(currentChallenge, perWordKey),
+                                  })
+                                }
+                              />
+                              <span>{STRINGS.lobby.perWordLabel}</span>
+                            </label>
                           </div>
-                          </Field>
                         );
                       })}
                     </React.Fragment>

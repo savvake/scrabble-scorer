@@ -7,6 +7,18 @@
 
 ## Session log
 
+### 2026-12-30 Patch 1.0: Overtime Forfeit (`D25`), Per-Word Challenges (`CHAL-3`), Dev Server & `SPEC.md` Optimization (`FORFEIT-CHAL-1`)
+
+- Done:
+  - `SPEC.md` & `DECISIONS.md` (`FORFEIT-CHAL-1`): specified `maxOvertimeSeconds` (default `300s`, `0` disables), tick-based forfeit via non-undoable `ABANDON { forfeit: true }`, persistent `forfeitedPlayerIds`, forfeit-tier endgame ranking, immediate auto-finalize when `<= 1` active player remains, `wordIndices` selection, per-rule `*PerWord` point multipliers summing mixed valid/invalid counts via `computeChallengeDeltas`, and Host manual per-word `wordValids` toggles; fixed duplicate headers/broken TOC and reconciled `D5` / `CHAL-3` contracts for AI-agent and human readability.
+  - `src/engine/` (`dictionary.ts`, `events.ts`, `lobbyRules.ts`, `timer.ts`, `endgame.ts`, `reducer.ts`, `types.ts`): implemented `hasHitOvertimeDeadline`, forfeit ranking tier in `computeEndgameRanking`, `computeChallengeDeltas`, `wordIndices` slicing/validation in `raiseChallengeCommand`, `wordValids` handling in `resolveManualChallengeCommand`, and `setMaxOvertimeSeconds` / `toggleRulePerWord` in `lobbyRules.ts`.
+  - `src/protocol/intents.ts`: added `maxOvertimeSeconds` (default `300`), `*PerWord` rule booleans, `wordIndices` on `RAISE_CHALLENGE`, and `wordValids` on `RESOLVE_MANUAL_CHALLENGE`.
+  - `src/server/` (`rooms.ts`, `socket.ts`, `app.ts`): added 1s interval calling `RoomManager.checkOvertimeForfeits()` with immediate auto-finalize when `<= 1` active player remains, broadcast updates, and forwarded `wordIndices`/`wordValids`.
+  - `src/web/` (`ChallengeControls.tsx`, `EndingView.tsx`, `GameWorkspace.tsx`, `LocalGameScreen.tsx`, `RoomScreen.tsx`, `LobbyScreen.tsx`, `appStore.ts`, `strings.ts`): added word selector checkboxes and Host manual per-word `Valid`/`Invalid` toggles in `ChallengeControls` (always opening word picker in both `GameWorkspace` and `EndingView`), `maxOvertimeSeconds` & `/word` rule toggles in `LobbyScreen`, and 500ms `checkLocalOvertimeForfeit()` auto-finalize loop in `LocalGameScreen` / `appStore.ts`.
+  - `tests/`: added/updated engine (`timer.test.ts`, `endgame.test.ts`, `challenge.test.ts`, `lobbyRules.test.ts`), server (`challenge.test.ts`, `persistence.test.ts`), and web (`challenge.test.tsx`) tests covering overtime deadlines, forfeit tiers, auto-finalize, per-word mixed deltas, and Host manual per-word toggles. Fixed `events.ts` syntax issue preventing dev server boot and verified live server on port 3000.
+- Tests: All server tests (`persistence`, `challenge`, `tilesets`, `protocol` — 4 files, 27 tests), Patch 1.0 engine tests (`timer`, `endgame`, `challenge`, `lobbyRules` — 4 files, 50 tests), `vite build` (`compile_applet`), and dev server HTTP `/` & `/api/health` checks pass. (Pre-existing upstream failures in unmodified `rack`/`reducer`/`replay`/`components.test.tsx` and pre-existing `LobbyScreen`/`EndingView`/`GameWorkspace` lint/TS issues left untouched per user instruction.)
+- Deviations: None.
+
 ### 2026-12-09 Scroll-Free Mobile ReplayScreen Layout & LogDrawer (`REPLAY-3`)
 
 - Done:

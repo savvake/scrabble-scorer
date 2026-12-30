@@ -25,8 +25,12 @@ interface EndingViewProps {
   onSetLeftovers: (playerId: PlayerId, symbols: string[]) => void;
   onCancelEnding: () => void;
   onFinalize: () => void;
-  onRaiseChallenge?: (targetSeq?: number, challengerId?: PlayerId) => Promise<unknown> | unknown;
-  onResolveManualChallenge?: (valid: boolean) => Promise<unknown> | unknown;
+  onRaiseChallenge?: (
+    targetSeq?: number,
+    challengerId?: PlayerId,
+    wordIndices?: number[],
+  ) => Promise<unknown> | unknown;
+  onResolveManualChallenge?: (valid: boolean, wordValids?: boolean[]) => Promise<unknown> | unknown;
 }
 
 export const EndingView: React.FC<EndingViewProps> = ({
@@ -69,11 +73,7 @@ export const EndingView: React.FC<EndingViewProps> = ({
 
   const handleChallengeFinal = () => {
     if (!canChallengeFinal || !game.challengeWindow || !onRaiseChallenge) return;
-    if (controllableChallengers.length === 1) {
-      void onRaiseChallenge(game.challengeWindow.targetSeq, controllableChallengers[0]!.id);
-    } else {
-      setChallengePickerOpen(true);
-    }
+    setChallengePickerOpen(true);
   };
 
   const isAutoMode = game.settings.distributionMode === 'auto';
@@ -373,9 +373,9 @@ export const EndingView: React.FC<EndingViewProps> = ({
         pickerOpen={challengePickerOpen}
         eligibleChallengers={controllableChallengers}
         onClosePicker={() => setChallengePickerOpen(false)}
-        onConfirmChallenger={(challengerId) => {
+        onConfirmChallenger={(challengerId, wordIndices) => {
           if (onRaiseChallenge && game.challengeWindow) {
-            void onRaiseChallenge(game.challengeWindow.targetSeq, challengerId);
+            void onRaiseChallenge(game.challengeWindow.targetSeq, challengerId, wordIndices);
           }
         }}
         onResolveManualChallenge={onResolveManualChallenge}

@@ -13,6 +13,7 @@ import {
   exchangeCommand,
   finalizeCommand,
   foldEvents,
+  hasHitOvertimeDeadline,
   hostSetRackCommand,
   isStrictRackMode,
   normalizeChallengeSettings,
@@ -170,6 +171,46 @@ export class RoomManager {
     return removed;
   }
 
+  checkOvertimeForfeits(nowMs = Date.now()): string[] {
+    const changedRoomCodes: string[] = [];
+    for (const room of this.rooms.values()) {
+      if (!room.game || room.game.status !== 'in_progress') continue;
+      const timer = room.game.settings.timer;
+      if (timer.mode === 'none' || (timer.maxOvertimeSeconds ?? 0) <= 0) continue;
+      const activePlayer = room.game.players[room.game.turnIndex];
+      if (!activePlayer || room.game.abandonedPlayerIds?.includes(activePlayer.id)) continue;
+
+      if (hasHitOvertimeDeadline(room.game.clock, activePlayer.id, timer, nowMs)) {
+        const host = room.members.find((m) => m.isHost);
+        const byMemberId = host?.id ?? activePlayer.memberId;
+        const abandonRes = abandonCommand(room.game, [activePlayer.id], byMemberId, nowMs, true);
+        if (abandonRes.ok) {
+          this.appendEvent(room, abandonRes.event, nowMs);
+          changedRoomCodes.push(room.code);
+
+          if (room.game) {
+            const remainingActive = room.game.players.filter(
+              (p) => !room.game!.abandonedPlayerIds?.includes(p.id),
+            );
+            if (remainingActive.length <= 1) {
+              const beg = beginEndingCommand(room.game, undefined, byMemberId, nowMs);
+              if (beg.ok) {
+                this.appendEvent(room, beg.event, nowMs);
+              }
+              const fin = finalizeCommand(room.game, byMemberId, nowMs);
+              if (fin.ok) {
+                for (const ev of fin.events) {
+                  this.appendEvent(room, ev, nowMs);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    return changedRoomCodes;
+  }
+
   private getRoom(codeRaw: string): RoomRecord | null {
     const code = codeRaw.trim().toUpperCase();
     if (!code) return null;
@@ -242,7 +283,7 @@ export class RoomManager {
       this.dictionaryService.getMeta(BUILTIN_WESPA_DICTIONARY_ID) ?? BUILTIN_WESPA_DICTIONARY_META;
     return {
       tileSet: builtIn,
-      timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
+      timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       overtimeWarning: 'none',
       turnOrder: [],
@@ -1410,12 +1451,15 @@ export class RoomManager {
           return {ack: err('FORBIDDEN', 'Only the host can rule on manual challenges.')};
         }
         if (!room.game) return {ack: err('WRONG_PHASE', 'Game has not started.')};
+        const valid =
+          intent.valid ?? (intent.wordValids ? intent.wordValids.every(Boolean) : true);
         const outcome = resolveManualChallengeCommand(
           room.game,
-          intent.valid,
+          valid,
           actor.id,
           nowMs,
           (max) => crypto.randomInt(0, max),
+          intent.wordValids,
         );
         if (!outcome.ok) return {ack: err(outcome.code, outcome.message, outcome.details)};
         this.appendEvent(room, outcome.event, nowMs);

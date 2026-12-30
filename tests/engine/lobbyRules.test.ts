@@ -64,13 +64,27 @@ describe('parseDraftNumber', () => {
 
 describe('timer', () => {
   it('resets seconds to the mode default when the mode changes', () => {
-    const t = R.setTimerMode({mode: 'none', seconds: 0, penaltyPerMinute: 2}, 'chess');
-    expect(t).toEqual({mode: 'chess', seconds: 900, penaltyPerMinute: 2});
+    const t = R.setTimerMode(
+      {mode: 'none', seconds: 0, penaltyPerMinute: 2, maxOvertimeSeconds: 300},
+      'chess',
+    );
+    expect(t).toEqual({mode: 'chess', seconds: 900, penaltyPerMinute: 2, maxOvertimeSeconds: 300});
   });
 
   it('keeps seconds when the mode does not change', () => {
-    const t = R.setTimerMode({mode: 'fixed', seconds: 45, penaltyPerMinute: 0}, 'fixed');
+    const t = R.setTimerMode(
+      {mode: 'fixed', seconds: 45, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
+      'fixed',
+    );
     expect(t.seconds).toBe(45);
+  });
+
+  it('clamps maxOvertimeSeconds cleanly', () => {
+    const t = R.setMaxOvertimeSeconds(
+      {mode: 'chess', seconds: 900, penaltyPerMinute: 2, maxOvertimeSeconds: 300},
+      '120',
+    );
+    expect(t.maxOvertimeSeconds).toBe(120);
   });
 });
 
@@ -220,5 +234,12 @@ describe('presets', () => {
       challenge: patch.challenge,
     });
     expect(R.detectLobbyPreset(resulting)).toBe('custom');
+  });
+
+  it('toggles per-word flags on ChallengeRules and sets preset to custom when changed', () => {
+    const official = R.applyPreset(R.OFFICIAL_PRESET, DICTS, 'en');
+    const toggled = R.toggleRulePerWord(official.challenge, 'invalidChallengedPerWord', true);
+    expect(toggled.rules.invalidChallengedPerWord).toBe(true);
+    expect(toggled.preset).toBe('custom');
   });
 });

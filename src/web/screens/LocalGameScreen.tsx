@@ -83,6 +83,15 @@ export const LocalGameScreen: React.FC = () => {
     void loadDictionaryWordsForLocalJudge(activeDictId).catch(() => {});
   }, [activeDictId]);
 
+  useEffect(() => {
+    if (!localGame || localGame.status !== 'in_progress') return;
+    if (localGame.settings.timer.mode === 'none' || (localGame.settings.timer.maxOvertimeSeconds ?? 0) <= 0) return;
+    const interval = setInterval(() => {
+      useAppStore.getState().checkLocalOvertimeForfeit();
+    }, 500);
+    return () => clearInterval(interval);
+  }, [localGame?.status, localGame?.settings.timer]);
+
   const singleAdapter: LobbyAdapter = useMemo(
     () => ({
       mode: 'single',
@@ -142,7 +151,9 @@ export const LocalGameScreen: React.FC = () => {
           onRaiseChallenge={(targetSeq, challengerId, wordIndices) =>
             localRaiseChallenge(targetSeq, challengerId, wordIndices)
           }
-          onResolveManualChallenge={(valid) => localResolveManualChallenge(valid)}
+          onResolveManualChallenge={(valid, wordValids) =>
+            localResolveManualChallenge(valid, wordValids)
+          }
         />
       );
     }
@@ -213,10 +224,12 @@ export const LocalGameScreen: React.FC = () => {
           }}
           onPass={localPass}
           onExchange={(tileCount, symbols) => localExchange(tileCount, symbols)}
-          onRaiseChallenge={(targetSeq, challengerId) =>
-            localRaiseChallenge(targetSeq, challengerId)
+          onRaiseChallenge={(targetSeq, challengerId, wordIndices) =>
+            localRaiseChallenge(targetSeq, challengerId, wordIndices)
           }
-          onResolveManualChallenge={(valid) => localResolveManualChallenge(valid)}
+          onResolveManualChallenge={(valid, wordValids) =>
+            localResolveManualChallenge(valid, wordValids)
+          }
           onPause={localPause}
           onResume={localResume}
           onUndo={localUndo}

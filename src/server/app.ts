@@ -100,9 +100,10 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
   );
 
   const httpServer = http.createServer(app);
-  const {io, emitRoomClosed} = attachSocketServer(httpServer, roomManager, {
+  const socketHandle = attachSocketServer(httpServer, roomManager, {
     skipRateLimit: options.skipRateLimit,
   });
+  const {io, emitRoomClosed} = socketHandle;
 
   const pruneInterval = setInterval(() => {
     const removed = roomManager.pruneExpiredRooms();
@@ -114,6 +115,7 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
 
   const close = async () => {
     clearInterval(pruneInterval);
+    socketHandle.close?.();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     if (httpServer.listening) {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));

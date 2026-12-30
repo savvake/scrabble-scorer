@@ -1,5 +1,6 @@
 import {create} from 'zustand';
 import {
+  abandonCommand,
   adjustMoveCommand,
   adjustScoreCommand,
   adjustTimeCommand,
@@ -12,6 +13,7 @@ import {
   exchangeCommand,
   finalizeCommand,
   foldEvents,
+  hasHitOvertimeDeadline,
   hostSetRackCommand,
   normalizeChallengeSettings,
   normalizeRackSymbols,
@@ -157,7 +159,11 @@ interface AppStoreState {
     challengerId?: PlayerId,
     wordIndices?: number[],
   ) => Promise<{ok: boolean; message?: string}>;
-  localResolveManualChallenge: (valid: boolean) => {ok: boolean; message?: string};
+  localResolveManualChallenge: (
+    valid: boolean,
+    wordValids?: boolean[],
+  ) => {ok: boolean; message?: string};
+  checkLocalOvertimeForfeit: (nowMs?: number) => void;
   localPause: () => void;
   localResume: () => void;
   localUndo: () => void;
@@ -225,7 +231,7 @@ export function createDefaultLocalLobby(): StoredLocalLobby {
   return {
     lobbySettings: {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10},
+      timer: {mode: 'none', seconds: 1500, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       overtimeWarning: 'none',
       turnOrder: ['local-1', 'local-2'],
@@ -1211,7 +1217,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     return {ok: true};
   },
 
-  localResolveManualChallenge: (valid) => {
+  localResolveManualChallenge: (valid, wordValids) => {
     const {localGame, localEvents, localRackOrders} = get();
     if (!localGame) {
       const msg = 'No active local game.';
@@ -1224,6 +1230,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       'host',
       Date.now(),
       createCryptoRng(),
+      wordValids,
     );
     if (!outcome.ok) {
       set({actionError: outcome.message});
@@ -1250,6 +1257,57 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       actionError: null,
     });
     return {ok: true};
+  },
+
+  checkLocalOvertimeForfeit: (nowMs = Date.now()) => {
+    const {localGame, localEvents, localRackOrders} = get();
+    if (!localGame || localGame.status !== 'in_progress') return;
+    const activePlayer = localGame.players[localGame.turnIndex];
+    if (!activePlayer || localGame.abandonedPlayerIds?.includes(activePlayer.id)) return;
+    if (hasHitOvertimeDeadline(localGame.clock, activePlayer.id, localGame.settings.timer, nowMs)) {
+      const abandonRes = abandonCommand(localGame, [activePlayer.id], 'host', nowMs, true);
+      if (abandonRes.ok) {
+        let nextEvents = [...localEvents, abandonRes.event];
+        let nextGame = foldLocalGame(nextEvents, localRackOrders);
+        if (nextGame) {
+          const remainingActive = nextGame.players.filter(
+            (p) => !nextGame!.abandonedPlayerIds?.includes(p.id),
+          );
+          if (remainingActive.length <= 1) {
+            if (nextGame.status !== 'ending') {
+              const beg = beginEndingCommand(nextGame, undefined, 'host', nowMs);
+              if (beg.ok) {
+                nextEvents.push(beg.event);
+                nextGame = foldLocalGame(nextEvents, localRackOrders);
+              }
+            }
+            if (nextGame && nextGame.status === 'ending') {
+              const fin = finalizeCommand(nextGame, 'host', nowMs);
+              if (fin.ok) {
+                nextEvents.push(...fin.events);
+                nextGame = foldLocalGame(nextEvents, localRackOrders);
+                if (nextGame?.status === 'finished') {
+                  archiveFinishedGame(nextGame);
+                }
+              }
+            }
+          }
+        }
+        saveLocalGame({
+          settings: localGame.settings,
+          players: localGame.players,
+          events: nextEvents,
+        });
+        set({
+          localEvents: nextEvents,
+          localGame: nextGame,
+          draftTiles: [],
+          draftSlotIndices: [],
+          cursor: null,
+          actionError: null,
+        });
+      }
+    }
   },
 
   localPause: () => {
