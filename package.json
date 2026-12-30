@@ -21,7 +21,6 @@
     "@types/better-sqlite3": "^9.6.0",
     "@vitejs/plugin-react": "^6.1.1",
     "better-sqlite3": "^13.2.0",
-    "bun": "^1.4.5",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^1.88.0",
