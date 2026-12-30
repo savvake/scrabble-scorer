@@ -60,7 +60,11 @@ interface GameWorkspaceProps {
   onSubmitMove: (tiles: PlacedTile[]) => void;
   onPass: () => void;
   onExchange: (tileCount?: number, symbols?: string[]) => void;
-  onRaiseChallenge?: (targetSeq?: number, challengerId?: PlayerId) => Promise<unknown> | unknown;
+  onRaiseChallenge?: (
+    targetSeq?: number,
+    challengerId?: PlayerId,
+    wordIndices?: number[],
+  ) => Promise<unknown> | unknown;
   onResolveManualChallenge?: (valid: boolean) => Promise<unknown> | unknown;
   onPause: () => void;
   onResume: () => void;
@@ -597,14 +601,9 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     isChallengeWindowOpen && onRaiseChallenge && controllableChallengers.length > 0,
   );
   const handleTriggerChallenge = () => {
-    if (!canRaiseChallengeNow || !challengeWindow || !onRaiseChallenge) return;
-    if (controllableChallengers.length === 1) {
-      void onRaiseChallenge(challengeWindow.targetSeq, controllableChallengers[0]!.id);
-    } else {
-      setChallengePickerOpen(true);
-    }
+    if (!canRaiseChallengeNow) return;
+    setChallengePickerOpen(true);
   };
-
   const canHostEditMove =
     isHost &&
     game.settings.distributionMode !== 'auto' &&
@@ -1742,9 +1741,13 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         pickerOpen={challengePickerOpen}
         eligibleChallengers={controllableChallengers}
         onClosePicker={() => setChallengePickerOpen(false)}
-        onConfirmChallenger={(challengerId) => {
+        onConfirmChallenger={(challengerId, wordIndices) => {
           if (onRaiseChallenge && challengeWindow) {
-            void onRaiseChallenge(challengeWindow.targetSeq, challengerId);
+            void onRaiseChallenge(
+              challengeWindow.targetSeq,
+              challengerId,
+              wordIndices,
+            );
           }
         }}
         onResolveManualChallenge={onResolveManualChallenge}

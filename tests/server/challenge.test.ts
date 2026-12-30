@@ -401,4 +401,45 @@ describe('SPEC 15 Dictionaries REST API & Server Challenge Flow', () => {
     const afterGood = await waitValidMove;
     expect(afterGood.game?.challengeWindow).toBeNull();
   });
+
+  it('validates selected challenge word indices', () => {
+    const events = startGame({judgeMode: 'manual'});
+    let state = foldEvents(events)!;
+
+    const move = playMoveCommand(state, 'p1', HELLO_TILES, 'm1', 2000);
+    if (!move.ok) throw new Error(move.message);
+    events.push(move.event);
+    state = foldEvents(events)!;
+
+    const invalidSelections = [
+      [],
+      [0, 0],
+      [-1],
+      [1],
+      [0.5],
+    ];
+
+    for (const wordIndices of invalidSelections) {
+      const result = raiseChallengeCommand(state, 'p2', 'm2', 3000, {
+        wordIndices,
+      });
+      expect(result.ok).toBe(false);
+    }
+
+    const valid = raiseChallengeCommand(state, 'p2', 'm2', 3000, {
+      wordIndices: [0],
+    });
+
+    expect(valid.ok).toBe(true);
+    if (!valid.ok) return;
+
+    expect(valid.event.type).toBe('CHALLENGE_RAISED');
+    if (valid.event.type !== 'CHALLENGE_RAISED') return;
+
+    expect(valid.event.wordIndices).toEqual([0]);
+
+    const challengedState = foldEvents([...events, valid.event])!;
+    expect(challengedState.pendingChallenge?.words).toHaveLength(1);
+    expect(challengedState.pendingChallenge?.words[0]?.text).toBe('HELLO');
+  });
 });

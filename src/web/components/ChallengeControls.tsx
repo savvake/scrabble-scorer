@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useMemo, useState, useEffect} from 'react';
 import {CheckCircle2, ShieldAlert, XCircle} from 'lucide-react';
 import {getEligibleChallengerIds, normalizeChallengeSettings} from '../../engine/dictionary.ts';
 import {getChallengeRemainingSeconds} from '../../engine/notice.ts';
@@ -38,7 +38,7 @@ interface ChallengeModalsProps {
   pickerOpen: boolean;
   eligibleChallengers: PlayerInfo[];
   onClosePicker: () => void;
-  onConfirmChallenger: (challengerId: PlayerId) => void;
+  onConfirmChallenger: (challengerId: PlayerId, wordIndices: number[]) => void;
   onResolveManualChallenge?: (valid: boolean) => unknown;
 }
 
@@ -69,6 +69,22 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
     }
   };
 
+  const targetSeq = game.challengeWindow?.targetSeq;
+
+  const targetMove = game.events.find(
+    (event) => event.type === 'MOVE' && event.seq === targetSeq,
+  );
+
+  const challengeWords = targetMove?.type === 'MOVE' ? targetMove.words : [];
+
+  const [selectedWordIndices, setSelectedWordIndices] = useState<number[]>([]);
+
+  useEffect(() => {
+    if (pickerOpen) {
+      setSelectedWordIndices(challengeWords.map((_, index) => index));
+    }
+  }, [pickerOpen, targetSeq, challengeWords]);
+
   return (
     <>
       {pickerOpen && eligibleChallengers.length > 0 && (
@@ -90,15 +106,44 @@ export const ChallengeModals: React.FC<ChallengeModalsProps> = ({
               <p className="mt-1 text-sm text-slate-600">{STRINGS.play.challengePickerSubtitle}</p>
             </div>
             <div className="flex flex-col gap-2">
+              <p className="text-sm font-semibold text-slate-700">
+                Select words to challenge:
+              </p>
+
+              <div dir={dir} className="flex flex-col gap-2">
+                {challengeWords.map((word, index) => (
+                  <label
+                    key={index}
+                    className="flex min-h-[44px] items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedWordIndices.includes(index)}
+                      onChange={(e) => {
+                        setSelectedWordIndices((current) =>
+                          e.target.checked
+                            ? [...current, index]
+                            : current.filter((i) => i !== index),
+                        );
+                      }}
+                    />
+                    <bdi className="font-bold text-slate-900">{word.text}</bdi>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
               {eligibleChallengers.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => {
+                    if (selectedWordIndices.length === 0) return;
                     onClosePicker();
-                    onConfirmChallenger(p.id);
+                    onConfirmChallenger(p.id, selectedWordIndices);
                   }}
-                  className="flex min-h-[44px] items-center justify-between rounded-xl border-2 border-slate-700 bg-white px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-50 cursor-pointer"
+                  disabled={selectedWordIndices.length === 0}
+                  className="flex min-h-[44px] items-center justify-between rounded-xl border-2 border-slate-700 bg-white px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span className="flex items-center gap-2">
                     <span

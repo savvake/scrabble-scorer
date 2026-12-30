@@ -1396,6 +1396,7 @@ export class RoomManager {
 
         const outcome = raiseChallengeCommand(room.game, challengerId, actor.id, nowMs, {
           targetSeq: intent.targetSeq,
+          wordIndices: intent.wordIndices,
           dictionaryWords,
           rng: (max) => crypto.randomInt(0, max),
         });

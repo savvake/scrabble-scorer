@@ -419,7 +419,11 @@ export function applySingleEffectiveEvent(
         targetSeq: event.targetSeq,
         challengerId: event.challengerId,
         challengedPlayerId: event.challengedPlayerId,
-        words: targetMove?.words ?? [],
+        words: targetMove
+        ? (event.wordIndices
+        ? event.wordIndices.map((index) => targetMove.words[index]!)
+        : targetMove.words)
+        : [],
         raisedAtMs: event.atMs,
         preChallengeStatus,
       };

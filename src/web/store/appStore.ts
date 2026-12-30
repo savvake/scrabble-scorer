@@ -155,6 +155,7 @@ interface AppStoreState {
   localRaiseChallenge: (
     targetSeq?: number,
     challengerId?: PlayerId,
+    wordIndices?: number[],
   ) => Promise<{ok: boolean; message?: string}>;
   localResolveManualChallenge: (valid: boolean) => {ok: boolean; message?: string};
   localPause: () => void;
@@ -1133,7 +1134,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     return {ok: true};
   },
 
-  localRaiseChallenge: async (targetSeq, challengerId) => {
+  localRaiseChallenge: async (targetSeq, challengerId, wordIndices) => {
     const initialGame = get().localGame;
     if (!initialGame) {
       const msg = 'No active local game.';
@@ -1179,6 +1180,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       {
         ...(targetSeq !== undefined ? {targetSeq} : {}),
         ...(dictionaryWords ? {dictionaryWords} : {}),
+        ...(wordIndices ? {wordIndices} : {}),
         rng: createCryptoRng(),
       },
     );

@@ -91,11 +91,12 @@ export const RoomScreen: React.FC = () => {
         }
         onCancelEnding={() => sendIntent({type: 'CANCEL_ENDING'})}
         onFinalize={() => sendIntent({type: 'FINALIZE'})}
-        onRaiseChallenge={(targetSeq, challengerId) =>
+        onRaiseChallenge={(targetSeq, challengerId, wordIndices) =>
           sendIntent({
             type: 'RAISE_CHALLENGE',
             ...(targetSeq !== undefined ? {targetSeq} : {}),
             ...(challengerId ? {challengerId} : {}),
+            ...(wordIndices ? {wordIndices} : {}),
           })
         }
         onResolveManualChallenge={(valid) => sendIntent({type: 'RESOLVE_MANUAL_CHALLENGE', valid})}

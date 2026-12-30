@@ -863,6 +863,7 @@ export function raiseChallengeCommand(
   nowMs: number,
   options?: {
     targetSeq?: number;
+    wordIndices?: number[];
     dictionaryWords?: ReadonlySet<string>;
     rng?: RngFn;
   },
@@ -905,6 +906,25 @@ export function raiseChallengeCommand(
     return {ok: false, code: 'BAD_REQUEST', message: 'Challenged move could not be found.'};
   }
 
+  const wordIndices = options?.wordIndices ??
+  targetMove.words.map((_, index) => index);
+
+  if (
+    wordIndices.length === 0 ||
+    new Set(wordIndices).size !== wordIndices.length ||
+    wordIndices.some(
+      (index) =>
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= targetMove.words.length,
+    )
+  ) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Select at least one valid word to challenge.',
+    };
+  }
   const activePlayer = state.players[state.turnIndex];
   const resolvedChallengerId = challengerId ?? activePlayer?.id;
   if (!resolvedChallengerId || !state.players.some((p) => p.id === resolvedChallengerId)) {
@@ -928,6 +948,7 @@ export function raiseChallengeCommand(
         seq: nextSeq(state),
         atMs: nowMs,
         type: 'CHALLENGE_RAISED',
+        wordIndices,
         targetSeq: targetMove.seq,
         challengerId: resolvedChallengerId,
         challengedPlayerId: targetMove.playerId,

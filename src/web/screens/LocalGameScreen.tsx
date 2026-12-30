@@ -139,8 +139,8 @@ export const LocalGameScreen: React.FC = () => {
           onSetLeftovers={(pid, syms) => localSetLeftovers(pid, syms)}
           onCancelEnding={localCancelEnding}
           onFinalize={localFinalize}
-          onRaiseChallenge={(targetSeq, challengerId) =>
-            localRaiseChallenge(targetSeq, challengerId)
+          onRaiseChallenge={(targetSeq, challengerId, wordIndices) =>
+            localRaiseChallenge(targetSeq, challengerId, wordIndices)
           }
           onResolveManualChallenge={(valid) => localResolveManualChallenge(valid)}
         />
