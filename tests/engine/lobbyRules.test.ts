@@ -21,7 +21,8 @@ const DICTS = [EN, DE];
 function lobby(overrides: Partial<LobbySettings> = {}): LobbySettings {
   return {
     tileSet: BUILTIN_ENGLISH_SET,
-    timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+    timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
+    overtimeWarning: 'none',
     scorelessTurnLimit: 0,
     turnOrder: [],
     distributionMode: 'off',
@@ -40,6 +41,7 @@ function withPreset(
   return {
     ...base,
     timer: patch.timer,
+    overtimeWarning: patch.overtimeWarning,
     scorelessTurnLimit: patch.scorelessTurnLimit,
     challenge: patch.challenge,
   };
@@ -238,8 +240,44 @@ describe('presets', () => {
 
   it('toggles per-word flags on ChallengeRules and sets preset to custom when changed', () => {
     const official = R.applyPreset(R.OFFICIAL_PRESET, DICTS, 'en');
-    const toggled = R.toggleRulePerWord(official.challenge, 'invalidChallengedPerWord', true);
+    const toggled = R.toggleRulePerWord(official.challenge, 'invalidChallengedPerWord');
     expect(toggled.rules.invalidChallengedPerWord).toBe(true);
     expect(toggled.preset).toBe('custom');
+  });
+
+  it('switches to custom when overtimeWarning, maxOvertimeSeconds, or any per-word rule diverges and restores on applyPreset', () => {
+    const official = withPreset(R.OFFICIAL_PRESET, DICTS, 'en');
+    expect(R.detectLobbyPreset(official)).toBe('official');
+
+    expect(R.detectLobbyPreset({...official, overtimeWarning: 'everyone'})).toBe('custom');
+    expect(
+      R.detectLobbyPreset({
+        ...official,
+        timer: {...official.timer, maxOvertimeSeconds: 120},
+      }),
+    ).toBe('custom');
+
+    for (const flag of [
+      'validChallengerPerWord',
+      'validChallengedPerWord',
+      'invalidChallengerPerWord',
+      'invalidChallengedPerWord',
+    ] as const) {
+      const diverged: LobbySettings = {
+        ...official,
+        challenge: {
+          ...official.challenge!,
+          rules: {...official.challenge!.rules, [flag]: true},
+        },
+      };
+      expect(R.detectLobbyPreset(diverged)).toBe('custom');
+    }
+
+    const restored = R.applyPreset(R.CASUAL_PRESET, DICTS, 'en', {
+      ...official.challenge!,
+      rules: {...official.challenge!.rules, validChallengerPerWord: true},
+    });
+    expect(restored.overtimeWarning).toBe('none');
+    expect(restored.challenge.rules.validChallengerPerWord).toBe(false);
   });
 });

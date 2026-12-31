@@ -348,7 +348,6 @@ const AdjustMoveModalInner: React.FC<{
                 interactive={true}
                 suppressKeyboard={true}
                 dimmedCells={ctx.postMoveCells}
-                hideBottomBar={true}
                 onTapCell={handleTapCell}
               />
             </div>

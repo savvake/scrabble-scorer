@@ -455,6 +455,16 @@ function buildBannerForStep(
 
     case 'ABANDON': {
       const names = ev.playerIds.map((id) => playerName(id)).join(', ');
+      if (ev.forfeit) {
+        return {
+          category: 'abandon',
+          severity: 'danger',
+          badge: 'Forfeited',
+          actorName: names || undefined,
+          headline: 'forfeited due to overtime',
+          detail: 'Forfeited players rank below active finishers; turns auto-skip',
+        };
+      }
       return {
         category: 'abandon',
         severity: 'danger',

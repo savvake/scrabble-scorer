@@ -212,7 +212,7 @@ Configured via `ChallengeSettings`:
 1. **UI Selection:** Word checkboxes MUST always be displayed for the move's generated words; at least 1 word MUST be selected to submit a challenge.
 2. **`wordIndices`:** Unique, integer zero-based indices into `targetMove.words` (`0 <= idx < targetMove.words.length`). Only selected words are evaluated.
 3. **Verdict Rule:** Let `validCount` = selected words judged valid, `invalidCount` = selected words judged invalid. `succeeded = invalidCount > 0`. If any selected word is invalid, the **entire move** is voided (`retractedMoveSeqs`, board tiles removed, score subtracted, drawn tiles returned to bag in `'auto'`) and challenger gains/mover loses per outcome; if all selected words are valid (`succeeded === false`), move stands and `validChallengerBurn` applies if enabled.
-4. **Manual Judge & `wordValids`:** Raising a manual challenge pauses the game (`CHALLENGE_RAISED`). The Host manual modal MUST display each challenged word with individual `Valid` / `Invalid` toggles (plus convenience all-valid / all-invalid actions) and submit `RESOLVE_MANUAL_CHALLENGE { valid, wordValids }` where `wordValids[idx]` overrides `valid` for `pending.words[idx]`.
+4. **Manual Judge & `wordValids`:** Raising a manual challenge pauses the game (`CHALLENGE_RAISED`). The Host manual modal MUST display each challenged word with individual `Valid` / `Invalid` toggles (plus convenience all-valid / all-invalid actions) and submit `RESOLVE_MANUAL_CHALLENGE { valid, wordValids }` where `wordValids` (when supplied) MUST have length equal to `pending.words.length` and `wordValids[idx]` overrides `valid` for `pending.words[idx]`.
 5. **Per-Word Delta Formula (`computeChallengeDeltas`):**
    Each of the 4 point clauses applies either per word (when its `*PerWord` flag is `true`) or once based on `succeeded` (when false/omitted), and valid + invalid contributions are summed across mixed verdicts:
    ```
@@ -270,9 +270,9 @@ Single priority-ordered button beside `MovePreview`:
 
 ### 8.2 Lobby Presets & Dictionaries
 
-- Presets govern **only** timer (`mode`, `seconds`, `penaltyPerMinute`, `maxOvertimeSeconds`), `scorelessTurnLimit`, and challenge rules (`enabled`, `strictReject`, `judgeMode`, `challengerScope`, `windowMode`, `windowSeconds`, `rules`). Presets NEVER modify `distributionMode`, `tileSet`, `dictionaryId` (beyond locale match), players, or turn order.
-- **`Official`:** 15m (`900s`) chess, `2 pts/min`, `maxOvertimeSeconds: 300`, scoreless limit `6`, dictionary judge (falling back to manual -> `custom` if no dictionary matches tile set locale), `any_opponent`, `action`, double/turn-burn rules.
-- **`Casual`:** Untimed (`none`), scoreless limit `0`, manual judge, `next_player`.
+- Presets govern **only** timer (`mode`, `seconds`, `penaltyPerMinute`, `maxOvertimeSeconds`), `overtimeWarning`, `scorelessTurnLimit`, and challenge rules (`enabled`, `strictReject`, `judgeMode`, `challengerScope`, `windowMode`, `windowSeconds`, `rules` including `*PerWord`). Presets NEVER modify `distributionMode`, `tileSet`, `dictionaryId` (beyond locale match), players, or turn order.
+- **`Official`:** 15m (`900s`) chess, `2 pts/min`, `maxOvertimeSeconds: 300`, `overtimeWarning: 'none'`, scoreless limit `6`, dictionary judge (falling back to manual -> `custom` if no dictionary matches tile set locale), `any_opponent`, `action`, double/turn-burn rules.
+- **`Casual`:** Untimed (`none`), `overtimeWarning: 'none'`, scoreless limit `0`, manual judge, `next_player`.
 - **`Custom`:** Active whenever any governed field diverges.
 - **Dictionaries:** Built-in English WESPA (`builtin-en-wespa`, 279,076 words, gzip asset + SQLite seed) + custom `.txt` uploads matched by base locale.
 
@@ -285,11 +285,11 @@ Single priority-ordered button beside `MovePreview`:
 - **Direction Chooser:** Floating `→` / `↓` buttons on cell selection; remains open until direction picked, letter typed, or deselected.
 - **Double-Tap Zoom:** 350ms window on board toggles zoom and pans/centers cursor. Single tap on selected cell waits for double-tap window before deselecting.
 - **Deselect:** Tap outside board/entry controls (`RackDock`, `TilePalette`, `MovePreview`, direction chooser, primary button, log handle), double-tap window expiry on selected cell, or opening phone log drawer.
-- **Phone Log Drawer (`< lg`):** Slides from left edge on right-swipe or board-bar toggle; disabled while zoomed. Desktop shows board + right-column log panel.
+- **Phone Log Drawer (`< lg`):** Slides from left edge on right-swipe or left-edge handle; swipe-open is disabled while zoomed. Desktop shows board + right-column log panel.
 
 ### 9.5–9.8 Play View, Host Controls & Notice Slot
 
-- Viewport-locked `100dvh` workspace (`overflow-hidden`) with floating mobile entry dock toggle (`Hide tiles` / `Show tiles`) and collapsed-by-default Host control accordions (`Rack Override`, `Adjust Time`, `Adjust Move`, `Adjust Score`, `End Game`).
+- Viewport-locked `100dvh` workspace (`overflow-hidden`) with inline entry dock (`MovePreview` + single state-changing primary action button beside it, plus `RackDock` or `TilePalette`) and collapsed-by-default Host control accordions (`Rack Override`, `Adjust Time`, `Adjust Move`, `Adjust Score`, `End Game`).
 - **`NoticeSlot`:** Fixed `44px` slot directly under HUD displaying highest priority match:
   1. Connection lost/reconnecting (`multi`) → 2. Pending challenge → 3. Dismissable `actionError` → 4. Paused (Host `Resume`) → 5. Open challenge window + countdown → 6. Scoreless limit warning → 7. Latest announced event → 8. Idle prompt. Uses `"You"` only when a single logged-in player controls the device.
 
@@ -300,8 +300,8 @@ Single priority-ordered button beside `MovePreview`:
   1. **Tier 1 (Non-forfeited players):** Ranked first by descending `finalScore`, then fewest leftover tiles, then tie-sharing (`1, 1, 3`).
   2. **Tier 2 (Forfeited players):** Always rank below ALL non-forfeited players regardless of score; ranked within Tier 2 by descending `finalScore`, then fewest leftover tiles (`forfeited: true` on `PlayerRanking`).
   - Endgame scoring subtracts leftover points (and overtime penalties via `ENDGAME_ADJUSTMENTS`) and awards sum of non-forfeited/remaining players' leftovers to `finisherId` when declared.
-- **ResultsView & Exports:** Ranking table, word breakdown, full audit log, JSON export (secrets stripped in `auto`), UTF-8 BOM CSV export, Host `Rematch` / `Back to Lobby`, and `Replay Game` (`/replay`, plus 15-game `scrabble.gameHistory.v1` browser archive).
-- **Accessibility:** Logical CSS (`ms-`, `me-`, `ps-`, `pe-`), `<bdi>` around user/tile text, explicit `dir`, non-hue-only status badges/text, `>= 44px` touch targets, Latin digits (`tabular-nums`), centralized strings in `src/web/strings.ts`.
+- **ResultsView & Exports:** Ranking table (with `Forfeited` badges and per-player remaining/overtime time), word breakdown, full audit log, JSON export (secrets stripped in `auto`), Host `Rematch` / `Back to Lobby`, and `Replay Game` (`/replay`, plus 15-game `scrabble.gameHistory.v1` browser archive). CSV export is deprecated and removed.
+- **Accessibility:** Logical CSS (`ms-`, `me-`, `ps-`, `pe-`), `<bdi>` around user/tile text, explicit `dir`, non-hue-only status badges/text, Latin digits (`tabular-nums`), centralized strings in `src/web/strings.ts`.
 
 ---
 
@@ -315,7 +315,7 @@ Key updated/critical schemas:
 - `TimerSettingsSchema`: `{ mode: 'none' | 'chess' | 'fixed', seconds: int(0..7200), penaltyPerMinute: int(0..100), maxOvertimeSeconds: int(0..7200).default(300) }` (`seconds >= 1` required for timed modes).
 - `ChallengeRulesSchema`: `{ validChallengerPts, validChallengerBurn, validChallengedPts, invalidChallengerPts, invalidChallengedPts, validChallengerPerWord?, validChallengedPerWord?, invalidChallengerPerWord?, invalidChallengedPerWord? }`.
 - `RAISE_CHALLENGE`: `{ targetSeq?: int >= 1, challengerId?: string, wordIndices?: int[] }` (server defaults omitted `wordIndices` to all indices of `targetMove.words`; if supplied, MUST be non-empty, unique, in-bounds).
-- `RESOLVE_MANUAL_CHALLENGE`: `{ valid?: boolean, wordValids?: boolean[] }` (when `wordValids` provided, overrides `valid` per index in `pendingChallenge.words`; `succeeded` is `true` iff any word is invalid).
+- `RESOLVE_MANUAL_CHALLENGE`: `{ valid?: boolean, wordValids?: boolean[] }` (when `wordValids` provided, MUST match `pendingChallenge.words.length` and overrides `valid` per index in `pendingChallenge.words`; `succeeded` is `true` iff any word is invalid).
 - `ABANDON` (engine event): `{ seq, atMs, type: 'ABANDON', playerIds: PlayerId[], forfeit?: boolean, byMemberId }`.
 - `ENDGAME_ADJUSTMENTS` + `FINALIZE`: Emitted as a 2-event tuple `[ENDGAME_ADJUSTMENTS, FINALIZE]` by `finalizeCommand()` recording `leftoverDeduction`, `finisherBonus`, `overtimePenalty`, `netAdjustment`, and `ranking` (with `forfeited?: boolean`).
 

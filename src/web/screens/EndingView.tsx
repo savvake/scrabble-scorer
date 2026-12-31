@@ -90,7 +90,7 @@ export const EndingView: React.FC<EndingViewProps> = ({
     game.players.map((p) => p.id),
     game.players[game.turnIndex]?.id,
     game.settings.timer,
-    Date.now(),
+    nowBaseMs,
   );
 
   const previewScores = {...game.scores};
@@ -107,6 +107,7 @@ export const EndingView: React.FC<EndingViewProps> = ({
     tileSet,
     ending.leftovers,
     ending.finisherId,
+    game.forfeitedPlayerIds,
   );
 
   function formatTime(seconds: number): string {
@@ -203,7 +204,7 @@ export const EndingView: React.FC<EndingViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Leftover tile, overtime, and final score preview sections */}
-        <section className="flex flex-col gap-3">
+        <section className="lg:col-span-12 flex flex-col gap-3">
           {game.players.map((p) => {
             const syms = ending.leftovers[p.id] ?? [];
             const pts = sumLeftoverPoints(syms, tileSet);
@@ -216,11 +217,10 @@ export const EndingView: React.FC<EndingViewProps> = ({
             const finisherBonus =
               preview.ranking.find((r) => r.playerId === p.id)?.finisherBonus ?? 0;
             const overtimePenalty = timerPenalties[p.id] ?? 0;
-            const net = finisherBonus - leftoverDeduction - overtimePenalty;
 
             const timer = game.settings.timer;
             const activePlayerId = game.players[game.turnIndex]?.id;
-            const nowMs = Date.now();
+            const nowMs = nowBaseMs;
             const remaining = getPlayerRemainingSeconds(
               game.clock,
               activePlayerId,
@@ -234,6 +234,8 @@ export const EndingView: React.FC<EndingViewProps> = ({
               (p.id === activePlayerId
                 ? getOvertimeSeconds(game.clock, p.id, timer, nowMs)
                 : 0);
+            const isForfeited = (game.forfeitedPlayerIds ?? []).includes(p.id);
+            const isAbandoned = (game.abandonedPlayerIds ?? []).includes(p.id);
 
             return (
               <div
@@ -254,10 +256,16 @@ export const EndingView: React.FC<EndingViewProps> = ({
                     {isFinisher && (
                       <span className="text-xs font-semibold text-emerald-800">· Finisher</span>
                     )}
-                    {(game.abandonedPlayerIds ?? []).includes(p.id) && (
-                      <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                        {STRINGS.play.abandonedBadge}
+                    {isForfeited ? (
+                      <span className="rounded border border-red-300 bg-red-50 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">
+                        {STRINGS.play.forfeitedBadge}
                       </span>
+                    ) : (
+                      isAbandoned && (
+                        <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                          {STRINGS.play.abandonedBadge}
+                        </span>
+                      )
                     )}
                   </div>
                   <span className="font-mono tabular-nums text-lg font-bold text-red-800 shrink-0">

@@ -136,6 +136,7 @@ export const ReplayHistoryCard: React.FC = () => {
       <input
         ref={fileInputRef}
         type="file"
+        aria-label={STRINGS.replay.openJson}
         accept=".json,application/json"
         className="hidden"
         onChange={(e) => {

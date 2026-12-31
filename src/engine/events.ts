@@ -781,7 +781,7 @@ export function finalizeCommand(
     (baseScores[player.id] ?? 0) - (timerPenalties[player.id] ?? 0);
   }
 
-  const {finalScores, ranking} = computeEndgameRanking(
+  const {ranking} = computeEndgameRanking(
     baseScores,
     state.players,
     state.settings.tileSet,
@@ -1093,9 +1093,17 @@ export function resolveManualChallengeCommand(
     return {ok: false, code: 'BAD_REQUEST', message: 'Challenged move could not be found.'};
   }
 
+  if (wordValids !== undefined && wordValids.length !== pending.words.length) {
+    return {
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: `Expected ${pending.words.length} word verdict(s), received ${wordValids.length}.`,
+    };
+  }
+
   const wordResults: ChallengeWordResult[] = pending.words.map((w, idx) => ({
     text: w.text,
-    valid: wordValids && wordValids[idx] !== undefined ? wordValids[idx]! : valid,
+    valid: wordValids ? wordValids[idx]! : valid,
   }));
   const validCount = wordResults.filter((r) => r.valid).length;
   const invalidCount = wordResults.filter((r) => !r.valid).length;

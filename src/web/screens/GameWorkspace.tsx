@@ -154,7 +154,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [hostModalFocus, setHostModalFocus] = useState<HostModalFocus>('all');
   const [adjustMoveSeq, setAdjustMoveSeq] = useState<number | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [mobileDockCollapsed, setMobileDockCollapsed] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [boardZoomed, setBoardZoomed] = useState(false);
   const swipeStart = useRef<{x: number; y: number} | null>(null);
@@ -425,39 +424,39 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   ]);
 
   // Hswipe around board region reveals LogDrawer
-  const handleSwipeStart = (e: PointerEvent) => {
-    if (boardZoomed || !e.isPrimary) return;
-
-    const region = swipeRegionRef.current;
-    if (!region) return;
-
-    const rect = region.getBoundingClientRect();
-
-    // Only accept gestures within the main play area.
-    if (e.clientY < rect.top || e.clientY > rect.bottom) return;
-
-    swipeStart.current = {x: e.clientX, y: e.clientY};
-  };
-
-  const handleSwipeEnd = (e: PointerEvent) => {
-    const start = swipeStart.current;
-    swipeStart.current = null;
-
-    if (!start || boardZoomed) return;
-
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-
-    if (Math.abs(dx) < 60 || Math.abs(dy) > 50) return;
-
-    if (!logOpen && dx > 0) {
-      setLogOpen(true);
-    } else if (logOpen && dx < 0) {
-      setLogOpen(false);
-    }
-  };
-
   useEffect(() => {
+    const handleSwipeStart = (e: PointerEvent) => {
+      if (boardZoomed || !e.isPrimary) return;
+
+      const region = swipeRegionRef.current;
+      if (!region) return;
+
+      const rect = region.getBoundingClientRect();
+
+      // Only accept gestures within the main play area.
+      if (e.clientY < rect.top || e.clientY > rect.bottom) return;
+
+      swipeStart.current = {x: e.clientX, y: e.clientY};
+    };
+
+    const handleSwipeEnd = (e: PointerEvent) => {
+      const start = swipeStart.current;
+      swipeStart.current = null;
+
+      if (!start || boardZoomed) return;
+
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+
+      if (Math.abs(dx) < 60 || Math.abs(dy) > 50) return;
+
+      if (!logOpen && dx > 0) {
+        setLogOpen(true);
+      } else if (logOpen && dx < 0) {
+        setLogOpen(false);
+      }
+    };
+
     const cancel = () => {
       swipeStart.current = null;
     };
@@ -1238,37 +1237,8 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                 suppressKeyboard={suppressKeyboard}
                 fitStage
                 showZoomToggle
-                logOpen={logOpen}
-                onToggleLog={() => setLogOpen((o) => !o)}
-                canSubmit={canSubmit && !rackLocked}
-                canCrown={canCrown}
-                showOutOfTilesFlag={showOutOfTilesFlag}
-                scored={scored}
-                hideBottomBar={true}
                 onZoomChange={setBoardZoomed}
-                onRecallDraft={
-                  rackLocked
-                    ? undefined
-                    : () => {
-                        clearDraft();
-                        setFocusTick((t) => t + 1);
-                      }
-                }
-                onPass={rackLocked ? undefined : () => setPassOpen(true)}
                 onSubmitIfValid={rackLocked ? undefined : submitIfValid}
-                onOutOfTiles={
-                  rackLocked
-                    ? undefined
-                    : () => {
-                        const candidate =
-                          emptiedByLastMove?.id ??
-                          currentPlayingPlayer?.id ??
-                          activePlayer?.id ??
-                          '';
-                        setManualOutFinisherId(candidate);
-                        setManualOutModalOpen(true);
-                      }
-                }
                 onClearCursor={clearCursor}
                 onTapCell={(r, c) => tapCell(game, r, c)}
                 onTypeText={(text) => typeText(game, text)}
@@ -1368,7 +1338,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                       </button>
                     </section>
                   ) : (
-                    <div className={mobileDockCollapsed ? 'hidden lg:block' : ''}>
+                    <div>
                       <RackDock
                         settings={game.settings}
                         board={game.board}
@@ -1383,7 +1353,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                         hasCursor={Boolean(cursor)}
                         playerName={currentPlayingPlayer.name}
                         playerColor={currentPlayingPlayer.color}
-                        waitingForName={!isMyTurn && activePlayer ? activePlayer.name : undefined}
                         onLockRack={onLockRack}
                         onPlaceTile={(sym, slotIndex) => {
                           placeFromRackSlot(game, sym, slotIndex);
@@ -1424,11 +1393,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
                   ))}
 
                 {!isStrictRack && (
-                  <div
-                    className={`${
-                      mobileDockCollapsed ? 'hidden lg:block' : ''
-                    } shrink-0 max-h-[24dvh] lg:max-h-none overflow-y-auto rounded-xl border border-slate-300 bg-white p-1.5 lg:p-3`}
-                  >
+                  <div className="shrink-0 max-h-[24dvh] lg:max-h-none overflow-y-auto rounded-xl border border-slate-300 bg-white p-1.5 lg:p-3">
                     <TilePalette
                       tileSet={game.settings.tileSet}
                       blankPending={blankPending}
@@ -1457,7 +1422,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
             open={logOpen}
             onClose={() => setLogOpen(false)}
             onOpen={() => setLogOpen(true)}
-            onSwipeStart={handleSwipeStart}
             onEditMove={canHostEditMove ? (seq) => setAdjustMoveSeq(seq) : undefined}
           />
         </>

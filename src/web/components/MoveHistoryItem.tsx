@@ -265,7 +265,9 @@ export const MoveHistoryItem: React.FC<MoveHistoryItemProps> = ({
               <span className="font-semibold text-slate-900">
                 <bdi>{ev.playerIds.map((id) => playerName(id)).join(', ')}</bdi>
               </span>{' '}
-              <span className="text-slate-700">{STRINGS.history.abandonedGame}</span>
+              <span className="text-slate-700">
+                {ev.forfeit ? STRINGS.history.forfeitedGame : STRINGS.history.abandonedGame}
+              </span>
             </>
           )}
 

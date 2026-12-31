@@ -25,7 +25,7 @@ const PLAYERS: PlayerInfo[] = [
 
 const SETTINGS: GameSettings = {
   tileSet: BUILTIN_ENGLISH_SET,
-  timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+  timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
   scorelessTurnLimit: 6,
   distributionMode: 'off',
   challenge: {
@@ -83,10 +83,6 @@ describe('Engine replay timeline & parser', () => {
       expect(parsed.game.events).toHaveLength(2);
       expect(parsed.game.scores.p1).toBe(24);
     }
-    const adjustmentStep = timeline.steps[timeline.steps.length - 2]!;
-    expect(adjustmentStep.event.type).toBe('ENDGAME_ADJUSTMENTS');
-    expect(adjustmentStep.game.status).toBe('ending');
-    expect(adjustmentStep.game.scores).toEqual(state.scores);
     expect(parseExportedGameJson('not json')).toMatchObject({ok: false});
     expect(parseExportedGameJson(JSON.stringify({events: []}))).toMatchObject({ok: false});
     expect(parseExportedGameJson(JSON.stringify({events: [{seq: 1, atMs: 1, type: 'MOVE'}]}))).toMatchObject({
@@ -164,7 +160,7 @@ describe('Engine replay timeline & parser', () => {
     state = foldEvents(events)!;
 
     const fin = unwrap(finalizeCommand(state, 'm1', 10000));
-    events.push(...fin.event);
+    events.push(...fin.events);
     state = foldEvents(events)!;
 
     const timeline = buildReplayTimeline(state);
@@ -208,7 +204,12 @@ describe('Engine replay timeline & parser', () => {
     expect(timeline.steps[7]!.banner.category).toBe('abandon');
     expect(timeline.steps[7]!.game.abandonedPlayerIds).toContain('p2');
 
-    // Final step: FINALIZE
+    // Endgame adjustments + Finalize
+    const adjustmentStep = timeline.steps[timeline.steps.length - 2]!;
+    expect(adjustmentStep.event.type).toBe('ENDGAME_ADJUSTMENTS');
+    expect(adjustmentStep.game.status).toBe('ending');
+    expect(adjustmentStep.game.scores).toEqual(state.scores);
+
     const lastStep = timeline.steps[timeline.steps.length - 1]!;
     expect(lastStep.event.type).toBe('FINALIZE');
     expect(lastStep.banner.category).toBe('finalize');
@@ -253,7 +254,7 @@ describe('Engine replay timeline & parser', () => {
     state = foldEvents(events)!;
 
     const fin = unwrap(finalizeCommand(state, 'm1', 4000));
-    events.push(...fin.event);
+    events.push(...fin.events);
     state = foldEvents(events)!;
 
     // Export strips bagOrder & secret bag

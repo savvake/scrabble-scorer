@@ -565,6 +565,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     const patch = applyPreset(p, dictionaryOptions, locale, currentChallenge);
     commit({
       timer: patch.timer,
+      overtimeWarning: patch.overtimeWarning,
       scorelessTurnLimit: patch.scorelessTurnLimit,
       challenge: patch.challenge,
     });
@@ -583,19 +584,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     commit({challenge: setRulesMode(currentChallenge, next, dictionaryOptions, locale)});
   };
 
-  const toggleScope = () => {
-    const next =
-      currentChallenge.challengerScope === 'next_player' ? 'any_opponent' : 'next_player';
-    commit({challenge: patchChallenge(currentChallenge, {challengerScope: next})});
-  };
-
   const toggleTurnBurn = () => {
     commit({challenge: toggleChallengeTurnBurn(currentChallenge)});
-  };
-
-  const toggleWindow = () => {
-    const next = currentChallenge.windowMode === 'action' ? 'countdown' : 'action';
-    commit({challenge: patchChallenge(currentChallenge, {windowMode: next})});
   };
 
   // ---------- Players ----------
@@ -648,14 +638,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     lobbySettings.timer.mode === 'none'
       ? STRINGS.lobby.timerOffShort
       : `${lobbySettings.timer.mode === 'chess' ? STRINGS.lobby.timerChessShort : STRINGS.lobby.timerFixedShort}`;
+  const timerMinutes = Number((lobbySettings.timer.seconds / 60).toFixed(1));
   const timerPaletteDesc =
     lobbySettings.timer.mode === 'none'
       ? 'Untimed'
-      : `Timer: ${lobbySettings.timer.seconds}s (${lobbySettings.timer.seconds/60}m)`;
+      : `Timer: ${lobbySettings.timer.seconds}s (${timerMinutes}m)`;
   const penaltyPaletteTop =
     lobbySettings.timer.penaltyPerMinute > 0
-        ? `-${lobbySettings.timer.penaltyPerMinute} pts/m`
-        : 'No penalty (?!)'
+      ? `-${lobbySettings.timer.penaltyPerMinute} pts/m`
+      : 'No penalty';
 
   const startButton = (
     <button
@@ -786,7 +777,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
     onIcon?: () => void;
     iconDisabled?: boolean;
     top: string;
-    desc: string;
+    desc: React.ReactNode;
     onText: () => void;
     textLabel?: string;
     className?: string;
@@ -948,13 +939,14 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
           <div
             className={`inline-flex min-w-0 flex-1 items-stretch overflow-hidden rounded-xl border ${themeStyles.paletteGroup}`}
           >
-            <span
+            <button
               type="button"
+              aria-label={STRINGS.lobby.modalTileSetTitle}
               onClick={() => setActiveModal('tileset')}
-              className={`flex w-9 shrink-0 items-center justify-center border-e ${themeStyles.paletteIconBtn}`}
+              className={`flex w-9 shrink-0 items-center justify-center border-e cursor-pointer ${themeStyles.paletteIconBtn}`}
             >
               <BookOpen className="h-5 w-5" aria-hidden="true" />
-            </span>
+            </button>
             <div className="flex min-w-0 flex-1 flex-col">
               <button
                 type="button"
@@ -1542,64 +1534,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               <p className="text-xs text-slate-600">{STRINGS.lobby.rulesFreeHelp}</p>
             ) : rulesMode === 'valid_only' ? (
               <p className="text-xs text-slate-600">{STRINGS.lobby.strictRejectHelp}</p>
-            ) : (
-              <>
-                <Field label={STRINGS.lobby.challengerScopeLabel}>
-                  <select
-                    aria-label={STRINGS.lobby.challengerScopeLabel}
-                    value={currentChallenge.challengerScope}
-                    disabled={readOnly}
-                    onChange={(e) => {
-                      const s = pick(e.target.value, SCOPES);
-                      if (s)
-                        commit({
-                          challenge: patchChallenge(currentChallenge, {challengerScope: s}),
-                        });
-                    }}
-                    className={FIELD}
-                  >
-                    <option value="next_player">{STRINGS.lobby.challengerNextPlayer}</option>
-                    <option value="any_opponent">{STRINGS.lobby.challengerAnyOpponent}</option>
-                  </select>
-                </Field>
-
-                <Field label={STRINGS.lobby.windowModeLabel}>
-                  <Segmented
-                    label={STRINGS.lobby.windowModeLabel}
-                    value={currentChallenge.windowMode}
-                    disabled={readOnly}
-                    options={[
-                      {value: 'action', label: STRINGS.lobby.windowAction},
-                      {value: 'countdown', label: STRINGS.lobby.windowCountdown},
-                    ]}
-                    onChange={(w) =>
-                      commit({challenge: patchChallenge(currentChallenge, {windowMode: w})})
-                    }
-                  />
-                </Field>
-
-                <p className="text-xs text-slate-600">
-                  {currentChallenge.windowMode === 'action'
-                    ? STRINGS.lobby.windowActionHelp
-                    : STRINGS.lobby.windowCountdownHelp}
-                </p>
-
-                {currentChallenge.windowMode === 'countdown' && (
-                  <Field label={STRINGS.lobby.windowSecondsLabel}>
-                    <DraftInput
-                      type="number"
-                      min={LIMITS.windowSeconds.min}
-                      max={LIMITS.windowSeconds.max}
-                      aria-label={STRINGS.lobby.windowSecondsLabel}
-                      className={`${FIELD} tabular-nums`}
-                      value={String(currentChallenge.windowSeconds)}
-                      disabled={readOnly}
-                      onCommit={(d) => commit({challenge: setWindowSeconds(currentChallenge, d)})}
-                    />
-                  </Field>
-                )}
-              </>
-            )}
+            ) : null}
 
             {rulesMode === 'challenge' && (
               <>
@@ -1649,7 +1584,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                                   type="number"
                                   min={0}
                                   aria-label={label}
-                                  className={`${FIELD} tabular-nums pl-7 text-red-600 font-semibold`}
+                                  className={`${FIELD} tabular-nums pl-7 ${isWinner ? 'text-emerald-700' : 'text-red-600'} font-semibold`}
                                   value={String(Math.abs(currentChallenge.rules[key]))}
                                   disabled={readOnly}
                                   onCommit={(d) => {

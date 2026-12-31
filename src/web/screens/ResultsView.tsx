@@ -1,6 +1,6 @@
 import React from 'react';
 import {useInRouterContext, useLocation, useNavigate} from 'react-router-dom';
-import {Download, Film, Play, Save, DoorOpen, RotateCcw, Trophy} from 'lucide-react';
+import {Film, Play, Save, DoorOpen, RotateCcw, Trophy} from 'lucide-react';
 import {stripBagSecretsFromGame} from '../../engine/index.ts';
 import type {GameState, Member} from '../../engine/types.ts';
 import {Board} from '../components/Board.tsx';
@@ -60,14 +60,15 @@ function getResultTime(game: GameState, playerId: string) {
 
   const activePlayerId = game.players[game.turnIndex]?.id;
   const isActive = activePlayerId === playerId;
+  const endAtMs = game.events[game.events.length - 1]?.atMs ?? 0;
 
   const remaining = getPlayerRemainingSeconds(
     game.clock,
     activePlayerId,
     playerId,
     timer,
-    Date.now(),
-                                              true,
+    endAtMs,
+    true,
   );
 
   const cumulative = game.clock.cumulativeOvertime?.[playerId] ?? 0;
@@ -132,106 +133,6 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       `scrabble-results-${Date.now()}.json`,
       JSON.stringify(stripBagSecretsFromGame(game), null, 2),
       'application/json;charset=utf-8',
-    );
-  };
-
-  const csvEscape = (value: string) => value.replace(/"/g, '""');
-  const playerName = (id: string) => game.players.find((pl) => pl.id === id)?.name ?? '';
-  const memberName = (id: string) =>
-    members.find((m) => m.id === id)?.name ??
-    game.players.find((pl) => pl.memberId === id)?.name ??
-    STRINGS.play.roleHost;
-
-  const handleExportCsv = () => {
-    const lines: string[] = ['Rank,Player,Final Score,Leftover Penalty,Finisher Bonus'];
-    for (const r of ranking) {
-      const name = csvEscape(playerName(r.playerId));
-      lines.push(`${r.rank},"${name}",${r.score},-${r.leftoverPoints},+${r.finisherBonus}`);
-    }
-    lines.push('');
-    lines.push('Seq,Type,Player,ByMember,Details,Score,Penalty,Status');
-    for (const ev of game.events) {
-      if (ev.type === 'START') continue;
-      const status = undoneSet.has(ev.seq) ? 'undone' : 'effective';
-      const byName = csvEscape(memberName(ev.byMemberId));
-      if (ev.type === 'MOVE') {
-        const pName = csvEscape(playerName(ev.playerId));
-        const moveStatus = retractedSet.has(ev.seq) ? 'retracted' : status;
-        const words = csvEscape(
-          ev.words.length > 0 ? ev.words.map((w) => w.text).join(' ') : 'cleared (0 tiles)',
-        );
-        lines.push(
-          `${ev.seq},MOVE,"${pName}","${byName}","${words}",${ev.score},-${ev.penalty},${moveStatus}`,
-        );
-      } else if (ev.type === 'PASS' || ev.type === 'EXCHANGE' || ev.type === 'SKIP_TURN') {
-        const pName = csvEscape(playerName(ev.playerId));
-        const details = ev.type === 'EXCHANGE' && ev.tileCount ? `${ev.tileCount} tiles` : '';
-        lines.push(
-          `${ev.seq},${ev.type},"${pName}","${byName}","${details}",0,-${ev.penalty},${status}`,
-        );
-      } else if (ev.type === 'ADJUST') {
-        const pName = csvEscape(playerName(ev.playerId));
-        lines.push(
-          `${ev.seq},ADJUST,"${pName}","${byName}","${csvEscape(ev.reason)}",${ev.delta},0,${status}`,
-        );
-      } else if (ev.type === 'ADJUST_TIME') {
-        const pName = csvEscape(playerName(ev.playerId));
-        const details = `${formatClockSeconds(ev.previousRemainingSeconds)} -> ${formatClockSeconds(ev.remainingSeconds)}`;
-        lines.push(`${ev.seq},ADJUST_TIME,"${pName}","${byName}","${details}",0,0,${status}`);
-      } else if (ev.type === 'ADJUST_MOVE') {
-        const pName = csvEscape(playerName(ev.playerId));
-        const prevW = ev.previousWords.length > 0 ? ev.previousWords.join(' ') : 'cleared';
-        const nextW = ev.cleared ? 'cleared' : ev.newWords.join(' ');
-        const details = `#${ev.targetSeq}: ${prevW} -> ${nextW} (${ev.previousScore} -> ${ev.newScore})`;
-        lines.push(
-          `${ev.seq},ADJUST_MOVE,"${pName}","${byName}","${csvEscape(details)}",0,0,${status}`,
-        );
-      } else if (ev.type === 'UNDO') {
-        lines.push(`${ev.seq},UNDO,"","${byName}","target:#${ev.targetSeq}",0,0,${status}`);
-      } else if (ev.type === 'BEGIN_ENDING') {
-        const pName = ev.declaredBy ? csvEscape(playerName(ev.declaredBy)) : '';
-        lines.push(`${ev.seq},BEGIN_ENDING,"${pName}","${byName}","",0,0,${status}`);
-      } else if (ev.type === 'SET_LEFTOVERS') {
-        const pName = csvEscape(playerName(ev.playerId));
-        const syms = csvEscape(ev.symbols.join(' '));
-        lines.push(`${ev.seq},SET_LEFTOVERS,"${pName}","${byName}","${syms}",0,0,${status}`);
-      } else if (ev.type === 'SET_RACK' || ev.type === 'HOST_SET_RACK') {
-        const pName = csvEscape(playerName(ev.playerId));
-        const count = ev.tileCount ?? ev.symbols.length;
-        const summary =
-          ev.symbols.length > 0 ? ev.symbols.join(' ') : count > 0 ? `${count} tiles` : 'empty';
-        const details = ev.type === 'HOST_SET_RACK' ? `Host override: ${summary}` : summary;
-        lines.push(
-          `${ev.seq},${ev.type},"${pName}","${byName}","${csvEscape(details)}",0,0,${status}`,
-        );
-      } else if (ev.type === 'CHALLENGE_RAISED') {
-        const cName = csvEscape(playerName(ev.challengerId));
-        const dName = csvEscape(playerName(ev.challengedPlayerId));
-        lines.push(
-          `${ev.seq},CHALLENGE_RAISED,"${cName}","${byName}","target:#${ev.targetSeq} vs ${dName}",0,0,${status}`,
-        );
-      } else if (ev.type === 'CHALLENGE_RESOLVED') {
-        const cName = csvEscape(playerName(ev.challengerId));
-        const dName = csvEscape(playerName(ev.challengedPlayerId));
-        const wordsText = (ev.wordResults ?? [])
-          .map((wr) => `${wr.text}:${wr.valid ? 'OK' : 'INVALID'}`)
-          .join(' ');
-        const details = `#${ev.targetSeq} ${ev.succeeded ? 'RETRACTED' : 'STOOD'} vs ${dName} (${ev.challengerDelta}/${ev.challengedDelta})${wordsText ? ` [${wordsText}]` : ''}`;
-        lines.push(
-          `${ev.seq},CHALLENGE_RESOLVED,"${cName}","${byName}","${csvEscape(details)}",0,0,${status}`,
-        );
-      } else if (ev.type === 'ABANDON') {
-        const names = csvEscape(ev.playerIds.map((id) => playerName(id)).join(', '));
-        lines.push(`${ev.seq},ABANDON,"${names}","${byName}","abandoned",0,0,${status}`);
-      } else {
-        lines.push(`${ev.seq},${ev.type},"","${byName}","",0,0,${status}`);
-      }
-    }
-    // UTF-8 BOM per SPEC 10.7
-    downloadBlob(
-      `scrabble-results-${Date.now()}.csv`,
-      '\uFEFF' + lines.join('\r\n'),
-      'text/csv;charset=utf-8',
     );
   };
 
@@ -311,11 +212,15 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               {ranking.map((r) => {
                 const p = game.players.find((pl) => pl.id === r.playerId)!;
                 const tied = ranking.filter((x) => x.rank === r.rank).length > 1;
+                const isForfeited = Boolean(
+                  r.forfeited || (game.forfeitedPlayerIds ?? []).includes(p.id),
+                );
+                const resultTime = getResultTime(game, p.id);
                 return (
                   <li
                     key={p.id}
                     className={`px-5 py-4 flex items-center justify-between gap-4 ${
-                      r.rank === 1 ? 'bg-amber-50/60' : ''
+                      isForfeited ? 'bg-red-50/40' : r.rank === 1 ? 'bg-amber-50/60' : ''
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -328,15 +233,31 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         aria-hidden="true"
                       />
                       <div className="min-w-0">
-                        <div className="font-bold text-slate-950 truncate">
-                          <bdi>{p.name}</bdi>
-                            {tied && (
-                              <span className="ms-2 text-xs font-medium text-slate-500">(Tied)</span>
-                            )}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-bold text-slate-950">
+                          <span className="truncate">
+                            <bdi>{p.name}</bdi>
+                          </span>
+                          {tied && (
+                            <span className="text-xs font-medium text-slate-500">(Tied)</span>
+                          )}
+                          {isForfeited && (
+                            <span className="rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">
+                              {STRINGS.play.forfeitedBadge}
+                            </span>
+                          )}
                         </div>
+                        {resultTime && (
+                          <div
+                            className={`mt-0.5 font-mono tabular-nums text-xs ${
+                              resultTime.overtime ? 'font-semibold text-red-700' : 'text-slate-500'
+                            }`}
+                          >
+                            {resultTime.text}
+                          </div>
+                        )}
                       </div>
                     </div>
-                    <span className="font-mono tabular-nums text-2xl font-bold text-emerald-950">
+                    <span className="font-mono tabular-nums text-2xl font-bold text-emerald-950 shrink-0">
                       {r.score}
                     </span>
                   </li>

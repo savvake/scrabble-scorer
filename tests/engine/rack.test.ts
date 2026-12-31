@@ -32,14 +32,14 @@ const PLAYERS: PlayerInfo[] = [
 
 const MANUAL_SETTINGS: GameSettings = {
   tileSet: BUILTIN_ENGLISH_SET,
-  timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+  timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
   scorelessTurnLimit: 6,
   distributionMode: 'manual',
 };
 
 const RTL_MANUAL_SETTINGS: GameSettings = {
   tileSet: RTL_FIXTURE_SET,
-  timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+  timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
   scorelessTurnLimit: 6,
   distributionMode: 'manual',
 };
@@ -282,7 +282,7 @@ describe('Milestone 1: Rack Ledger, Manual Pool Accounting & Privacy Projection'
     });
 
     const finEv = finalizeCommand(state, 'p1', t0 + 400);
-    if (finEv.ok) events.push(finEv.event);
+    if (finEv.ok) events.push(...finEv.events);
     state = foldEvents(events)!;
 
     // P1 gets 24 + 11 (Q=10, ?=0, E=1) = 35; P2 gets 0 - 11 = -11
@@ -665,14 +665,14 @@ describe('Milestone 1: Rack Ledger, Manual Pool Accounting & Privacy Projection'
     const fin = finalizeCommand(state, 'p1', t0 + 400);
     expect(fin.ok).toBe(true);
     if (!fin.ok) return;
-    events.push(fin.event);
+    events.push(...fin.events);
     state = foldEvents(events)!;
 
     expect(state.scores.p1).toBe(11);
     expect(state.scores.p2).toBe(-11);
     expect(state.result?.ranking).toEqual([
-      {playerId: 'p1', score: 11, rank: 1, leftoverPoints: 1, finisherBonus: 11},
-      {playerId: 'p2', score: -11, rank: 2, leftoverPoints: 11, finisherBonus: 0},
+      {playerId: 'p1', score: 11, rank: 1, leftoverPoints: 1, finisherBonus: 11, forfeited: false},
+      {playerId: 'p2', score: -11, rank: 2, leftoverPoints: 11, finisherBonus: 0, forfeited: false},
     ]);
   });
 
@@ -939,7 +939,7 @@ describe('Milestone 1: Rack Ledger, Manual Pool Accounting & Privacy Projection'
     };
     const autoSettings: GameSettings = {
       tileSet: smallSet,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'auto',
     };

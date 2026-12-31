@@ -30,7 +30,7 @@ const PLAYERS: PlayerInfo[] = [
 
 const SETTINGS: GameSettings = {
   tileSet: BUILTIN_ENGLISH_SET,
-  timer: {mode: 'chess', seconds: 100, penaltyPerMinute: 10},
+  timer: {mode: 'chess', seconds: 100, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
   scorelessTurnLimit: 6,
 };
 
@@ -56,7 +56,7 @@ describe('SPEC 5.8-5.10 Reducer, Turn Rotation, Pause, and Undo Carry-Over', () 
     state = foldEvents(events)!;
     expect(state.status).toBe('in_progress');
 
-    // P1 plays HELLO at +190s (total active elapsed = 30 + (190-80) = 140s -> 40s overtime -> -10 penalty)
+    // P1 plays HELLO at +190s (total active elapsed = 30 + (190-80) = 140s -> 40s cumulative overtime; penalty deferred until FINALIZE)
     const m1 = playMoveCommand(
       state,
       'p1',
@@ -73,7 +73,8 @@ describe('SPEC 5.8-5.10 Reducer, Turn Rotation, Pause, and Undo Carry-Over', () 
     expect(m1.ok).toBe(true);
     if (m1.ok) events.push(m1.event);
     state = foldEvents(events)!;
-    expect(state.scores.p1).toBe(24 - 10);
+    expect(state.scores.p1).toBe(24);
+    expect(state.clock.cumulativeOvertime?.p1).toBe(40);
     expect(state.clock.banks.p1).toBe(0);
     expect(state.turnIndex).toBe(1);
 
@@ -90,14 +91,14 @@ describe('SPEC 5.8-5.10 Reducer, Turn Rotation, Pause, and Undo Carry-Over', () 
     expect(adj1.ok).toBe(true);
     if (adj1.ok) events.push(adj1.event);
     state = foldEvents(events)!;
-    expect(state.scores.p1).toBe(19);
+    expect(state.scores.p1).toBe(29);
 
     // Undo chain: 1st undo removes ADJUST
     const u1 = undoCommand(state, 'm1', t0 + 210_000);
     expect(u1.ok).toBe(true);
     if (u1.ok) events.push(u1.event);
     state = foldEvents(events)!;
-    expect(state.scores.p1).toBe(14);
+    expect(state.scores.p1).toBe(24);
 
     // 2nd undo removes P2's PASS -> back to P2 with carrySeconds = 10
     const u2 = undoCommand(state, 'm1', t0 + 220_000);
@@ -155,7 +156,7 @@ describe('SPEC 5.8-5.10 Reducer, Turn Rotation, Pause, and Undo Carry-Over', () 
 
     const f1 = finalizeCommand(state, 'm1', t0 + 70_000);
     expect(f1.ok).toBe(true);
-    if (f1.ok) events.push(f1.event);
+    if (f1.ok) events.push(...f1.events);
     state = foldEvents(events)!;
     expect(state.status).toBe('finished');
     expect(state.scores.p1).toBe(20);
@@ -171,7 +172,7 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
     const noneStart = createStartEvent(
       {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
       },
       PLAYERS,
@@ -224,7 +225,7 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
     // 3. Fixed mode: one-turn override for active player resets carrySeconds & expires after p1's turn
     const fixedSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10},
+      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
     };
     const fixedEvents: GameEvent[] = [createStartEvent(fixedSettings, PLAYERS, 0, t0)];
@@ -238,12 +239,12 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
     expect(fixedState.clock.carrySeconds).toBe(0);
     expect(fixedState.clock.turnStartedAtMs).toBe(t0 + 15_000);
 
-    const pPass = passCommand(fixedState, 'p1', 'm1', t0 + 85_000); // 70s elapsed (<= 90s override -> 0 penalty)
+    const pPass = passCommand(fixedState, 'p1', 'm1', t0 + 85_000); // 70s elapsed (<= 90s override -> 0 overtime)
     expect(pPass.ok).toBe(true);
     if (!pPass.ok) return;
     fixedEvents.push(pPass.event);
     fixedState = foldEvents(fixedEvents)!;
-    expect(pPass.event.type === 'PASS' && pPass.event.penalty).toBe(0);
+    expect(fixedState.clock.cumulativeOvertime?.p1 ?? 0).toBe(0);
     expect(getAllowedSeconds(fixedState.clock, 'p1', fixedSettings.timer)).toBe(60);
   });
 
@@ -253,7 +254,7 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
       createStartEvent(
         {
           tileSet: BUILTIN_ENGLISH_SET,
-          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
           scorelessTurnLimit: 6,
           distributionMode: 'off',
         },
@@ -361,7 +362,7 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
         type: 'START',
         settings: {
           tileSet: BUILTIN_ENGLISH_SET,
-          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
           scorelessTurnLimit: 6,
           distributionMode: 'auto',
         },
@@ -382,7 +383,7 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
       createStartEvent(
         {
           tileSet: BUILTIN_ENGLISH_SET,
-          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
           scorelessTurnLimit: 6,
           distributionMode: 'manual',
         },
@@ -471,7 +472,7 @@ describe('ADJ-1: ADJUST_TIME and ADJUST_MOVE', () => {
       createStartEvent(
         {
           tileSet: BUILTIN_ENGLISH_SET,
-          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
           scorelessTurnLimit: 6,
           distributionMode: 'off',
           challenge: {

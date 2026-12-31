@@ -1535,8 +1535,6 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       return;
     }
     const nextEvents = [...localEvents, ...outcome.events];
-    console.log('Outcome:', outcome);
-    console.log('Last events:', nextEvents.slice(-3));
     const nextGame = foldLocalGame(nextEvents, localRackOrders);
     if (nextGame?.status === 'finished') {
       archiveFinishedGame(nextGame);

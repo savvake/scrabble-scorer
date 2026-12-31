@@ -101,7 +101,7 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     const t0 = 1_000_000;
     const settings: GameSettings = {
       tileSet: SMALL_SET,
-      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10},
+      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'auto',
     };
@@ -202,7 +202,7 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     const t0 = 1_000_000;
     const settings: GameSettings = {
       tileSet: SMALL_SET,
-      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10},
+      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'auto',
     };
@@ -250,7 +250,7 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     const t0 = 1_000_000;
     const settings: GameSettings = {
       tileSet: SMALL_SET,
-      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10},
+      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'auto',
     };
@@ -298,7 +298,7 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     const t0 = 1_000_000;
     const settings: GameSettings = {
       tileSet: SMALL_SET,
-      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10},
+      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'auto',
     };
@@ -365,7 +365,7 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     const t0 = 1_000_000;
     const settings: GameSettings = {
       tileSet: SMALL_SET,
-      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10},
+      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -425,7 +425,7 @@ describe('Bug Hunt: Auto/Manual UNDO + MOVE turn & clock state', () => {
     const t0 = 1_000_000;
     const settings: GameSettings = {
       tileSet: SMALL_SET,
-      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10},
+      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'auto',
     };

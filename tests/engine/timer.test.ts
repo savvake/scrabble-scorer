@@ -16,7 +16,7 @@ const PLAYERS: PlayerInfo[] = [
 
 describe('SPEC 6.1 Timer Math', () => {
   it('chess: 60s bank, penalty 10 -> 130s uses overtime 70 -> -20, bank 0, next 45s -> 0 incremental penalty (cumulative 115s)', () => {
-    const timer: TimerSettings = {mode: 'chess', seconds: 60, penaltyPerMinute: 10};
+    const timer: TimerSettings = {mode: 'chess', seconds: 60, penaltyPerMinute: 10, maxOvertimeSeconds: 300};
     const t0 = 1_000_000;
     const clock = createInitialClock(PLAYERS, timer, t0);
 
@@ -36,7 +36,7 @@ describe('SPEC 6.1 Timer Math', () => {
   });
 
   it('calculates overtime penalties cumulatively across turns', () => {
-    const timer: TimerSettings = {mode: 'fixed', seconds: 60, penaltyPerMinute: 10};
+    const timer: TimerSettings = {mode: 'fixed', seconds: 60, penaltyPerMinute: 10, maxOvertimeSeconds: 300};
     const t0 = 1_000_000;
     const clock = createInitialClock(PLAYERS, timer, t0);
 
@@ -54,7 +54,7 @@ describe('SPEC 6.1 Timer Math', () => {
   });
 
   it('fixed: 120s -> 120s=0, 121s=-10, 241s=-30', () => {
-    const timer: TimerSettings = {mode: 'fixed', seconds: 120, penaltyPerMinute: 10};
+    const timer: TimerSettings = {mode: 'fixed', seconds: 120, penaltyPerMinute: 10, maxOvertimeSeconds: 300};
     const t0 = 1_000_000;
     const clock = createInitialClock(PLAYERS, timer, t0);
 
@@ -64,14 +64,14 @@ describe('SPEC 6.1 Timer Math', () => {
   });
 
   it('none mode produces zero elapsed and zero penalty', () => {
-    const timer: TimerSettings = {mode: 'none', seconds: 0, penaltyPerMinute: 0};
+    const timer: TimerSettings = {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300};
     const clock = createInitialClock(PLAYERS, timer, 1000);
     expect(getElapsedSeconds(clock, 999999)).toBe(0);
     expect(getProjectedPenalty(clock, 'p1', timer, 999999)).toBe(0);
   });
 
   it('ADJ-1: fixedOverrides applies to a single turn and clears when that player completes their turn', () => {
-    const timer: TimerSettings = {mode: 'fixed', seconds: 60, penaltyPerMinute: 10};
+    const timer: TimerSettings = {mode: 'fixed', seconds: 60, penaltyPerMinute: 10, maxOvertimeSeconds: 300};
     const t0 = 1_000_000;
     const clock = {
       ...createInitialClock(PLAYERS, timer, t0),

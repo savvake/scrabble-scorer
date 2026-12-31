@@ -7,6 +7,16 @@
 
 ## Session log
 
+### 2026-12-30 Full Audit Remediation, Lobby Presets & UI Alignment (`AUDIT-1`)
+
+- Done:
+  - `SPEC.md` & `DECISIONS.md` (`AUDIT-1`): reconciled Lobby Preset rules (`overtimeWarning`, `maxOvertimeSeconds`, and `*PerWord` flags governed by presets while preserving `OFFICIAL_PRESET.rules.timer.penaltyPerMinute = 0`), merged Tile Set & Dictionary lobby modal, `Other Settings` placement for advanced challenge options, removal of preview routes and CSV export, removal of `44px` minimum target rule and unused `Hide/Show dock` toggle, and distinct `Forfeited` vs `Abandoned` UI/replay indicators.
+  - `src/engine/` (`lobbyRules.ts`, `events.ts`, `replay.ts`): updated `LobbyPreset` definitions and `applyPreset`/`detectLobbyPreset` to wire `overtimeWarning`, `maxOvertimeSeconds`, and `*PerWord` flags; validated `wordValids.length === pending.words.length` in `resolveManualChallengeCommand`; added distinct forfeit vs abandon replay event banners in `buildReplayTimeline`.
+  - `src/App.tsx` & `src/web/` (`strings.ts`, `LobbyScreen.tsx`, `GameWorkspace.tsx`, `LocalGameScreen.tsx`, `appStore.ts`, `Board.tsx`, `RackDock.tsx`, `Scoreboard.tsx`, `MoveHistoryItem.tsx`, `LogDrawer.tsx`, `AdjustMoveModal.tsx`, `EndingView.tsx`, `ResultsView.tsx`, `ReplayHistoryCard.tsx`): deleted `/preview`, `/preview2`, and `previewFixture.ts`; deprecated and removed CSV export; rendered `Forfeited` vs `Abandoned` badges/history items and `ResultsView` per-player `getResultTime` labels; fixed layout sizing, modal tabs, double-click zoom, `floating-entry-dock` action routing, `LogDrawer` edge trigger, and `aria-label` on the `ReplayHistoryCard` file input.
+  - `tests/`: fixed TypeScript errors in `tests/engine/challenge.test.ts`, `tests/engine/lobbyRules.test.ts`, and `tests/web/components.test.tsx`; aligned `tests/web/challenge.test.tsx` and `tests/web/components.test.tsx` with updated UI/protocol behavior; added component tests verifying `Forfeited` vs `Abandoned` cues and `ResultsView` time/overtime display.
+- Tests: `npm run lint` (`tsc --noEmit && eslint .`), `npm test` (21 files, 228 tests), and `npm run build` (`vite build`) all passed.
+- Deviations: None (`GameWorkspace.tsx` Out of Tiles hover style and `OFFICIAL_PRESET.rules.timer.penaltyPerMinute = 0` preserved per user instruction).
+
 ### 2026-12-30 Patch 1.0: Overtime Forfeit (`D25`), Per-Word Challenges (`CHAL-3`), Dev Server & `SPEC.md` Optimization (`FORFEIT-CHAL-1`)
 
 - Done:

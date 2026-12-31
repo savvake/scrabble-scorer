@@ -274,6 +274,7 @@ export function setRulesMode(
 
 export interface LobbyRules {
   timer: TimerSettings;
+  overtimeWarning: 'none' | 'anyone' | 'everyone';
   scorelessTurnLimit: number;
   challenge: Challenge;
 }
@@ -295,6 +296,7 @@ export const OFFICIAL_PRESET: LobbyPresetDef = {
   description: 'Tournament rules: chess clock, auto-judge, action challenges.',
   rules: {
     timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
+    overtimeWarning: 'none',
     scorelessTurnLimit: 6,
     challenge: normalizeChallengeSettings(OFFICIAL_TOURNAMENT_CHALLENGE_SETTINGS),
   },
@@ -306,6 +308,7 @@ export const CASUAL_PRESET: LobbyPresetDef = {
   description: 'Relaxed: no clock, host rules on challenges.',
   rules: {
     timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
+    overtimeWarning: 'none',
     scorelessTurnLimit: 0,
     challenge: normalizeChallengeSettings({
       ...DEFAULT_CHALLENGE_SETTINGS,
@@ -326,12 +329,13 @@ export const LOBBY_PRESETS: readonly LobbyPresetDef[] = [OFFICIAL_PRESET, CASUAL
 export function rulesOf(s: LobbySettings): LobbyRules {
   return {
     timer: s.timer,
+    overtimeWarning: s.overtimeWarning ?? 'none',
     scorelessTurnLimit: s.scorelessTurnLimit,
     challenge: normalizeChallengeSettings(s.challenge),
   };
 }
 
-// Only the 8 preset-governed rule fields are compared; distributionMode, tileSet,
+// Only the preset-governed rule fields are compared; distributionMode, tileSet,
 // dictionary selection, players, and turn order stay completely independent.
 function canonical(r: LobbyRules): string {
   const c = r.challenge;
@@ -343,7 +347,9 @@ function canonical(r: LobbyRules): string {
             mode: r.timer.mode,
             seconds: r.timer.seconds,
             penaltyPerMinute: r.timer.penaltyPerMinute,
+            maxOvertimeSeconds: r.timer.maxOvertimeSeconds ?? 300,
           },
+    overtimeWarning: r.overtimeWarning ?? 'none',
     scorelessTurnLimit: r.scorelessTurnLimit,
     challenge: {
       enabled: c.enabled,
@@ -358,6 +364,10 @@ function canonical(r: LobbyRules): string {
         validChallengedPts: c.rules.validChallengedPts,
         invalidChallengerPts: c.rules.invalidChallengerPts,
         invalidChallengedPts: c.rules.invalidChallengedPts,
+        validChallengerPerWord: Boolean(c.rules.validChallengerPerWord),
+        validChallengedPerWord: Boolean(c.rules.validChallengedPerWord),
+        invalidChallengerPerWord: Boolean(c.rules.invalidChallengerPerWord),
+        invalidChallengedPerWord: Boolean(c.rules.invalidChallengedPerWord),
       },
     },
   });
@@ -377,6 +387,7 @@ export function detectLobbyPreset(
 
 export interface RulesPatch {
   timer: TimerSettings;
+  overtimeWarning: 'none' | 'anyone' | 'everyone';
   scorelessTurnLimit: number;
   challenge: Challenge;
 }
@@ -392,6 +403,7 @@ export function applyPreset(
     if (matches.length === 0) {
       return {
         timer: p.rules.timer,
+        overtimeWarning: p.rules.overtimeWarning,
         scorelessTurnLimit: p.rules.scorelessTurnLimit,
         challenge: withoutDictionary(p.rules.challenge),
       };
@@ -404,6 +416,7 @@ export function applyPreset(
       matches[0]!;
     return {
       timer: p.rules.timer,
+      overtimeWarning: p.rules.overtimeWarning,
       scorelessTurnLimit: p.rules.scorelessTurnLimit,
       challenge: selectDictionary(p.rules.challenge, preferred),
     };
@@ -413,6 +426,7 @@ export function applyPreset(
     : undefined;
   return {
     timer: p.rules.timer,
+    overtimeWarning: p.rules.overtimeWarning,
     scorelessTurnLimit: p.rules.scorelessTurnLimit,
     challenge: coherent({
       ...p.rules.challenge,

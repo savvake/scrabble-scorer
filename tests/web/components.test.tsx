@@ -5,6 +5,7 @@ import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
+  abandonCommand,
   adjustMoveCommand,
   adjustScoreCommand,
   adjustTimeCommand,
@@ -43,6 +44,7 @@ import {AppShell} from '../../src/App.tsx';
 import {Board} from '../../src/web/components/Board.tsx';
 import {GameSidePanel} from '../../src/web/components/GameSidePanel.tsx';
 import {HostControls} from '../../src/web/components/HostControls.tsx';
+import {LogDrawer} from '../../src/web/components/LogDrawer.tsx';
 import {MoveHistory} from '../../src/web/components/MoveHistory.tsx';
 import {MovePreview} from '../../src/web/components/MovePreview.tsx';
 import {RackDock} from '../../src/web/components/RackDock.tsx';
@@ -84,8 +86,8 @@ function makeGame(timerMode: 'none' | 'fixed' | 'chess' = 'none', startMs = Date
       tileSet: BUILTIN_ENGLISH_SET,
       timer:
         timerMode === 'none'
-          ? {mode: 'none', seconds: 0, penaltyPerMinute: 0}
-          : {mode: timerMode, seconds: 10, penaltyPerMinute: 10},
+          ? {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300}
+          : {mode: timerMode, seconds: 10, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
     },
     players,
@@ -202,10 +204,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     fireEvent.keyDown(window, {key: 'Enter'});
     expect(onSubmitMove).toHaveBeenCalledTimes(1);
 
-    // Zoom Board enlarges grid (>= 660px) and invokes scrollTo centering
-    const zoomBtn = screen.getByRole('button', {name: /Zoom board/i});
-    fireEvent.click(zoomBtn);
+    // Double-clicking board scroll container enlarges grid (>= 660px) and invokes scrollTo centering
     const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
+    fireEvent.dblClick(grid.parentElement!);
     expect(Number.parseInt(grid.style.width, 10)).toBeGreaterThanOrEqual(660);
     expect(scrollToSpy).toHaveBeenCalled();
 
@@ -380,7 +381,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       ],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'fixed', seconds: 120, penaltyPerMinute: 10},
+        timer: {mode: 'fixed', seconds: 120, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         turnOrder: ['m1', 'm2'],
       },
@@ -397,8 +398,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByRole('button', {name: 'Make Host'})).toBeInTheDocument();
     expect(screen.getByText(/stored in this browser/i)).toBeInTheDocument();
 
-    // Open Timer & Turn Limits modal via Scoreless palette
-    fireEvent.click(screen.getByRole('button', {name: /Scoreless:/i}));
+    // Open Other Settings modal where scoreless-turn limit lives
+    fireEvent.click(screen.getByRole('button', {name: 'Other settings'}));
     const limitInput = screen.getByRole('spinbutton', {name: /Scoreless/i}) as HTMLInputElement;
     fireEvent.focus(limitInput);
     fireEvent.change(limitInput, {target: {value: ''}});
@@ -552,7 +553,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(fileInput.value).toBe('');
   });
 
-  it('Board renders zoom toggle clean when interactive', () => {
+  it('Board toggles zoom on double-click when showZoomToggle is enabled', () => {
     const game = makeGame();
     render(
       <Board
@@ -563,10 +564,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         showZoomToggle
       />,
     );
-    expect(screen.getByRole('button', {name: /Zoom Board/i})).toBeInTheDocument();
+    const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
+    expect(grid.style.width).toBe('');
+    fireEvent.dblClick(grid.parentElement!);
+    expect(Number.parseInt(grid.style.width, 10)).toBeGreaterThanOrEqual(660);
+    fireEvent.dblClick(grid.parentElement!);
+    expect(grid.style.width).toBe('');
   });
 
-  it('Board Zoom (Phone): keeps board-bottom-bar inside fixed-height parent visible box when zoomed', () => {
+  it('Board Zoom (Phone): keeps zoomed grid inside fixed-height parent visible box with overflow scrolling', () => {
     const origInnerWidth = window.innerWidth;
     const origInnerHeight = window.innerHeight;
     const origRO = globalThis.ResizeObserver;
@@ -613,39 +619,22 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         </div>,
       );
 
-      fireEvent.click(screen.getByRole('button', {name: /Zoom board/i}));
-
       const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
       const scrollContainer = grid.parentElement!;
       const boardWrapper = scrollContainer.parentElement!;
-      const bottomBar = screen.getByTestId('board-bottom-bar');
+      fireEvent.dblClick(scrollContainer);
 
+      expect(screen.queryByTestId('board-bottom-bar')).toBeNull();
       expect(scrollContainer.className).toContain('overflow-auto');
       expect(boardWrapper.className).toContain('min-h-0');
       expect(boardWrapper.className).toContain('overflow-hidden');
 
-      const gridZoomH = grid.style.height.endsWith('px')
-        ? parseFloat(grid.style.height)
-        : grid.className.includes('w-[660px]')
-          ? 660
-          : parentW;
+      const gridZoomH = grid.style.height.endsWith('px') ? parseFloat(grid.style.height) : parentW;
       const wrapperExplicitH = boardWrapper.style.height.endsWith('px')
         ? parseFloat(boardWrapper.style.height)
-        : null;
-      const wrapperMaxH = boardWrapper.style.maxHeight.endsWith('px')
-        ? parseFloat(boardWrapper.style.maxHeight)
-        : null;
-      const effectiveWrapperH =
-        wrapperExplicitH ??
-        (boardWrapper.className.includes('min-h-0') &&
-        boardWrapper.className.includes('overflow-hidden')
-          ? Math.min(wrapperMaxH ?? parentW, parentW)
-          : Math.max(parentW, gridZoomH));
-
-      const bottomBarHeight = 40;
-      const stageGap = 6;
-      expect(bottomBar).toBeInTheDocument();
-      expect(effectiveWrapperH + stageGap + bottomBarHeight).toBeLessThanOrEqual(parentH);
+        : parentW;
+      expect(gridZoomH).toBeGreaterThanOrEqual(660);
+      expect(wrapperExplicitH).toBeLessThanOrEqual(parentH);
     } finally {
       clientWidthSpy.mockRestore();
       clientHeightSpy.mockRestore();
@@ -700,13 +689,14 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       );
 
       const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
-      const boardWrapper = grid.parentElement!.parentElement!;
+      const scrollContainer = grid.parentElement!;
+      const boardWrapper = scrollContainer.parentElement!;
       const unzoomedW = parseFloat(boardWrapper.style.width);
       const unzoomedH = parseFloat(boardWrapper.style.height);
-      expect(unzoomedW).toBe(712);
-      expect(unzoomedH).toBe(712);
+      expect(unzoomedW).toBe(740);
+      expect(unzoomedH).toBe(740);
 
-      fireEvent.click(screen.getByRole('button', {name: /Zoom board/i}));
+      fireEvent.dblClick(scrollContainer);
 
       // Grid must not keep h-full (which clamps zoomed grid height to the scroll container)
       expect(grid.className.split(/\s+/)).not.toContain('h-full');
@@ -745,7 +735,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       createStartEvent(
         {
           tileSet: BUILTIN_ENGLISH_SET,
-          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
           scorelessTurnLimit: 6,
         },
         players,
@@ -753,11 +743,22 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         startMs,
       ),
     ];
-    const pushOutcome = (fn: (s: GameState) => ReturnType<typeof pauseCommand>) => {
+    const pushOutcome = (
+      fn: (
+        s: GameState,
+      ) =>
+        | {ok: true; event: GameEvent}
+        | {ok: true; events: readonly GameEvent[]}
+        | {ok: false; message: string},
+    ) => {
       const state = foldEvents(events)!;
       const out = fn(state);
       if (!out.ok) throw new Error(out.message);
-      events.push(out.event);
+      if ('events' in out) {
+        events.push(...out.events);
+      } else {
+        events.push(out.event);
+      }
     };
 
     // seq 2: Alice (host) plays on her own turn -> NOT an override
@@ -872,14 +873,14 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     pushOutcome((s) => finalizeCommand(s, 'm1', startMs + 14_000));
 
     const finishedGame = foldEvents(events)!;
-    let capturedCsv = '';
+    let capturedJson = '';
     const origBlob = globalThis.Blob;
     vi.stubGlobal(
       'Blob',
       class MockBlob {
         constructor(parts: BlobPart[], opts?: BlobPropertyBag) {
-          if (opts?.type?.includes('csv')) {
-            capturedCsv = parts.map((p) => String(p)).join('');
+          if (opts?.type?.includes('json')) {
+            capturedJson = parts.map((p) => String(p)).join('');
           }
           return new origBlob(parts, opts);
         }
@@ -893,14 +894,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByText('#12').closest('li')!).toHaveTextContent(/Ending phase cancelled/i);
     expect(screen.getByText('#13').closest('li')!).toHaveTextContent(/Bob declared out of tiles/i);
     expect(screen.getByText('#14').closest('li')!).toHaveTextContent(/Alice leftovers set: Q/i);
-    expect(screen.getByText('#15').closest('li')!).toHaveTextContent(/Scores finalized/i);
+    expect(screen.getByText('#16').closest('li')!).toHaveTextContent(/Scores finalized/i);
 
-    fireEvent.click(screen.getByRole('button', {name: /Export CSV/i}));
-    expect(capturedCsv).toContain('Seq,Type,Player,ByMember,Details,Score,Penalty,Status');
-    expect(capturedCsv).toContain('10,MOVE,"Bob","Alice","AT"');
-    expect(capturedCsv).toContain('4,UNDO,"","Alice","target:#3"');
-    expect(capturedCsv).toContain('6,PAUSE,"","Alice","",0,0,effective');
-    expect(capturedCsv).toContain('15,FINALIZE,"","Alice","",0,0,effective');
+    expect(screen.queryByRole('button', {name: /Export CSV/i})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Export JSON/i}));
+    expect(capturedJson).toContain('"type": "MOVE"');
+    expect(capturedJson).toContain('"type": "UNDO"');
+    expect(capturedJson).toContain('"type": "PAUSE"');
+    expect(capturedJson).toContain('"type": "ENDGAME_ADJUSTMENTS"');
+    expect(capturedJson).toContain('"type": "FINALIZE"');
 
     vi.unstubAllGlobals();
   });
@@ -1083,7 +1085,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       ],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         turnOrder: ['m1', 'm2'],
       },
@@ -1205,7 +1207,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -1254,7 +1256,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       ],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         turnOrder: ['m1', 'm2'],
         distributionMode: 'manual',
@@ -1341,7 +1343,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       ],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         turnOrder: ['m1', 'm2'],
         distributionMode,
@@ -1394,7 +1396,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -1514,7 +1516,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -1568,7 +1570,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -1622,7 +1624,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -1700,18 +1702,27 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
     const evStart = createStartEvent(manualSettings, players, 0, 1000);
     const events: GameEvent[] = [evStart];
     const push = (
-      fn: (s: GameState) => {ok: true; event: GameEvent} | {ok: false; message: string},
+      fn: (
+        s: GameState,
+      ) =>
+        | {ok: true; event: GameEvent}
+        | {ok: true; events: readonly GameEvent[]}
+        | {ok: false; message: string},
     ) => {
       const res = fn(foldEvents(events)!);
       if (!res.ok) throw new Error(res.message);
-      events.push(res.event);
+      if ('events' in res) {
+        events.push(...res.events);
+      } else {
+        events.push(res.event);
+      }
     };
     push((s) => setRackCommand(s, 'p1', ['A', 'B'], 'm1', 1100));
     push((s) => hostSetRackCommand(s, 'p2', ['Q'], 'm3', 1200));
@@ -1737,14 +1748,14 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     push((s) => finalizeCommand(s, 'm3', 1400));
     const finishedSpecView = projectGameStateForViewer(foldEvents(events)!, 'spectator');
 
-    let capturedCsv = '';
+    let capturedJson = '';
     const origBlob = globalThis.Blob;
     vi.stubGlobal(
       'Blob',
       class MockBlob {
         constructor(parts: BlobPart[], opts?: BlobPropertyBag) {
-          if (opts?.type?.includes('csv')) {
-            capturedCsv = parts.map((p) => String(p)).join('');
+          if (opts?.type?.includes('json')) {
+            capturedJson = parts.map((p) => String(p)).join('');
           }
           return new origBlob(parts, opts);
         }
@@ -1762,10 +1773,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(item3).toHaveTextContent(/Host override/i);
     expect(item3).toHaveTextContent(/Charlie/i);
 
-    fireEvent.click(screen.getByRole('button', {name: /Export CSV/i}));
-    expect(capturedCsv).toContain('SET_RACK');
-    expect(capturedCsv).toContain('HOST_SET_RACK');
-    expect(capturedCsv).toContain('Charlie');
+    expect(screen.queryByRole('button', {name: /Export CSV/i})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Export JSON/i}));
+    expect(capturedJson).toContain('SET_RACK');
+    expect(capturedJson).toContain('HOST_SET_RACK');
+    expect(capturedJson).toContain('"byMemberId": "m3"');
     vi.unstubAllGlobals();
   });
 
@@ -1781,7 +1793,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -1844,7 +1856,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -1903,7 +1915,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -1957,7 +1969,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       ],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         turnOrder: ['m1', 'm2'],
         distributionMode: 'off',
@@ -2045,7 +2057,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     };
     const autoSettings: GameSettings = {
       tileSet: smallSet,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'auto',
     };
@@ -2178,7 +2190,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // 4. ResultsView JSON export must NEVER include bagOrder, nextBagOrder, or bag
     const finRes = finalizeCommand(endingState, 'm1', 4000);
     if (!finRes.ok) throw new Error(finRes.message);
-    const finishedRaw = foldEvents([evStart, m1.event, endRes.event, finRes.event])!;
+    const finishedRaw = foldEvents([evStart, m1.event, endRes.event, ...finRes.events])!;
     const finishedSpec = projectGameStateForViewer(finishedRaw, 'spectator');
 
     let capturedBlobText = '';
@@ -2280,7 +2292,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const autoSmallSettings: GameSettings = {
       tileSet: smallSet,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'auto',
     };
@@ -2318,7 +2330,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -2338,7 +2350,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Add Drawn Tiles/i})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Exchange'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Pass'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Pass turn'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Place tile Q/i})).not.toBeInTheDocument();
 
     // 2. Clicking reveal removes curtain and exposes RackDock with its rack tile and action buttons
@@ -2347,12 +2359,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const dock = screen.getByTestId('rack-dock');
     expect(within(dock).getByRole('button', {name: /Add Drawn Tiles/i})).toBeInTheDocument();
     expect(within(dock).getByRole('button', {name: 'Exchange'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Pass'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Pass turn'})).toBeInTheDocument();
     expect(within(dock).getByRole('button', {name: /Place tile Q/i})).toBeInTheDocument();
-    expect(within(dock).getByRole('button', {name: /Hide Rack/i})).toBeInTheDocument();
+    expect(within(dock).getByRole('button', {name: 'Hide Rack'})).toBeInTheDocument();
 
     // 3. Clicking Hide Rack re-locks curtain mid-turn and hides RackDock again
-    fireEvent.click(within(dock).getByRole('button', {name: /Hide Rack/i}));
+    fireEvent.click(within(dock).getByRole('button', {name: 'Hide Rack'}));
     const relocked = screen.getByRole('region', {name: /privacy curtain/i});
     expect(within(relocked).getByText(/Alice/)).toBeInTheDocument();
     expect(screen.queryByTestId('rack-dock')).not.toBeInTheDocument();
@@ -2361,7 +2373,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     // 4. Reveal and Pass turn -> curtain automatically re-locks naming Bob
     fireEvent.click(within(relocked).getByRole('button', {name: /Reveal/i}));
-    fireEvent.click(screen.getByRole('button', {name: 'Pass'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Pass turn'}));
     fireEvent.click(screen.getByRole('button', {name: 'Confirm Pass'}));
     const bobCurtain = screen.getByRole('region', {name: /privacy curtain/i});
     expect(within(bobCurtain).getByText(/Bob/)).toBeInTheDocument();
@@ -2422,7 +2434,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -2479,7 +2491,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -2534,7 +2546,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -2583,7 +2595,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -2639,7 +2651,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -2749,7 +2761,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const settings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10},
+      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
     };
     const now = Date.now();
@@ -2782,7 +2794,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // Chess mode: exhausted bank displays cumulative overtime even while inactive, then keeps counting down
     const chessSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'chess', seconds: 60, penaltyPerMinute: 10},
+      timer: {mode: 'chess', seconds: 60, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
     };
     const evChessStart = createStartEvent(chessSettings, players, 0, t0);
@@ -2814,7 +2826,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -2870,7 +2882,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       createStartEvent(
         {
           tileSet: BUILTIN_ENGLISH_SET,
-          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
           scorelessTurnLimit: 6,
           distributionMode: 'off',
         },
@@ -2931,7 +2943,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -2978,7 +2990,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    const passBtnTurn0 = screen.getByRole('button', {name: /^Pass$/i});
+    const passBtnTurn0 = screen.getByRole('button', {name: 'Pass turn'});
     expect(passBtnTurn0).not.toBeDisabled();
     fireEvent.click(passBtnTurn0);
     fireEvent.click(screen.getByRole('button', {name: /Confirm Pass/i}));
@@ -3022,7 +3034,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    expect(screen.getByRole('button', {name: /^Pass$/i})).toBeDisabled();
+    expect(screen.queryByRole('button', {name: 'Pass turn'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: /^Exchange$/i})).toBeDisabled();
     expect(screen.getByRole('gridcell', {name: /Row 8 Column 8/i})).toBeDisabled();
 
@@ -3048,9 +3060,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const homeNav = screen.getByRole('navigation', {name: /Home navigation/i});
     expect(within(homeNav).getByRole('button', {name: 'Create'})).toBeInTheDocument();
     expect(within(homeNav).getByRole('button', {name: 'Join'})).toBeInTheDocument();
-    expect(within(homeNav).getByRole('button', {name: 'Tile Sets'})).toBeInTheDocument();
-    expect(within(homeNav).getByRole('button', {name: 'Words'})).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: /Open Single-Device Lobby/i})).toHaveAttribute(
+    expect(within(homeNav).getByRole('button', {name: STRINGS.home.navGridTileSets})).toBeInTheDocument();
+    expect(within(homeNav).getByRole('button', {name: STRINGS.home.navGridDictionaries})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: STRINGS.home.offlineAction})).toHaveAttribute(
       'href',
       '/single',
     );
@@ -3064,7 +3076,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole('heading', {name: 'Game Lobby'})).toBeInTheDocument();
-    expect(screen.getByText('Single-Device')).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.lobby.singleDeviceBadge)).toBeInTheDocument();
     expect(screen.queryByText(/Room Code/i)).not.toBeInTheDocument();
 
     const p1Input = screen.getByLabelText('Player 1 name') as HTMLInputElement;
@@ -3118,7 +3130,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       members: [{id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true}],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         turnOrder: ['m1', 'local-1'],
         distributionMode: 'off',
@@ -3167,7 +3179,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const hybridSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'fixed', seconds: 120, penaltyPerMinute: 10},
+      timer: {mode: 'fixed', seconds: 120, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -3323,20 +3335,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(main.className).toContain('h-full');
     expect(main.className).toContain('overflow-hidden');
 
-    // Deselect button is not shown when no cell is selected
-    expect(screen.queryByRole('button', {name: 'Deselect cell'})).not.toBeInTheDocument();
-
-    // Tap center square -> cursor becomes active and Deselect button renders in bottom bar outside [role="grid"]
+    // Tap center square -> cursor becomes active
     const centerCell = screen.getByRole('gridcell', {name: /Row 8 Column 8/i});
     fireEvent.click(centerCell);
     expect(useAppStore.getState().cursor).not.toBeNull();
 
-    const deselectBtn = screen.getByRole('button', {name: 'Deselect cell'});
-    const bottomBar = screen.getByTestId('board-bottom-bar');
     const grid = screen.getByRole('grid', {name: '15 by 15 Scrabble board'});
-    expect(bottomBar).toContainElement(deselectBtn);
-    expect(grid).not.toContainElement(deselectBtn);
-    expect(deselectBtn.className).toContain('rounded-full');
 
     // Tapping a palette button places a tile and keeps cursor active
     fireEvent.click(screen.getByRole('button', {name: /Place A/i}));
@@ -3346,12 +3350,11 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // Tapping non-button area (e.g., signed-in name text / workspace background) triggers deselection
     fireEvent.click(screen.getAllByText('Alice', {selector: 'bdi'})[0]!);
     expect(useAppStore.getState().cursor).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Deselect cell'})).not.toBeInTheDocument();
 
-    // Re-select cell and click Deselect button directly
+    // Re-select cell and click empty board scroll container directly to clear cursor
     fireEvent.click(centerCell);
     expect(useAppStore.getState().cursor).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', {name: 'Deselect cell'}));
+    fireEvent.click(grid.parentElement!);
     expect(useAppStore.getState().cursor).toBeNull();
   });
 
@@ -3365,7 +3368,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -3416,11 +3419,14 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // Unlock Guest 1's rack
     fireEvent.click(screen.getByRole('button', {name: /Reveal Guest 1's Rack/i}));
     expect(screen.queryByRole('region', {name: /Rack privacy curtain/i})).not.toBeInTheDocument();
-    expect(screen.getByTestId('rack-owner-header')).toHaveTextContent("Guest 1's Rack");
+    expect(screen.getByTestId('rack-owner-header')).toBeInTheDocument();
     expect(screen.getByTestId('rack-slots').className).toContain('grid-cols-7');
 
     // Open Add Drawn Tiles and stage letters C, A, T quickly in one render batch
     fireEvent.click(screen.getByRole('button', {name: /Add Drawn Tiles/i}));
+    expect(
+      screen.getByText((_, el) => el?.tagName === 'SPAN' && /Guest 1's Rack/i.test(el.textContent ?? '')),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: /^Add C \(/i}));
     fireEvent.click(screen.getByRole('button', {name: /^Add A \(/i}));
     fireEvent.click(screen.getByRole('button', {name: /^Add T \(/i}));
@@ -3549,7 +3555,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -3637,7 +3643,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(guestCard).toHaveTextContent(/Turn · 2 tiles/i);
   });
 
-  it('Board action bar hosts desktop-hidden LogDrawer toggle in (Zoom, Scroll, X, ---, Undo2, Pass) order and closes drawer via toggle, inline X, or backdrop tap', () => {
+  it('GameWorkspace renders edge LogDrawer toggle and closes drawer via inline X or backdrop tap', () => {
     const game = makeGame();
     useAppStore.setState({cursor: {r: 7, c: 7, dir: 'along'}});
 
@@ -3660,42 +3666,23 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    const bottomBar = screen.getByTestId('board-bottom-bar');
-    const barButtons = within(bottomBar).getAllByRole('button');
-    expect(barButtons.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Show scores and log',
-      'Zoom board',
-      'Deselect cell',
-      'Recall Draft',
-      'Pass',
-    ]);
-
-    const logBtn = within(bottomBar).getByRole('button', {name: 'Show scores and log'});
-    expect(logBtn.className).toContain('lg:hidden');
-
     const drawer = screen.getByLabelText('Scores and action log') as HTMLElement;
     expect(drawer).toHaveAttribute('aria-hidden', 'true');
-    expect(within(drawer).queryByRole('button', {name: /Show scores and log/i})).toBeNull();
 
-    // 1. Toggle open & close via board Scroll button
-    fireEvent.click(logBtn);
+    // 1. Open via edge tab trigger and close via inline X button in drawer header
+    const openEdgeBtn = screen.getByRole('button', {name: 'Open scores and action log'});
+    fireEvent.click(openEdgeBtn);
     expect(screen.getByRole('region', {name: 'Scores and action log'})).toBe(drawer);
     expect(drawer).toHaveAttribute('aria-hidden', 'false');
     expect(drawer.style.transform).toMatch(/translateX\(0(px)?\)/);
     expect(screen.getByTestId('log-drawer-backdrop')).toBeInTheDocument();
 
-    fireEvent.click(within(bottomBar).getByRole('button', {name: 'Hide scores and log'}));
+    fireEvent.click(within(drawer).getByRole('button', {name: 'Close scores and log'}));
     expect(drawer).toHaveAttribute('aria-hidden', 'true');
     expect(screen.queryByTestId('log-drawer-backdrop')).toBeNull();
 
-    // 2. Open and close via inline X button in drawer header
-    fireEvent.click(within(bottomBar).getByRole('button', {name: 'Show scores and log'}));
-    expect(drawer).toHaveAttribute('aria-hidden', 'false');
-    fireEvent.click(within(drawer).getByRole('button', {name: 'Close scores and log'}));
-    expect(drawer).toHaveAttribute('aria-hidden', 'true');
-
-    // 3. Open and close via tapping outside (backdrop)
-    fireEvent.click(within(bottomBar).getByRole('button', {name: 'Show scores and log'}));
+    // 2. Re-open and close via tapping outside (backdrop)
+    fireEvent.click(screen.getByRole('button', {name: 'Open scores and action log'}));
     expect(drawer).toHaveAttribute('aria-hidden', 'false');
     fireEvent.click(screen.getByTestId('log-drawer-backdrop'));
     expect(drawer).toHaveAttribute('aria-hidden', 'true');
@@ -3716,7 +3703,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     //    - draft empties remaining rack -> Crown replaces Submit
     const manualSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'manual',
     };
@@ -3755,9 +3742,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       />,
     );
 
-    const barA = screen.getByTestId('board-bottom-bar');
-    expect(within(barA).queryByRole('button', {name: 'Pass'})).toBeNull();
-    const flagBtn = within(barA).getByRole('button', {name: 'Out of tiles'});
+    const dockA = screen.getByTestId('floating-entry-dock');
+    expect(within(dockA).queryByRole('button', {name: /Pass turn/i})).toBeNull();
+    const flagBtn = within(dockA).getByRole('button', {name: 'Declare out of tiles'});
     fireEvent.click(flagBtn);
     const manualDialog = screen.getByRole('dialog', {name: 'Out of tiles'});
     expect(within(manualDialog).getByText(/Alice/i)).toBeInTheDocument();
@@ -3797,9 +3784,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         onEndGame={onEndGameSpy}
       />,
     );
-    const barB = screen.getByTestId('board-bottom-bar');
-    expect(within(barB).queryByRole('button', {name: 'Submit Move'})).toBeNull();
-    const crownBtn = within(barB).getByRole('button', {name: /Submit Move & Out of tiles/i});
+    const dockB = screen.getByTestId('floating-entry-dock');
+    expect(within(dockB).queryByRole('button', {name: 'Submit move'})).toBeNull();
+    const crownBtn = within(dockB).getByRole('button', {name: 'Crown game'});
     fireEvent.click(crownBtn);
     expect(onSubmitMoveSpy).toHaveBeenCalledWith([
       {r: 7, c: 6, symbol: 'A', blank: false},
@@ -3919,7 +3906,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     unmount();
     const offSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'off',
     };
@@ -3978,7 +3965,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const settings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'off',
     };
@@ -3987,7 +3974,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     if (!evEnd.ok) throw new Error(evEnd.message);
     const evFin = finalizeCommand(foldEvents([evStart, evEnd.event])!, 'm1', 3000);
     if (!evFin.ok) throw new Error(evFin.message);
-    const finishedGame = foldEvents([evStart, evEnd.event, evFin.event])!;
+    const finishedGame = foldEvents([evStart, evEnd.event, ...evFin.events])!;
 
     // 1. ResultsView renders Rematch + Back to Lobby only for host
     const onRematch = vi.fn();
@@ -4123,7 +4110,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const fixedSettings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10},
+      timer: {mode: 'fixed', seconds: 60, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'off',
     };
@@ -4266,13 +4253,15 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         ...moveAdjRes.updatedEvents,
         moveAdjRes.auditEvent,
         endRes.event,
-        finRes.event,
+        ...finRes.events,
       ])!;
       render(<ResultsView game={finishedAdj} members={members} isHost={true} />);
-      fireEvent.click(screen.getByRole('button', {name: /Export CSV/i}));
+      expect(screen.getByText(/01:00 → 01:50/i)).toBeInTheDocument();
+      expect(screen.getByText(/adjusted move #2/i)).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: /Export CSV/i})).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', {name: /Export JSON/i}));
       expect(capturedContents[0]).toContain('ADJUST_TIME');
       expect(capturedContents[0]).toContain('ADJUST_MOVE');
-      expect(capturedContents[0]).toContain('01:00 -> 01:50');
     } finally {
       globalThis.Blob = origBlob;
       URL.createObjectURL = origCreateObjectUrl;
@@ -4280,7 +4269,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     }
   });
 
-  it('GameWorkspace floats entry dock over Play View on mobile and toggles Hide/Show tiles without shifting board', () => {
+  it('GameWorkspace renders floating entry dock and tile palette visible on Play View without collapse toggle', () => {
     const players: PlayerInfo[] = [
       {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
       {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
@@ -4291,7 +4280,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const settings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'off',
     };
@@ -4326,23 +4315,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     );
 
     const dock = screen.getByTestId('floating-entry-dock');
-    expect(dock).toHaveClass('max-lg:pointer-events-auto');
-    expect(dock.parentElement).toHaveClass('max-lg:absolute', 'max-lg:pointer-events-none');
+    expect(dock).toBeInTheDocument();
 
     const palette = screen.getByRole('group', {name: 'Tile palette'});
     expect(palette.parentElement).not.toHaveClass('hidden');
-
-    const hideBtn = screen.getByRole('button', {name: STRINGS.play.hideEntryDock});
-    expect(hideBtn).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(hideBtn);
-
-    expect(palette.parentElement).toHaveClass('hidden', 'lg:block');
-    expect(screen.getByText(STRINGS.play.tapToStart)).toBeInTheDocument();
-
-    const showBtn = screen.getByRole('button', {name: STRINGS.play.showEntryDock});
-    expect(showBtn).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(showBtn);
-    expect(palette.parentElement).not.toHaveClass('hidden');
+    expect(screen.queryByRole('button', {name: STRINGS.play.hideEntryDock})).toBeNull();
+    expect(screen.queryByRole('button', {name: STRINGS.play.showEntryDock})).toBeNull();
   });
 
   it('Board scales tile letters, points, cursor arrow, center star, and premium labels via container query units in normal and zoomed modes', () => {
@@ -4352,7 +4330,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
     const settings: GameSettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'off',
     };
@@ -4389,13 +4367,13 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(tilePoints).toHaveClass('text-[clamp(5px,1.55cqw,14px)]');
 
     const cursorCell = screen.getByRole('gridcell', {name: 'Row 8 Column 10'});
-    expect(within(cursorCell).getByText('→')).toHaveClass('text-[clamp(11px,3.4cqw,32px)]');
+    expect(cursorCell.querySelector('svg.lucide-arrow-right')).toBeInTheDocument();
 
     const twCell = screen.getByRole('gridcell', {name: 'Row 1 Column 1, TW'});
     expect(within(twCell).getByText('TW')).toHaveClass('text-[clamp(6px,1.85cqw,18px)]');
 
-    // Toggle zoom on and confirm container-relative font classes stay intact while grid expands
-    fireEvent.click(screen.getByRole('button', {name: /Zoom board/i}));
+    // Toggle zoom on via double-click and confirm container-relative font classes stay intact while grid expands
+    fireEvent.dblClick(grid.parentElement!);
     expect(screen.getByRole('grid', {name: '15 by 15 Scrabble board'})).toHaveClass('@container');
     expect(screen.getByText('Q')).toHaveClass('text-[clamp(11px,4cqw,40px)]');
     expect(screen.getByText('10')).toHaveClass('text-[clamp(5px,1.55cqw,14px)]');
@@ -4409,7 +4387,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const startEv = createStartEvent(
       {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 10},
+        timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         distributionMode: 'off',
       },
@@ -4431,7 +4409,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       ],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 10},
+        timer: {mode: 'chess', seconds: 900, penaltyPerMinute: 10, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         turnOrder: ['m1', 'm2'],
         distributionMode: 'off',
@@ -4510,7 +4488,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         createStartEvent(
           {
             tileSet: BUILTIN_ENGLISH_SET,
-            timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+            timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
             scorelessTurnLimit: 6,
             distributionMode: 'off',
           },
@@ -4564,7 +4542,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const localStart = createStartEvent(
       {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         distributionMode: 'off',
       },
@@ -4613,7 +4591,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       const fin = finalizeCommand(g, 'm1', startMs + 2000);
       expect(fin.ok).toBe(true);
       if (!fin.ok) throw new Error(fin.message);
-      return foldEvents([...g.events, fin.event])!;
+      return foldEvents([...g.events, ...fin.events])!;
     };
 
     const g1 = makeFinished(10_000);
@@ -4646,7 +4624,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const fin = finalizeCommand(finished, 'm1', 22_000);
     expect(fin.ok).toBe(true);
     if (!fin.ok) throw new Error(fin.message);
-    finished = foldEvents([...finished.events, fin.event])!;
+    finished = foldEvents([...finished.events, ...fin.events])!;
     archiveFinishedGame(finished);
 
     render(
@@ -4726,31 +4704,32 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const fin = finalizeCommand(g, 'm1', 35_000);
     expect(fin.ok).toBe(true);
     if (!fin.ok) throw new Error(fin.message);
-    const finishedGame = foldEvents([...g.events, fin.event])!;
+    const finishedGame = foldEvents([...g.events, ...fin.events])!;
 
     archiveFinishedGame(finishedGame);
 
     render(
-      <MemoryRouter initialEntries={['/replay']}>
+      <MemoryRouter initialEntries={['/?card=replay']}>
         <Routes>
+          <Route path="/" element={<ReplayHistoryCard />} />
           <Route path="/replay" element={<ReplayScreen />} />
         </Routes>
       </MemoryRouter>,
     );
 
-    // Picker lists saved game and allows loading it
-    expect(screen.getByText(STRINGS.replay.savedGamesTitle)).toBeInTheDocument();
+    // Picker card lists saved game and launches /replay
+    expect(screen.getByText('Alice, Bob')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.replaySavedAction}));
 
     const banner = () => screen.getByTestId('replay-event-banner');
     expect(banner()).toHaveTextContent('Start');
-    expect(screen.getByText(STRINGS.replay.stepCounter(1, 6))).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.replay.stepCounter(1, 7))).toBeInTheDocument();
 
     // Next moves to Alice's move (CAT) with delta
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
     expect(banner()).toHaveTextContent('Move');
     expect(banner()).toHaveTextContent('CAT');
-    expect(screen.getByText(STRINGS.replay.stepCounter(2, 6))).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.replay.stepCounter(2, 7))).toBeInTheDocument();
 
     // Step 3 was undone later -> banner shows Undone later indicator
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
@@ -4764,17 +4743,17 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // Last & First transport buttons + scrubber
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.lastStep}));
     expect(banner()).toHaveTextContent('Final');
-    expect(screen.getByText(STRINGS.replay.stepCounter(6, 6))).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.replay.stepCounter(7, 7))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.prevStep}));
-    expect(screen.getByText(STRINGS.replay.stepCounter(5, 6))).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.replay.stepCounter(6, 7))).toBeInTheDocument();
 
     const scrubber = screen.getByRole('slider', {name: STRINGS.replay.scrubberLabel});
     fireEvent.change(scrubber, {target: {value: '1'}});
-    expect(screen.getByText(STRINGS.replay.stepCounter(2, 6))).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.replay.stepCounter(2, 7))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.firstStep}));
-    expect(screen.getByText(STRINGS.replay.stepCounter(1, 6))).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.replay.stepCounter(1, 7))).toBeInTheDocument();
 
     // Autoplay + 2x speed advance steps cleanly
     vi.useFakeTimers();
@@ -4786,31 +4765,29 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     act(() => {
       vi.advanceTimersByTime(650);
     });
-    expect(screen.getByText(STRINGS.replay.stepCounter(2, 6))).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.replay.stepCounter(2, 7))).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.pause}));
     vi.useRealTimers();
 
-    // Invalid JSON file upload shows inline error while keeping loaded replay active
+    // Return to Replay picker card and verify JSON upload & delete entry
+    fireEvent.click(screen.getByRole('link', {name: STRINGS.replay.backToReplays}));
     const fileInput = screen.getByLabelText(STRINGS.replay.openJson) as HTMLInputElement;
     const badFile = new File(['{not valid'], 'bad.json', {type: 'application/json'});
     fireEvent.change(fileInput, {target: {files: [badFile]}});
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('replay-event-banner')).toBeInTheDocument();
 
-    // Valid exported JSON upload replaces timeline cleanly and clears error
     const goodFile = new File([JSON.stringify(finishedGame)], 'good-replay.json', {
       type: 'application/json',
     });
     fireEvent.change(fileInput, {target: {files: [goodFile]}});
     await waitFor(() => {
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('replay-event-banner')).toBeInTheDocument();
     });
-    expect(screen.getByText(STRINGS.replay.stepCounter(1, 6))).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.replay.stepCounter(1, 7))).toBeInTheDocument();
 
-    // Switch back to saved games picker and delete entry
-    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.switchGame}));
+    fireEvent.click(screen.getByRole('link', {name: STRINGS.replay.backToReplays}));
     fireEvent.click(
       screen.getByRole('button', {
         name: `${STRINGS.replay.deleteSavedAction} Alice, Bob`,
@@ -4889,7 +4866,7 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const fin = finalizeCommand(finished, 'm1', 42_000);
     expect(fin.ok).toBe(true);
     if (!fin.ok) throw new Error(fin.message);
-    finished = foldEvents([...finished.events, fin.event])!;
+    finished = foldEvents([...finished.events, ...fin.events])!;
     archiveFinishedGame(finished);
 
     const createObjectURLSpy = vi.fn().mockReturnValue('blob:mock-url');
@@ -4935,5 +4912,112 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     });
     fireEvent.click(deleteBtn);
     expect(screen.getByText(STRINGS.replay.savedGamesEmpty)).toBeInTheDocument();
+  });
+
+  it('Forfeited vs Abandoned cues and ResultsView time/overtime display across Scoreboard, LogDrawer, MoveHistory, EndingView, and ResultsView', () => {
+    const startMs = 1_700_000_000_000;
+    const players: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+      {id: 'p3', memberId: 'm3', name: 'Cara', color: '#B45309'},
+    ];
+    const members: Member[] = [
+      {id: 'm1', name: 'Alice', role: 'player', isHost: true, connected: true},
+      {id: 'm2', name: 'Bob', role: 'player', isHost: false, connected: true},
+      {id: 'm3', name: 'Cara', role: 'player', isHost: false, connected: true},
+    ];
+    const evStart = createStartEvent(
+      {
+        tileSet: BUILTIN_ENGLISH_SET,
+        timer: {mode: 'chess', seconds: 120, penaltyPerMinute: 10, maxOvertimeSeconds: 30},
+        scorelessTurnLimit: 6,
+        distributionMode: 'off',
+      },
+      players,
+      0,
+      startMs,
+    );
+    let g = foldEvents([evStart])!;
+
+    // p1 plays CAT in 10s (1:50 remaining)
+    const m1 = playMoveCommand(
+      g,
+      'p1',
+      [
+        {r: 7, c: 7, symbol: 'C', blank: false},
+        {r: 7, c: 8, symbol: 'A', blank: false},
+        {r: 7, c: 9, symbol: 'T', blank: false},
+      ],
+      'm1',
+      startMs + 10_000,
+    );
+    if (!m1.ok) throw new Error(m1.message);
+    g = foldEvents([...g.events, m1.event])!;
+
+    // p2 runs 155s (120s bank + 35s overtime -> forfeited due to overtime)
+    const f2 = abandonCommand(g, ['p2'], 'host', startMs + 165_000, true);
+    if (!f2.ok) throw new Error(f2.message);
+    g = foldEvents([...g.events, f2.event])!;
+
+    // p3 voluntarily leaves / abandons
+    const a3 = abandonCommand(g, ['p3'], 'm3', startMs + 170_000, false);
+    if (!a3.ok) throw new Error(a3.message);
+    g = foldEvents([...g.events, a3.event])!;
+
+    // 1. Scoreboard (compact & full) + LogDrawer + MoveHistory distinguish Forfeited from Abandoned
+    const {unmount: unmountCompact} = render(<Scoreboard game={g} clockOffsetMs={0} compact />);
+    expect(screen.getByText(STRINGS.play.forfeitedBadge)).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.play.abandonedBadge)).toBeInTheDocument();
+    unmountCompact();
+
+    const {unmount: unmountFull} = render(<Scoreboard game={g} clockOffsetMs={0} />);
+    expect(screen.getByText(STRINGS.play.forfeitedBadge)).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.play.abandonedBadge)).toBeInTheDocument();
+    unmountFull();
+
+    const {unmount: unmountDrawer} = render(
+      <LogDrawer
+        game={g}
+        members={members}
+        myMemberId="m1"
+        clockOffsetMs={0}
+        open
+        onClose={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText(STRINGS.play.forfeitedBadge).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(STRINGS.play.abandonedBadge).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(new RegExp(STRINGS.history.forfeitedGame, 'i'))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(STRINGS.history.abandonedGame, 'i'))).toBeInTheDocument();
+    unmountDrawer();
+
+    // 2. EndingView & ResultsView show Forfeited badge and per-player time/overtime text
+    const beg = beginEndingCommand(g, undefined, 'm1', startMs + 170_000);
+    if (!beg.ok) throw new Error(beg.message);
+    g = foldEvents([...g.events, beg.event])!;
+
+    const {unmount: unmountEnding} = render(
+      <EndingView
+        game={g}
+        isHost
+        myMemberId="m1"
+        onSetLeftovers={vi.fn()}
+        onCancelEnding={vi.fn()}
+        onFinalize={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(STRINGS.play.forfeitedBadge)).toBeInTheDocument();
+    expect(screen.getByText(STRINGS.play.abandonedBadge)).toBeInTheDocument();
+    unmountEnding();
+
+    const fin = finalizeCommand(g, 'm1', startMs + 172_000);
+    if (!fin.ok) throw new Error(fin.message);
+    const finished = foldEvents([...g.events, ...fin.events])!;
+
+    render(<ResultsView game={finished} members={members} isHost />);
+    expect(screen.getByText(STRINGS.play.forfeitedBadge)).toBeInTheDocument();
+    expect(screen.getByText(/01:50 time left/i)).toBeInTheDocument();
+    expect(screen.getByText(/\(-00:35\) overtime/i)).toBeInTheDocument();
   });
 });

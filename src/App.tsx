@@ -1,7 +1,5 @@
 import React, {useEffect} from 'react';
 import {BrowserRouter, Navigate, Route, Routes, useLocation} from 'react-router-dom';
-import PreviewPlayer from './web/screens/preview.tsx';
-import PreviewBigScreen from './web/screens/preview2.tsx';
 import {GameSidePanel} from './web/components/GameSidePanel.tsx';
 import {loadRoomSession} from './web/ownerKey.ts';
 import {HomeScreen} from './web/screens/HomeScreen.tsx';
@@ -51,14 +49,13 @@ export function AppShell() {
 
   const isPlayGame = isLocalPlay || isRoomPlay;
   const showSidePanel = isLocalPanelActive || isRoomPanelActive;
-  const isPreview = location.pathname === '/preview' || location.pathname === '/preview2';
   const isLobby = (isLocalRoute && !localGame) || (isRoomRoute && !room?.game && !kickedReason);
   const isHomeHub =
     location.pathname === '/' ||
     location.pathname === '/tilesets' ||
     location.pathname === '/dictionaries';
   const isReplay = location.pathname.startsWith('/replay');
-  const lockViewport = isPlayGame || isPreview || isHomeHub || isLobby || isReplay;
+  const lockViewport = isPlayGame || isHomeHub || isLobby || isReplay;
 
   return (
     <div
@@ -121,8 +118,6 @@ export function AppShell() {
               </SessionTrapGuard>
             }
           />
-          <Route path="/preview" element={<PreviewPlayer />} />
-          <Route path="/preview2" element={<PreviewBigScreen />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>

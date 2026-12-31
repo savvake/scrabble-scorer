@@ -37,7 +37,6 @@ interface RackDockProps {
   hasCursor?: boolean;
   playerName?: string;
   playerColor?: string;
-  waitingForName?: string;
   onPlaceTile: (symbol: string, slotIndex: number) => void;
   onRecallDraft?: () => void;
   onSetRack: (symbols: string[]) => void;
@@ -83,7 +82,6 @@ export function RackDock({
   hasCursor = false,
   playerName,
   playerColor,
-  waitingForName,
   onPlaceTile,
   onRecallDraft,
   onSetRack,

@@ -63,8 +63,8 @@ function startGame(
       tileSet: BUILTIN_ENGLISH_SET,
       timer:
         options.timerMode === 'chess'
-          ? {mode: 'chess', seconds: 300, penaltyPerMinute: 10}
-          : {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          ? {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 300}
+          : {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: options.distributionMode ?? 'off',
       challenge,
@@ -448,6 +448,7 @@ describe('Judge Off (manual) Pause adjudication and Final ("Out of Tiles") Chall
       3000,
     );
     if (!m2.ok) throw new Error(m2.message);
+    if (m2.event.type !== 'MOVE') throw new Error('Expected MOVE event');
     expect(m2.event.words.map((w) => w.text)).toEqual(['IN', 'HI', 'EN']);
     events.push(m2.event);
     state = foldEvents(events)!;
@@ -578,5 +579,41 @@ describe('Judge Off (manual) Pause adjudication and Final ("Out of Tiles") Chall
     const challengedState = foldEvents([...events, valid.event])!;
     expect(challengedState.pendingChallenge?.words).toHaveLength(1);
     expect(challengedState.pendingChallenge?.words[0]?.text).toBe('HELLO');
+  });
+
+  it('rejects Host manual ruling when wordValids length differs from challenged words count', () => {
+    const events = startGame({judgeMode: 'manual'});
+    let state = foldEvents(events)!;
+
+    const m1 = playMoveCommand(state, 'p1', HELLO_TILES, 'm1', 2000);
+    if (!m1.ok) throw new Error(m1.message);
+    events.push(m1.event);
+    state = foldEvents(events)!;
+
+    const m2 = playMoveCommand(
+      state,
+      'p2',
+      [
+        {r: 8, c: 3, symbol: 'I', blank: false},
+        {r: 8, c: 4, symbol: 'N', blank: false},
+      ],
+      'm2',
+      3000,
+    );
+    if (!m2.ok) throw new Error(m2.message);
+    events.push(m2.event);
+    state = foldEvents(events)!;
+
+    const raised = raiseChallengeCommand(state, 'p3', 'm3', 4000, {wordIndices: [0, 1]});
+    if (!raised.ok) throw new Error(raised.message);
+    events.push(raised.event);
+    state = foldEvents(events)!;
+
+    expect(
+      resolveManualChallengeCommand(state, false, 'm1', 5000, undefined, [true]),
+    ).toMatchObject({ok: false, code: 'BAD_REQUEST'});
+    expect(
+      resolveManualChallengeCommand(state, false, 'm1', 5000, undefined, [true, false, true]),
+    ).toMatchObject({ok: false, code: 'BAD_REQUEST'});
   });
 });

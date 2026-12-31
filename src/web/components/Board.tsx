@@ -1,10 +1,8 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
-import {Check, Crown, Flag, ScrollText, SkipForward, Undo2, X, ZoomIn, ZoomOut, ArrowDown, ArrowLeft, ArrowRight} from 'lucide-react';
+import {ArrowDown, ArrowLeft, ArrowRight} from 'lucide-react';
 import {getPremium, STANDARD_LAYOUT} from '../../engine/layout.ts';
-import type {scoreMove} from '../../engine/scoring.ts';
 import type {GameState, PlacedTile, Premium} from '../../engine/types.ts';
 import type {EntryCursor} from '../entry/moveEntry.ts';
-import {STRINGS} from '../strings.ts';
 
 interface BoardProps {
   game: GameState;
@@ -14,14 +12,7 @@ interface BoardProps {
   suppressKeyboard?: boolean;
   focusTick?: number;
   fitStage?: boolean;
-  canSubmit?: boolean;
-  canCrown?: boolean;
-  showOutOfTilesFlag?: boolean;
-  scored?: ReturnType<typeof scoreMove> | null;
-  onRecallDraft?: () => void;
-  onPass?: () => void;
   onSubmitIfValid?: () => void;
-  onOutOfTiles?: () => void;
   onTapCell?: (r: number, c: number) => void;
   onTypeText?: (text: string) => void;
   onBackspace?: () => void;
@@ -29,8 +20,6 @@ interface BoardProps {
   onMoveCursor?: (dr: number, dc: number) => void;
   showZoomToggle?: boolean;
   onClearCursor?: () => void;
-  logOpen?: boolean;
-  onToggleLog?: () => void;
   dimmedCells?: Set<string>;
   onZoomChange?: (zoomed: boolean) => void;
 }
@@ -42,8 +31,6 @@ const PREMIUM_STYLES: Record<Premium, string> = {
   DL: 'bg-sky-100 text-sky-950 border-sky-300',
 };
 
-const BOARD_CONTROL_BTN =
-  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-xl bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-45 cursor-pointer';
 export const Board: React.FC<BoardProps> = ({
   game,
   draftTiles,
@@ -52,14 +39,7 @@ export const Board: React.FC<BoardProps> = ({
   focusTick = 0,
   suppressKeyboard = false,
   fitStage = false,
-  canSubmit = false,
-  canCrown = false,
-  showOutOfTilesFlag = false,
-  scored = null,
-  onRecallDraft,
-  onPass,
   onSubmitIfValid,
-  onOutOfTiles,
   onTapCell,
   onTypeText,
   onBackspace,
@@ -67,8 +47,6 @@ export const Board: React.FC<BoardProps> = ({
   onMoveCursor,
   showZoomToggle = false,
   onClearCursor,
-  logOpen = false,
-  onToggleLog,
   dimmedCells,
   onZoomChange,
 }) => {
@@ -206,58 +184,12 @@ export const Board: React.FC<BoardProps> = ({
 
   const cursorActive = interactive && cursor !== null;
 
-  const zoomButton = (
-    <button
-      type="button"
-      onClick={() => {
-        const next = !zoomed;
-        setZoomed(next);
-        onZoomChange?.(next);
-      }}
-      aria-label={zoomed ? 'Fit board' : 'Zoom board'}
-      title={zoomed ? 'Fit board' : 'Zoom board'}
-      className={BOARD_CONTROL_BTN}
-    >
-      {zoomed ? (
-        <>
-          <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
-        </>
-      ) : (
-        <>
-          <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
-        </>
-      )}
-    </button>
-  );
-
-  const logButton = onToggleLog ? (
-    <button
-      type="button"
-      onClick={onToggleLog}
-      aria-expanded={logOpen}
-      aria-pressed={logOpen}
-      aria-label={logOpen ? 'Hide scores and log' : 'Show scores and log'}
-      title="Scores and log"
-      className={`bg-slate-600! text-white! ${BOARD_CONTROL_BTN} lg:hidden ${
-        logOpen ? 'z-50 ml-50 transition' : ''
-      }`}
-    >
-      <ScrollText className="w-3.5 h-3.5" aria-hidden="true" />
-    </button>
-  ) : null;
-
-  const deselectButton = cursorActive ? (
-    <button
-      type="button"
-      onClick={onClearCursor}
-      aria-label="Deselect cell"
-      title={STRINGS.play.deselectBoard}
-      className={BOARD_CONTROL_BTN}
-    >
-      <X className="w-3.5 h-3.5" aria-hidden="true" />
-      <span className="hidden sm:inline">{STRINGS.play.deselectBoard}</span>
-    </button>
-  ) : null;
+  const toggleZoom = () => {
+    if (!showZoomToggle) return;
+    const next = !zoomed;
+    setZoomed(next);
+    onZoomChange?.(next);
+  };
 
   const CursorArrow =
     cursor?.dir === 'down'
@@ -275,10 +207,6 @@ export const Board: React.FC<BoardProps> = ({
     fittedSize ??
     (typeof window !== 'undefined' ? Math.min(window.innerWidth, window.innerHeight) : 440);
   const zoomedSize = Math.max(660, Math.round(baseZoomSize * 1.5));
-
-  const showSubmit = Boolean(canSubmit && onSubmitIfValid);
-  const showCrown = showSubmit && canCrown;
-  const showFlag = !showSubmit && Boolean(showOutOfTilesFlag && onOutOfTiles);
 
   return (
     <div
@@ -299,6 +227,7 @@ export const Board: React.FC<BoardProps> = ({
       >
         <div
           ref={scrollContainerRef}
+          onDoubleClick={toggleZoom}
           onClick={(e) => {
             if (cursorActive && e.target === e.currentTarget) onClearCursor?.();
           }}

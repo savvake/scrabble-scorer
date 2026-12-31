@@ -62,7 +62,7 @@ function makeChallengeGame(options?: {
   const startEv = createStartEvent(
     {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: options?.distributionMode ?? 'off',
       challenge,
@@ -131,7 +131,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
 
     let lobbySettings: LobbySettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'off',
       turnOrder: ['m1', 'm2'],
@@ -204,7 +204,12 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
         distributionMode: 'off',
       }),
     );
-    lobbySettings.timer = {mode: 'chess', seconds: 900, penaltyPerMinute: 0};
+    lobbySettings.timer = {
+      mode: 'chess',
+      seconds: 900,
+      penaltyPerMinute: 0,
+      maxOvertimeSeconds: 300,
+    };
     lobbySettings.challenge = normalizeChallengeSettings({
       ...lobbySettings.challenge!,
       rules: {
@@ -218,7 +223,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
 
     // Strict Reject: toggle Valid-only inside Rules modal
-    fireEvent.click(screen.getByRole('button', {name: /Post-play/i}));
+    fireEvent.click(screen.getByRole('button', {name: /^Challenge\b/i}));
     const validOnlyButton = screen.getByRole('radio', {name: STRINGS.lobby.rulesValidOnly});
     fireEvent.click(validOnlyButton);
 
@@ -236,17 +241,25 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(lobbySettings.challenge?.enabled).toBe(false);
     expect(lobbySettings.challenge?.strictReject).toBeFalsy();
     rerender(<LobbyScreen adapter={makeAdapter(true)} />);
-    // In Free (off) mode, the palette is greyed yet interactive, while Challenger & Window are greyed and disabled
+    // In Free (off) mode, the rules palette is greyed yet interactive, while Turn Burn / verdict cell is dimmed & disabled
     const freeTextBtn = screen.getByRole('button', {name: /^Free\b/i});
     expect(freeTextBtn).toBeEnabled();
     expect(freeTextBtn.parentElement?.className).toContain('bg-slate-100');
     expect(freeTextBtn.parentElement?.className).toContain('text-slate-400');
-    for (const btn of screen.getAllByRole('button', {name: /Challenger/i})) {
-      expect(btn).toBeDisabled();
-    }
-    for (const btn of screen.getAllByRole('button', {name: /Window/i})) {
-      expect(btn).toBeDisabled();
-    }
+    expect(screen.getByRole('button', {name: /Toggle turn burn/i})).toBeDisabled();
+    expect(screen.getByRole('button', {name: /^Turn Burn|^Point only/i})).toBeDisabled();
+
+    // Challenge advanced options (challengerScope, windowMode) live in the misc (Other settings) modal
+    fireEvent.click(screen.getByRole('button', {name: 'Other settings'}));
+    const miscDialog = screen.getByRole('dialog', {name: STRINGS.lobby.modalMiscTitle});
+    expect(
+      within(miscDialog).getByRole('combobox', {name: STRINGS.lobby.challengerScopeLabel}),
+    ).toBeInTheDocument();
+    expect(
+      within(miscDialog).getByRole('radiogroup', {name: STRINGS.lobby.windowModeLabel}),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
+
     fireEvent.click(screen.getByRole('button', {name: /Toggle rules mode: Free/i}));
     expect(lobbySettings.challenge?.strictReject).toBe(true);
 
@@ -298,7 +311,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
 
     let lobbySettings: LobbySettings = {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: 6,
       distributionMode: 'off',
       turnOrder: ['m1', 'm2'],
@@ -389,16 +402,16 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     expect(lobbySettings.challenge?.dictionaryId).toBe('builtin-en-wespa');
     fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 
-    // 4. Switching dictionary judge off via Manual, then picking WESPA in Dictionary modal auto-enables judgeMode: 'dictionary'
+    // 4. Switching dictionary judge off via Manual, then picking WESPA in unified Tile Set & Dictionary modal auto-enables judgeMode: 'dictionary'
     rerender(<LobbyScreen adapter={makeAdapter()} />);
     fireEvent.click(screen.getByRole('button', {name: /279,076 words|Host ruling/i}));
-    const dictDialog = screen.getByRole('dialog', {name: STRINGS.lobby.modalDictionaryTitle});
+    const dictDialog = screen.getByRole('dialog', {name: STRINGS.lobby.modalTileSetTitle});
     const dictSelect = within(dictDialog).getByRole('combobox', {name: STRINGS.lobby.dictionaryLabel});
     fireEvent.change(dictSelect, {target: {value: ''}});
     expect(lobbySettings.challenge?.judgeMode).toBe('manual');
     rerender(<LobbyScreen adapter={makeAdapter()} />);
     fireEvent.change(
-      within(screen.getByRole('dialog', {name: STRINGS.lobby.modalDictionaryTitle})).getByRole(
+      within(screen.getByRole('dialog', {name: STRINGS.lobby.modalTileSetTitle})).getByRole(
         'combobox',
         {name: STRINGS.lobby.dictionaryLabel},
       ),
@@ -421,7 +434,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
       localPlayers: [],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         distributionMode: 'off',
         turnOrder: ['m2'],
@@ -720,7 +733,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
       const pausedStart = createStartEvent(
         {
           tileSet: BUILTIN_ENGLISH_SET,
-          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+          timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
           scorelessTurnLimit: 6,
           distributionMode: mode,
         },
@@ -893,7 +906,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     const startEv = createStartEvent(
       {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         distributionMode: 'off',
         challenge,
@@ -973,7 +986,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     useAppStore.getState().startLocalGame(
       {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         distributionMode: 'off',
         challenge: normalizeChallengeSettings({
@@ -1000,7 +1013,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
     useAppStore.getState().startLocalGame(
       {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         distributionMode: 'off',
         challenge: normalizeChallengeSettings({
@@ -1074,7 +1087,7 @@ describe('Challenge System, Dictionary Library & Pause Overlay UI', () => {
       localPlayers: [],
       lobbySettings: {
         tileSet: BUILTIN_ENGLISH_SET,
-        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+        timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
         scorelessTurnLimit: 6,
         distributionMode: 'off',
         turnOrder: ['m1', 'm2'],

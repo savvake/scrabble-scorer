@@ -83,14 +83,18 @@ export const LocalGameScreen: React.FC = () => {
     void loadDictionaryWordsForLocalJudge(activeDictId).catch(() => {});
   }, [activeDictId]);
 
+  const localStatus = localGame?.status;
+  const localTimerMode = localGame?.settings.timer.mode;
+  const localMaxOvertimeSeconds = localGame?.settings.timer.maxOvertimeSeconds ?? 0;
+
   useEffect(() => {
-    if (!localGame || localGame.status !== 'in_progress') return;
-    if (localGame.settings.timer.mode === 'none' || (localGame.settings.timer.maxOvertimeSeconds ?? 0) <= 0) return;
+    if (localStatus !== 'in_progress') return;
+    if (!localTimerMode || localTimerMode === 'none' || localMaxOvertimeSeconds <= 0) return;
     const interval = setInterval(() => {
       useAppStore.getState().checkLocalOvertimeForfeit();
     }, 500);
     return () => clearInterval(interval);
-  }, [localGame?.status, localGame?.settings.timer]);
+  }, [localStatus, localTimerMode, localMaxOvertimeSeconds]);
 
   const singleAdapter: LobbyAdapter = useMemo(
     () => ({

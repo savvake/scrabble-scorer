@@ -44,7 +44,7 @@ function makeBaseState(options?: {
   const startEv = createStartEvent(
     {
       tileSet: BUILTIN_ENGLISH_SET,
-      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0},
+      timer: {mode: 'none', seconds: 0, penaltyPerMinute: 0, maxOvertimeSeconds: 300},
       scorelessTurnLimit: options?.scorelessTurnLimit ?? 6,
       distributionMode: options?.distributionMode ?? 'off',
       challenge: options?.challengeEnabled
