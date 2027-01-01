@@ -73,6 +73,30 @@ import {cacheTileSet} from '../tileSetCache.ts';
 
 export type ViewMode = 'board' | 'play';
 
+export interface WorkspaceSidePanelInfo {
+  turnPhaseLabel: string;
+  isMyTurn: boolean;
+  gameStatus: GameState['status'];
+  gameModeLabel: string;
+  viewerName: string;
+  roleLabel: 'Host' | 'Player' | 'Spectator';
+  canUsePlayView: boolean;
+  activeView: ViewMode;
+  tileSetName: string;
+  tileSetDetails: string;
+  timerSummaryText: string;
+  overtimeWarningSummaryText: string;
+  scorelessSummaryText: string;
+  rulesSummaryText: string;
+  showEarlyEndingButton: boolean;
+  showOutOfTilesButton: boolean;
+}
+
+export interface WorkspaceSidePanelActions {
+  onTriggerEarlyEnding?: () => void;
+  onTriggerOutOfTiles?: () => void;
+}
+
 interface AppStoreState {
   // Networked room
   room: RoomStateSnapshot | null;
@@ -85,6 +109,12 @@ interface AppStoreState {
   //SidePanel
   sidePanelOpen: boolean;
   setSidePanelOpen: (value: boolean) => void;
+  workspaceSidePanel: WorkspaceSidePanelInfo | null;
+  workspaceSidePanelActions: WorkspaceSidePanelActions | null;
+  setWorkspaceSidePanel: (
+    info: WorkspaceSidePanelInfo | null,
+    actions?: WorkspaceSidePanelActions | null,
+  ) => void;
 
   // Single-Device lobby & game
   localLobby: StoredLocalLobby;
@@ -672,6 +702,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setViewModeOverride: (mode) => set({viewModeOverride: mode}),
   sidePanelOpen: false,
   setSidePanelOpen: (value) => set({sidePanelOpen: value}),
+  workspaceSidePanel: null,
+  workspaceSidePanelActions: null,
+  setWorkspaceSidePanel: (info, actions = null) =>
+    set({workspaceSidePanel: info, workspaceSidePanelActions: actions}),
   setSoundEnabled: (enabled) => set({soundEnabled: enabled}),
   setBouncingRackIndex: (index) => set({bouncingRackIndex: index}),
   clearCursor: () => set({cursor: null, entryError: null}),

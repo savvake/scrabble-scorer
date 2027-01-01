@@ -7,6 +7,16 @@
 
 ## Session log
 
+### 2027-01-01 GameWorkspace Top Banner & GameSidePanel Redesign
+
+- Done:
+  - `src/web/screens/GameWorkspace.tsx`: slimmed the top HUD into a thin single-row bar keeping player name (`<bdi>`), a prominent role pill (`Host` / `Player` / `Spectator` via `hud-role-badge`), compact turn status + `OVERTIME` pill, live `hud-active-timer`, and `HostBubbles`; removed the details chevron, collapsible lobby popover/inline block, Play/Board screen toggle, and `Early Ending` / `Out of tiles` buttons; synced all removed details and ref-backed actions into `appStore.ts` (`workspaceSidePanel` / `workspaceSidePanelActions`) with unmount cleanup.
+  - `src/web/components/GameSidePanel.tsx`: redesigned with a pinned viewer header (name, role pill, Status, and Game Mode badges), scrollable body (**Display & Audio** with Play View / Board View switcher and 10s Audio Cue toggle, **Match Actions** with `Out of tiles` and `Early Ending`, and **Game Settings** card carrying `hud-lobby-settings`), and pinned **Exit to Lobby** / **Leave Room** footer.
+  - `src/web/strings.ts`: renamed `Tile Distribution Mode` → `Game Mode`, `off` → `Score Tracker`, `manual` → `Score and Rack Tracker`, and `auto` → `Full Automated Game` (including `rackModeBadge` / `autoModeBadge`), and added `sidePanel` section labels.
+  - `tests/web/components.test.tsx`: updated the 8 tests that previously clicked `Show details` or asserted the old banner/label layout to render `GameSidePanel` alongside `GameWorkspace` and verify the role badge, screen toggle, side panel actions/settings, and renamed Game Mode labels.
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 232 tests) all passed.
+- Deviations: None.
+
 ### 2027-01-01 Timer Mode Penalty Auto-Sync
 
 - Done:

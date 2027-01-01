@@ -112,6 +112,9 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       localGame: null,
       localLobby: createDefaultLocalLobby(),
       viewModeOverride: null,
+      sidePanelOpen: false,
+      workspaceSidePanel: null,
+      workspaceSidePanelActions: null,
       soundEnabled: false,
     });
   });
@@ -243,74 +246,84 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
 
     const {rerender} = render(
-      <GameWorkspace
-        game={game}
-        members={members}
-        myMemberId="m2"
-        myRole="player"
-        isHost={false}
-        clockOffsetMs={0}
-        connectionStatus="connected"
-        roomCode="ABCDE"
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={vi.fn()}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={game}
+          members={members}
+          myMemberId="m2"
+          myRole="player"
+          isHost={false}
+          clockOffsetMs={0}
+          connectionStatus="connected"
+          roomCode="ABCDE"
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+        />
+      </>,
     );
 
     const sessionBanner = screen.getByRole('region', {
       name: /Turn, timer, and signed-in player details/i,
     });
     expect(sessionBanner).toHaveTextContent('Not your turn: Alice is playing');
-    expect(sessionBanner).toHaveTextContent(/Player:\s*Bob/);
+    expect(sessionBanner).toHaveTextContent('Bob');
+    expect(within(sessionBanner).getByTestId('hud-role-badge')).toHaveTextContent('Player');
     expect(sessionBanner).not.toHaveTextContent('Signed in as');
     expect(screen.getByTestId('hud-active-timer')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
-    expect(sessionBanner).toHaveTextContent('Status: Waiting');
-    expect(sessionBanner).toHaveTextContent('Mode: Manual');
-    const lobbyDetails = screen.getByTestId('hud-lobby-settings');
-    expect(lobbyDetails).toHaveTextContent('English (100)');
-    expect(lobbyDetails).toHaveTextContent('Fixed 00:10/turn (+10 pts/min)');
-    expect(lobbyDetails).toHaveTextContent('6 turns');
-    expect(lobbyDetails).toHaveTextContent('Free');
+    expect(screen.queryByRole('button', {name: /Show details/i})).not.toBeInTheDocument();
     expect(sessionBanner).not.toHaveTextContent('ABCDE');
     expect(sessionBanner).not.toHaveTextContent('Role:');
     expect(sessionBanner).not.toHaveTextContent('ID:');
     expect(sessionBanner).not.toHaveTextContent('Offline');
 
+    fireEvent.click(screen.getByRole('button', {name: /Open side panel/i}));
+    const sidePanel = screen.getByRole('complementary', {name: /Side panel/i});
+    expect(sidePanel).toHaveTextContent('Status:Waiting');
+    expect(sidePanel).toHaveTextContent('Game Mode:Score Tracker');
+    const lobbyDetails = screen.getByTestId('hud-lobby-settings');
+    expect(lobbyDetails).toHaveTextContent('English (100)');
+    expect(lobbyDetails).toHaveTextContent('Fixed 00:10/turn (+10 pts/min)');
+    expect(lobbyDetails).toHaveTextContent('6 turns');
+    expect(lobbyDetails).toHaveTextContent('Free');
+
     // Switch to Big Screen (board) mode and verify identical Scoreboard without roles, IDs, or spectators
     rerender(
-      <GameWorkspace
-        game={game}
-        members={members}
-        myMemberId="m3"
-        myRole="spectator"
-        isHost={false}
-        clockOffsetMs={0}
-        connectionStatus="connected"
-        roomCode="ABCDE"
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={vi.fn()}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={game}
+          members={members}
+          myMemberId="m3"
+          myRole="spectator"
+          isHost={false}
+          clockOffsetMs={0}
+          connectionStatus="connected"
+          roomCode="ABCDE"
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+        />
+      </>,
     );
 
     const boardBanner = screen.getByRole('region', {
       name: /Turn, timer, and signed-in player details/i,
     });
-    expect(boardBanner).toHaveTextContent('Status: Waiting');
+    expect(within(boardBanner).getByTestId('hud-role-badge')).toHaveTextContent('Spectator');
     expect(screen.getByTestId('hud-lobby-settings')).toHaveTextContent('English (100)');
     expect(boardBanner).not.toHaveTextContent('ABCDE');
     expect(boardBanner).not.toHaveTextContent('Role:');
@@ -1295,25 +1308,28 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const earlyEndState = foldEvents([startEv])!;
     earlyEndState.racks = {p1: ['A', 'B'], p2: []};
     render(
-      <GameWorkspace
-        game={earlyEndState}
-        members={members}
-        myMemberId="m1"
-        myRole="player"
-        isHost={false}
-        clockOffsetMs={0}
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={vi.fn()}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={earlyEndState}
+          members={members}
+          myMemberId="m1"
+          myRole="player"
+          isHost={false}
+          clockOffsetMs={0}
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+        />
+      </>,
     );
-    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Open side panel/i}));
     const earlyEndingBtn = screen.getByRole('button', {name: /^Early Ending$/i});
     expect(earlyEndingBtn).toBeInTheDocument();
     fireEvent.click(earlyEndingBtn);
@@ -1938,11 +1954,16 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     // 2. Default off-mode Single-Device game behaves identically to v1.0
     useAppStore.getState().clearLocalGame();
     useAppStore.getState().resetLocalLobby();
-    render(<LocalGameScreen />);
+    render(
+      <>
+        <GameSidePanel />
+        <LocalGameScreen />
+      </>,
+    );
     fireEvent.click(screen.getAllByRole('button', {name: 'Start Game'})[0]);
 
     expect(screen.getByRole('button', {name: /Place Z/i})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Open side panel/i}));
     expect(screen.getByRole('button', {name: 'Out of tiles'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Early Ending'})).toBeInTheDocument();
     expect(screen.queryByText(/Your Rack/i)).not.toBeInTheDocument();
@@ -2081,29 +2102,33 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const onEndGameSpy = vi.fn();
 
     const {rerender} = render(
-      <GameWorkspace
-        game={p1LowBagView}
-        members={members}
-        myMemberId="m1"
-        myRole="player"
-        isHost={true}
-        clockOffsetMs={0}
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={onEndGameSpy}
-        onSetRack={vi.fn()}
-        onHostSetRack={vi.fn()}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={p1LowBagView}
+          members={members}
+          myMemberId="m1"
+          myRole="player"
+          isHost={true}
+          clockOffsetMs={0}
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={onEndGameSpy}
+          onSetRack={vi.fn()}
+          onHostSetRack={vi.fn()}
+        />
+      </>,
     );
 
-    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
-    expect(screen.getByText(/Auto Deal Mode/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Open side panel/i}));
+    expect(screen.getAllByText(/Full Automated Game/i).length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole('button', {name: /Close side panel/i}));
     expect(screen.getAllByRole('button', {name: /^Place tile /i})).toHaveLength(5);
     expect(screen.queryByRole('button', {name: /Add Drawn Tiles/i})).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/Type drawn tiles/i)).not.toBeInTheDocument();
@@ -2448,10 +2473,17 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(useAppStore.getState().localSetRack('local-1', ['Q', 'Z']).ok).toBe(true);
     expect(useAppStore.getState().localSetRack('local-2', ['X', 'J']).ok).toBe(true);
 
-    render(<LocalGameScreen />);
+    render(
+      <>
+        <GameSidePanel />
+        <LocalGameScreen />
+      </>,
+    );
 
     // 1. Offline Big Screen masks all racks as face-down counts and hides open letters & bag breakdown
+    fireEvent.click(screen.getByRole('button', {name: /Open side panel/i}));
     fireEvent.click(screen.getByRole('button', {name: /Big Screen/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Close side panel/i}));
     expect(screen.getByText('Player Racks (Hidden)')).toBeInTheDocument();
     expect(screen.queryByText('All Player Racks (Big Screen View)')).not.toBeInTheDocument();
     expect(screen.queryByText('Tile Bag & Pool Breakdown')).not.toBeInTheDocument();
@@ -2706,27 +2738,30 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     ];
 
     const {rerender} = render(
-      <GameWorkspace
-        game={game}
-        members={members}
-        myMemberId="m1"
-        myRole="player"
-        isHost={true}
-        clockOffsetMs={0}
-        roomCode="ROOM1"
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={vi.fn()}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={game}
+          members={members}
+          myMemberId="m1"
+          myRole="player"
+          isHost={true}
+          clockOffsetMs={0}
+          roomCode="ROOM1"
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+        />
+      </>,
     );
 
-    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Open side panel/i}));
     expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', {name: 'Reset Single-Device Game'}),
@@ -2734,24 +2769,27 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByRole('button', {name: 'Early Ending'})).toBeInTheDocument();
 
     rerender(
-      <GameWorkspace
-        game={game}
-        members={members}
-        myMemberId="m1"
-        myRole="player"
-        isHost={true}
-        clockOffsetMs={0}
-        localMode
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={vi.fn()}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={game}
+          members={members}
+          myMemberId="m1"
+          myRole="player"
+          isHost={true}
+          clockOffsetMs={0}
+          localMode
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+        />
+      </>,
     );
     expect(screen.queryByRole('button', {name: 'Leave Room'})).not.toBeInTheDocument();
     expect(
@@ -3594,8 +3632,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
         onHostSetRack={vi.fn()}
       />,
     );
-    // Spectator host retains view toggle button
-    expect(screen.getByRole('button', {name: /Big Screen/i})).toBeInTheDocument();
+    // Spectator host retains view toggle button in side panel
+    expect(useAppStore.getState().workspaceSidePanel?.canUsePlayView).toBe(true);
     fireEvent.click(screen.getByRole('button', {name: /Show Host Controls/i}));
     fireEvent.click(screen.getByRole('button', {name: /Edit Player Rack/i}));
     const hostDialog = screen.getByRole('dialog', {name: /Host Controls/i});
@@ -3849,56 +3887,62 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     const onProposeVoteSpy = vi.fn();
     const onVoteSpy = vi.fn();
     rerender(
-      <GameWorkspace
-        game={emptyFlagState}
-        members={members}
-        myMemberId="m2"
-        myRole="player"
-        isHost={false}
-        clockOffsetMs={0}
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={vi.fn()}
-        onProposeEarlyEnding={onProposeVoteSpy}
-        onVoteEarlyEnding={onVoteSpy}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={emptyFlagState}
+          members={members}
+          myMemberId="m2"
+          myRole="player"
+          isHost={false}
+          clockOffsetMs={0}
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+          onProposeEarlyEnding={onProposeVoteSpy}
+          onVoteEarlyEnding={onVoteSpy}
+        />
+      </>,
     );
-    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Open side panel/i}));
     fireEvent.click(screen.getByRole('button', {name: 'Early Ending'}));
     expect(onProposeVoteSpy).toHaveBeenCalledTimes(1);
 
     rerender(
-      <GameWorkspace
-        game={emptyFlagState}
-        members={members}
-        myMemberId="m2"
-        myRole="player"
-        isHost={false}
-        clockOffsetMs={0}
-        earlyEndingVote={{
-          proposedByMemberId: 'm1',
-          proposedByName: 'Alice',
-          eligibleMemberIds: ['m1', 'm2'],
-          confirmedMemberIds: ['m1'],
-        }}
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={vi.fn()}
-        onProposeEarlyEnding={onProposeVoteSpy}
-        onVoteEarlyEnding={onVoteSpy}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={emptyFlagState}
+          members={members}
+          myMemberId="m2"
+          myRole="player"
+          isHost={false}
+          clockOffsetMs={0}
+          earlyEndingVote={{
+            proposedByMemberId: 'm1',
+            proposedByName: 'Alice',
+            eligibleMemberIds: ['m1', 'm2'],
+            confirmedMemberIds: ['m1'],
+          }}
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={vi.fn()}
+          onProposeEarlyEnding={onProposeVoteSpy}
+          onVoteEarlyEnding={onVoteSpy}
+        />
+      </>,
     );
     const voteDialog = screen.getByRole('dialog', {name: 'Early Ending Vote'});
     expect(within(voteDialog).getByText(/Alice/i)).toBeInTheDocument();
@@ -3932,24 +3976,27 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     onEndGameSpy.mockClear();
 
     render(
-      <GameWorkspace
-        game={offAfterMove}
-        localMode
-        myRole="player"
-        isHost={true}
-        clockOffsetMs={0}
-        onSubmitMove={vi.fn()}
-        onPass={vi.fn()}
-        onExchange={vi.fn()}
-        onPause={vi.fn()}
-        onResume={vi.fn()}
-        onUndo={vi.fn()}
-        onSkipTurn={vi.fn()}
-        onAdjustScore={vi.fn()}
-        onEndGame={onEndGameSpy}
-      />,
+      <>
+        <GameSidePanel />
+        <GameWorkspace
+          game={offAfterMove}
+          localMode
+          myRole="player"
+          isHost={true}
+          clockOffsetMs={0}
+          onSubmitMove={vi.fn()}
+          onPass={vi.fn()}
+          onExchange={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
+          onUndo={vi.fn()}
+          onSkipTurn={vi.fn()}
+          onAdjustScore={vi.fn()}
+          onEndGame={onEndGameSpy}
+        />
+      </>,
     );
-    fireEvent.click(screen.getByRole('button', {name: /Show details/i}));
+    fireEvent.click(screen.getByRole('button', {name: /Open side panel/i}));
     fireEvent.click(screen.getByRole('button', {name: 'Out of tiles'}));
     const offOutDialog = screen.getByRole('dialog', {name: 'Out of tiles'});
     const whoSelect = within(offOutDialog).getByLabelText(

@@ -1,17 +1,13 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Check,
-  ChevronDown,
   ChevronUp,
   Clock,
   Crown,
   Eye,
-  Flag,
-  Monitor,
   Pause,
   ShieldAlert,
   SkipForward,
-  Smartphone,
 } from 'lucide-react';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
@@ -138,7 +134,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     actionError,
     clearActionError,
     viewModeOverride,
-    setViewModeOverride,
+    setWorkspaceSidePanel,
     soundEnabled,
     tapCell,
     moveCursorStep,
@@ -154,7 +150,6 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [hostModalOpen, setHostModalOpen] = useState(false);
   const [hostModalFocus, setHostModalFocus] = useState<HostModalFocus>('all');
   const [adjustMoveSeq, setAdjustMoveSeq] = useState<number | null>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [boardZoomed, setBoardZoomed] = useState(false);
   const swipeStart = useRef<{
@@ -844,259 +839,197 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     return `${STRINGS.lobby.rulesChallenge} · ${judgeLabel} · ${scopeLabel} · ${windowLabel} · ${outcomeDetail}`;
   }, [normalizedChallenge, sSum]);
 
+  const viewerRoleLabel: 'Host' | 'Player' | 'Spectator' = isHost
+    ? 'Host'
+    : myRole === 'spectator'
+      ? 'Spectator'
+      : 'Player';
+
+  const roleBadgeClass =
+    viewerRoleLabel === 'Host'
+      ? 'border-amber-600/40 bg-amber-100 text-amber-950'
+      : viewerRoleLabel === 'Spectator'
+        ? 'border-sky-600/40 bg-sky-100 text-sky-950'
+        : 'border-emerald-700/35 bg-emerald-100/90 text-emerald-950';
+
+  const gameModeLabel =
+    game.settings.distributionMode === 'auto'
+      ? STRINGS.play.autoModeBadge
+      : game.settings.distributionMode === 'manual'
+        ? STRINGS.play.rackModeBadge
+        : STRINGS.lobby.distributionOff;
+
+  const tileSetDetails = `(${game.settings.tileSet.locale} · ${game.settings.tileSet.direction.toUpperCase()} · ${tileSetTotals.tileCount} tiles · ${tileSetTotals.totalPoints} pts · ${game.settings.tileSet.blanks} ${game.settings.tileSet.blanks === 1 ? 'blank' : 'blanks'} · rack ${game.settings.tileSet.rackSize} · bingo +${game.settings.tileSet.bingoBonus})`;
+
+  const triggerEarlyEndingRef = useRef<() => void>(() => {});
+  const triggerOutOfTilesRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    triggerEarlyEndingRef.current = () => {
+      if (!localMode && otherConnectedPlayerDevicesCount > 0 && onProposeEarlyEnding) {
+        onProposeEarlyEnding();
+      } else {
+        setEarlyEndingConfirmOpen(true);
+      }
+    };
+    triggerOutOfTilesRef.current = () => {
+      const preferred =
+        lastEffectiveMove?.playerId &&
+        (localMode || myPlayers.some((p) => p.id === lastEffectiveMove.playerId))
+          ? lastEffectiveMove.playerId
+          : (currentPlayingPlayer?.id ?? activePlayer?.id ?? '');
+      setManualOutFinisherId(preferred);
+      setManualOutModalOpen(true);
+    };
+  });
+
+  useEffect(() => {
+    setWorkspaceSidePanel(
+      {
+        turnPhaseLabel,
+        isMyTurn,
+        gameStatus: game.status,
+        gameModeLabel,
+        viewerName: myDisplayName,
+        roleLabel: viewerRoleLabel,
+        canUsePlayView,
+        activeView,
+        tileSetName: game.settings.tileSet.name,
+        tileSetDetails,
+        timerSummaryText,
+        overtimeWarningSummaryText,
+        scorelessSummaryText,
+        rulesSummaryText,
+        showEarlyEndingButton,
+        showOutOfTilesButton: showOffOutOfTilesButton,
+      },
+      {
+        onTriggerEarlyEnding: () => triggerEarlyEndingRef.current(),
+        onTriggerOutOfTiles: () => triggerOutOfTilesRef.current(),
+      },
+    );
+  }, [
+    setWorkspaceSidePanel,
+    turnPhaseLabel,
+    isMyTurn,
+    game.status,
+    gameModeLabel,
+    myDisplayName,
+    viewerRoleLabel,
+    canUsePlayView,
+    activeView,
+    game.settings.tileSet.name,
+    tileSetDetails,
+    timerSummaryText,
+    overtimeWarningSummaryText,
+    scorelessSummaryText,
+    rulesSummaryText,
+    showEarlyEndingButton,
+    showOffOutOfTilesButton,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      setWorkspaceSidePanel(null, null);
+    };
+  }, [setWorkspaceSidePanel]);
+
   const hud = (
     <section
       aria-label="Turn, timer, and signed-in player details"
-      className={`relative shrink-0 flex flex-col gap-1.5 py-2 shadow-sm pr-12 rounded-none border-x-0 border-t-0 border-b-2 px-3 sm:-mx-6 sm:-mt-3 sm:px-6 sm:pr-12 lg:mx-0 lg:mt-0 lg:rounded-xl lg:border-2 lg:px-3 ${bannerTone} ${cursor ? 'z-20' : 'z-60'}`}
+      className={`relative shrink-0 flex items-center justify-between gap-2 min-h-11 py-1.5 shadow-sm pe-12 rounded-none border-x-0 border-t-0 border-b-2 px-3 sm:-mx-6 sm:-mt-3 sm:px-6 sm:pe-12 lg:mx-0 lg:mt-0 lg:rounded-xl lg:border-2 lg:px-3.5 ${bannerTone} ${cursor ? 'z-20' : 'z-60'}`}
     >
-      {/* Row 1: identity, turn/timer summary, shield host toggle, view toggle, details chevron */}
-      <div className="flex items-center justify-between gap-1.5">
-        <div className="shrink-0">
-          {activeView === 'play' && (
-            <button
-              type="button"
-              onClick={() => setDetailsOpen((o) => !o)}
-              aria-expanded={detailsOpen}
-              aria-label={detailsOpen ? 'Hide details' : 'Show details'}
-              title="Details & Settings"
-              className="flex h-9 w-9 items-center justify-center text-slate-900 hover:slate-800 cursor-pointer"
-            >
-              <ChevronDown
-                className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-          )}
-        </div>
-        <div className="min-w-0 flex flex-1 items-center gap-2 text-xs text-slate-700 truncate">
-          <span className="inline-flex min-w-0 items-baseline gap-1">
-            <span className="hidden sm:inline font-medium text-slate-500 shrink-0">
-              {STRINGS.play.playerLabel}:
-            </span>
-            <strong className="text-sm sm:text-base font-semibold text-slate-950 truncate">
-              <bdi>{myDisplayName}</bdi>
-            </strong>
+      <div className="min-w-0 flex flex-1 items-center gap-2 text-xs text-slate-700">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <strong className="text-sm sm:text-base font-bold tracking-tight text-slate-950 truncate">
+            <bdi>{myDisplayName}</bdi>
+          </strong>
+          <span
+            data-testid="hud-role-badge"
+            className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider leading-none ${roleBadgeClass}`}
+          >
+            {viewerRoleLabel}
           </span>
-          {activePlayer && (
-            <span className="hidden sm:inline font-medium text-slate-500 truncate">
-              {isMyTurn ? (
-                <>
-                  <span className="truncate">
-                    {localMode || myPlayers.length >= 2 || activePlayer.isLocal
-                      ? `TURN: ${activePlayer.name}`
-                      : STRINGS.play.yourTurn}
+        </span>
+
+        {activePlayer && (
+          <span className="hidden sm:inline-flex min-w-0 items-center gap-1.5 border-s border-slate-400/40 ps-2 font-medium text-slate-600 truncate">
+            {isMyTurn ? (
+              <>
+                <span className="truncate font-semibold text-slate-900">
+                  {localMode || myPlayers.length >= 2 || activePlayer.isLocal
+                    ? `TURN: ${activePlayer.name}`
+                    : STRINGS.play.yourTurn}
+                </span>
+                {inOvertime && (
+                  <span className="rounded bg-red-700 px-1.5 py-0.5 text-[9px] font-bold text-white leading-none shrink-0">
+                    OVERTIME
                   </span>
-                  {inOvertime && (
-                    <span className="ms-1.5 rounded bg-red-700 px-1.5 py-0.5 text-[9px] font-bold text-white shrink-0">
-                      OVERTIME
-                    </span>
-                  )}
-                </>
-              ) : (
-                `${STRINGS.play.notYourTurn} ${activePlayer.name} is playing`
-              )}
-            </span>
-          )}
-          {hudTimerPlayer && game.settings.timer.mode !== 'none' && (
-            <span
-              data-testid="hud-active-timer"
-              data-owned={hudClockOwned}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono shrink-0 tabular-nums transition-colors duration-300 ${
-                hudClockOwned
-                  ? 'text-sm sm:text-base border-slate-700 bg-slate-900 text-amber-300 font-bold shadow-xs'
-                  : 'text-xs sm:text-sm border-slate-300 bg-slate-100 text-slate-600 font-semibold'
-              }`}
-            >
-              <Clock
-                className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${hudClockOwned ? 'text-amber-400' : 'text-slate-400'}`}
-                aria-hidden="true"
-              />
-              <TimerDisplay
-                game={game}
-                playerId={hudTimerPlayer.id}
-                clockOffsetMs={clockOffsetMs}
-                compact
-                className={
-                  !hudClockOwned
-                    ? hudPlayerHasCumulativeOvertime
-                      ? undefined
-                      : 'text-slate-600'
-                    : inOvertime
-                      ? 'text-red-400'
-                      : 'text-amber-300'
-                }
-              />
-            </span>
-          )}
-        </div>
+                )}
+              </>
+            ) : (
+              <span className="truncate">
+                {`${STRINGS.play.notYourTurn} ${activePlayer.name} is playing`}
+              </span>
+            )}
+          </span>
+        )}
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {canUsePlayView && (
-            <button
-              type="button"
-              onClick={() => setViewModeOverride(activeView === 'play' ? 'board' : 'play')}
-              aria-label={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
-              title={activeView === 'play' ? STRINGS.play.boardView : STRINGS.play.playView}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-900 shadow-xl hover:bg-slate-100 cursor-pointer"
-            >
-              {activeView === 'play' ? (
-                <Monitor className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Smartphone className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          )}
-
-          {isHost && (
-            <HostBubbles
-              game={game}
-              hasRackEdit={Boolean(onHostSetRack)}
-              onPause={onPause}
-              onResume={onResume}
-              onUndo={onUndo}
-              onSkipTurn={onSkipTurn}
-              onOpenEndGame={() => {
-                setHostModalFocus('end');
-                setHostModalOpen(true);
-              }}
-              onOpenRackEdit={() => {
-                setHostModalFocus('rack');
-                setHostModalOpen(true);
-              }}
-              onOpenHostModal={() => {
-                setHostModalFocus('all');
-                setHostModalOpen(true);
-              }}
+        {hudTimerPlayer && game.settings.timer.mode !== 'none' && (
+          <span
+            data-testid="hud-active-timer"
+            data-owned={hudClockOwned}
+            className={`ms-auto sm:ms-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono shrink-0 tabular-nums transition-colors duration-300 ${
+              hudClockOwned
+                ? 'text-xs sm:text-sm border-slate-700 bg-slate-900 text-amber-300 font-bold shadow-xs'
+                : 'text-xs border-slate-300 bg-white/80 text-slate-700 font-semibold'
+            }`}
+          >
+            <Clock
+              className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${hudClockOwned ? 'text-amber-400' : 'text-slate-400'}`}
+              aria-hidden="true"
             />
-          )}
-        </div>
+            <TimerDisplay
+              game={game}
+              playerId={hudTimerPlayer.id}
+              clockOffsetMs={clockOffsetMs}
+              compact
+              className={
+                !hudClockOwned
+                  ? hudPlayerHasCumulativeOvertime
+                    ? undefined
+                    : 'text-slate-700'
+                  : inOvertime
+                    ? 'text-red-400'
+                    : 'text-amber-300'
+              }
+            />
+          </span>
+        )}
       </div>
 
-      {/* collapsible lobby details: popover on Play View (prevents board shift), inline on Big Screen */}
-      {(activeView === 'board' || detailsOpen) && (
-        <div
-          className={
-            activeView === 'play'
-              ? 'absolute inset-x-0 top-full flex flex-col gap-3 border-2 border-slate-700 bg-white/90 p-3 text-xs text-slate-800 backdrop-blur-lg shadow-2xl'
-              : 'flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200/80 pt-1.5 text-xs text-slate-700'
-          }
-        >
-          {(game.settings.timer.mode !== 'none' || showEarlyEndingButton) && (
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-              {showEarlyEndingButton && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailsOpen(false);
-                    if (
-                      !localMode &&
-                      otherConnectedPlayerDevicesCount > 0 &&
-                      onProposeEarlyEnding
-                    ) {
-                      onProposeEarlyEnding();
-                    } else {
-                      setEarlyEndingConfirmOpen(true);
-                    }
-                  }}
-                  className="inline-flex items-center py-1 gap-1.5 rounded-xl border-2 border-amber-800 bg-amber-400 px-3 text-xs font-bold text-amber-950 hover:bg-amber-300 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                  {STRINGS.play.earlyEnding}
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="font-medium text-slate-500">{STRINGS.play.statusLabel}: </span>
-              <span
-                className={`rounded border px-1.5 py-0.5 font-semibold ${
-                  game.status === 'paused'
-                    ? 'border-amber-300 bg-amber-50 text-amber-950'
-                    : isMyTurn
-                      ? 'border-emerald-300 bg-emerald-100 text-emerald-950'
-                      : 'border-slate-300 bg-slate-100 text-slate-800'
-                }`}
-              >
-                {turnPhaseLabel}
-              </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="font-medium text-slate-500">Mode: </span>
-              <span className="font-semibold text-slate-900">
-                {game.settings.distributionMode === 'auto'
-                  ? STRINGS.play.autoModeBadge
-                  : game.settings.distributionMode === 'manual'
-                    ? STRINGS.play.rackModeBadge
-                    : STRINGS.lobby.distributionOff}
-              </span>
-            </span>
-            {showOffOutOfTilesButton && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDetailsOpen(false);
-                  const preferred =
-                    lastEffectiveMove?.playerId &&
-                    (localMode || myPlayers.some((p) => p.id === lastEffectiveMove.playerId))
-                      ? lastEffectiveMove.playerId
-                      : (currentPlayingPlayer?.id ?? activePlayer?.id ?? '');
-                  setManualOutFinisherId(preferred);
-                  setManualOutModalOpen(true);
-                }}
-                className="inline-flex p-2 items-center gap-1.5 rounded-xl border-2 border-emerald-800 bg-emerald-50 px-3 text-xs font-bold text-emerald-950 hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-                {STRINGS.play.outOfTiles}
-              </button>
-            )}
-          </div>
-
-          <dl
-            data-testid="hud-lobby-settings"
-            className={
-              activeView === 'play'
-                ? 'grid grid-cols-1 gap-x-4 gap-y-1.5 border-t border-slate-200 pt-2 sm:grid-cols-2'
-                : 'flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200/80 pt-1.5'
-            }
-          >
-            <div className="inline-flex flex-wrap items-baseline gap-1">
-              <dt className="font-medium text-slate-500">{sSum.tileSetLabel}:</dt>
-              <dd className="font-semibold text-slate-900">
-                <bdi>{game.settings.tileSet.name}</bdi>{' '}
-                <span className="font-normal text-slate-600 tabular-nums">
-                  ({game.settings.tileSet.locale} · {game.settings.tileSet.direction.toUpperCase()}{' '}
-                  · {tileSetTotals.tileCount} tiles · {tileSetTotals.totalPoints} pts ·{' '}
-                  {game.settings.tileSet.blanks}{' '}
-                  {game.settings.tileSet.blanks === 1 ? 'blank' : 'blanks'} · rack{' '}
-                  {game.settings.tileSet.rackSize} · bingo +{game.settings.tileSet.bingoBonus})
-                </span>
-              </dd>
-            </div>
-            <div className="inline-flex flex-wrap items-baseline gap-1">
-              <dt className="font-medium text-slate-500">{sSum.timerLabel}:</dt>
-              <dd className="font-semibold text-slate-900 tabular-nums">{timerSummaryText}</dd>
-            </div>
-            <div className="inline-flex flex-wrap items-baseline gap-1">
-              <dt className="font-medium text-slate-500">{STRINGS.lobby.overtimeWarningLabel}:</dt>
-              <dd className="font-semibold text-slate-900">{overtimeWarningSummaryText}</dd>
-            </div>
-            <div className="inline-flex flex-wrap items-baseline gap-1">
-              <dt className="font-medium text-slate-500">{sSum.scorelessLimitLabel}:</dt>
-              <dd className="font-semibold text-slate-900 tabular-nums">{scorelessSummaryText}</dd>
-            </div>
-            <div
-              className={`inline-flex flex-wrap items-baseline gap-1 ${
-                activeView === 'play' ? 'sm:col-span-2' : ''
-              }`}
-            >
-              <dt className="font-medium text-slate-500">{sSum.rulesLabel}:</dt>
-              <dd className="font-semibold text-slate-900">
-                <bdi>{rulesSummaryText}</bdi>
-              </dd>
-            </div>
-          </dl>
+      {isHost && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          <HostBubbles
+            game={game}
+            hasRackEdit={Boolean(onHostSetRack)}
+            onPause={onPause}
+            onResume={onResume}
+            onUndo={onUndo}
+            onSkipTurn={onSkipTurn}
+            onOpenEndGame={() => {
+              setHostModalFocus('end');
+              setHostModalOpen(true);
+            }}
+            onOpenRackEdit={() => {
+              setHostModalFocus('rack');
+              setHostModalOpen(true);
+            }}
+            onOpenHostModal={() => {
+              setHostModalFocus('all');
+              setHostModalOpen(true);
+            }}
+          />
         </div>
       )}
     </section>
