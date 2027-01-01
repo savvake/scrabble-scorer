@@ -20,6 +20,7 @@ import {
   pauseCommand,
   playMoveCommand,
   projectGameStateForViewer,
+  raiseChallengeCommand,
   resumeCommand,
   setLeftoversCommand,
   setRackCommand,
@@ -2187,7 +2188,10 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.queryByLabelText(/Remove last leftover/i)).not.toBeInTheDocument();
     expect(screen.getByText(/auto-filled from racks/i)).toBeInTheDocument();
 
-    // 4. ResultsView JSON export must NEVER include bagOrder, nextBagOrder, or bag
+    // 4. Active projections strip bagOrder/nextBagOrder/.bag, while finished ResultsView JSON export preserves unredacted replay history (SPEC 3 / Patch v1.8)
+    expect(JSON.stringify(endingView)).not.toContain('"bagOrder"');
+    expect(JSON.stringify(endingView)).not.toContain('"nextBagOrder"');
+
     const finRes = finalizeCommand(endingState, 'm1', 4000);
     if (!finRes.ok) throw new Error(finRes.message);
     const finishedRaw = foldEvents([evStart, m1.event, endRes.event, ...finRes.events])!;
@@ -2209,10 +2213,12 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       rerender(<ResultsView game={finishedSpec} members={members} isHost={true} />);
       fireEvent.click(screen.getByRole('button', {name: /Export JSON/i}));
       await waitFor(() => expect(capturedBlobText.length).toBeGreaterThan(0));
-      expect(capturedBlobText).not.toContain('"bagOrder"');
-      expect(capturedBlobText).not.toContain('"nextBagOrder"');
-      const parsed = JSON.parse(capturedBlobText) as {bag?: unknown};
+      const parsed = JSON.parse(capturedBlobText) as {
+        bag?: unknown;
+        events: Array<{bagOrder?: string[]}>;
+      };
       expect(parsed.bag).toBeUndefined();
+      expect(parsed.events[0]?.bagOrder).toEqual(['H', 'E', 'L', 'L', 'O', 'A', 'A', 'B', 'C', 'E']);
     } finally {
       URL.createObjectURL = originalCreateObjectURL;
       URL.revokeObjectURL = originalRevokeObjectURL;
@@ -5019,5 +5025,154 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(screen.getByText(STRINGS.play.forfeitedBadge)).toBeInTheDocument();
     expect(screen.getByText(/01:50 time left/i)).toBeInTheDocument();
     expect(screen.getByText(/\(-00:35\) overtime/i)).toBeInTheDocument();
+  });
+
+  it('REPLAY-3 Patch v1.8: renders scoreboard micro-racks, static non-live timer logs, 4p Finalization Breakdown Card with Peek Board toggle, and Challenge/Endgame Who/What/How clarity', () => {
+    const startMs = 1_700_000_000_000;
+    const players4: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+      {id: 'p3', memberId: 'm3', name: 'Cara', color: '#B45309'},
+      {id: 'p4', memberId: 'm4', name: 'Dan', color: '#6D28D9'},
+    ];
+    const autoSettings: GameSettings = {
+      tileSet: BUILTIN_ENGLISH_SET,
+      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 60},
+      scorelessTurnLimit: 6,
+      distributionMode: 'auto',
+      challenge: {
+        enabled: true,
+        challengerScope: 'any_opponent',
+        windowMode: 'action',
+        windowSeconds: 30,
+        judgeMode: 'dictionary',
+        preset: 'double',
+        rules: {
+          validChallengerPts: 0,
+          validChallengerBurn: true,
+          validChallengedPts: 0,
+          invalidChallengerPts: 0,
+          invalidChallengedPts: 0,
+        },
+      },
+    };
+    const deck = [
+      'H', 'E', 'L', 'L', 'O', 'A', 'A',
+      'Q', 'Z', 'A', 'B', 'C', 'D', 'E',
+      'I', 'O', 'U', 'R', 'S', 'T', 'N',
+      'K', 'J', 'X', 'M', 'P', 'F', 'G',
+      'V', 'W', 'Y',
+    ];
+    let g = foldEvents([createStartEvent(autoSettings, players4, 0, startMs, deck)])!;
+
+    const m1 = playMoveCommand(
+      g,
+      'p1',
+      [
+        {r: 7, c: 3, symbol: 'H', blank: false},
+        {r: 7, c: 4, symbol: 'E', blank: false},
+        {r: 7, c: 5, symbol: 'L', blank: false},
+        {r: 7, c: 6, symbol: 'L', blank: false},
+        {r: 7, c: 7, symbol: 'O', blank: false},
+      ],
+      'm1',
+      startMs + 12_000,
+    );
+    if (!m1.ok) throw new Error(m1.message);
+    g = foldEvents([...g.events, m1.event])!;
+
+    const m2 = playMoveCommand(
+      g,
+      'p2',
+      [{r: 8, c: 7, symbol: 'Q', blank: false}],
+      'm2',
+      startMs + 17_000,
+    );
+    if (!m2.ok) throw new Error(m2.message);
+    g = foldEvents([...g.events, m2.event])!;
+
+    const ch = raiseChallengeCommand(g, 'p3', 'm3', startMs + 20_000, {
+      dictionaryWords: new Set(['HELLO']),
+      rng: () => 0,
+    });
+    if (!ch.ok) throw new Error(ch.message);
+    g = foldEvents([...g.events, ch.event])!;
+
+    const beg = beginEndingCommand(g, 'p1', 'm1', startMs + 30_000);
+    if (!beg.ok) throw new Error(beg.message);
+    g = foldEvents([...g.events, beg.event])!;
+
+    const fin = finalizeCommand(g, 'm1', startMs + 35_000);
+    if (!fin.ok) throw new Error(fin.message);
+    const finishedAuto = foldEvents([...g.events, ...fin.events])!;
+
+    vi.useFakeTimers();
+    const {unmount} = render(
+      <MemoryRouter initialEntries={['/replay']}>
+        <Routes>
+          <Route path="/replay" element={<ReplayScreen initialGame={finishedAuto} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Step 0 (START): Scoreboard renders micro-racks for all 4 players in auto mode
+    expect(screen.getByTestId('replay-rack-p1')).toHaveTextContent('HELLOAA');
+    expect(screen.getByTestId('replay-rack-p2')).toHaveTextContent('QZABCDE');
+
+    // Static time log in banner does not tick forward over time
+    const timeLogEl = () => screen.getByTestId('replay-banner-timelog');
+    expect(timeLogEl()).toHaveTextContent('@0:00');
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(timeLogEl()).toHaveTextContent('@0:00');
+    vi.useRealTimers();
+
+    // Step 1 (MOVE HELLO): 12s turn + 4:48 bank displayed statically + updated rack
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
+    expect(timeLogEl()).toHaveTextContent('@0:12');
+    expect(timeLogEl()).toHaveTextContent('Turn 0:12');
+    expect(timeLogEl()).toHaveTextContent('4:48');
+    expect(screen.getByTestId('replay-rack-p1')).toHaveTextContent('AAVWY');
+
+    // Step 3 (CHALLENGE_RESOLVED): Who/What/How clarity visible in banner
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
+    expect(screen.getByTestId('replay-event-banner')).toHaveTextContent('Auto-judged by dictionary');
+
+    // Jump to Last step (FINALIZE): Finalization Breakdown Card renders for all 4 players
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.lastStep}));
+    const breakdownCard = screen.getByTestId('replay-finalization-card');
+    expect(breakdownCard).toBeInTheDocument();
+    expect(within(breakdownCard).getByTestId('finalization-row-p1')).toBeInTheDocument();
+    expect(within(breakdownCard).getByTestId('finalization-row-p4')).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+
+    // Peek Board toggle shows board and View Breakdown restores breakdown card
+    fireEvent.click(screen.getByTestId('replay-peek-board-btn'));
+    expect(screen.queryByTestId('replay-finalization-card')).not.toBeInTheDocument();
+    expect(screen.getByRole('grid')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('replay-view-breakdown-btn'));
+    expect(screen.getByTestId('replay-finalization-card')).toBeInTheDocument();
+
+    // Navigating away from finalization resets peek cleanly when returning
+    fireEvent.click(screen.getByTestId('replay-peek-board-btn'));
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.prevStep})); // ENDGAME_ADJUSTMENTS
+    expect(screen.getByTestId('replay-finalization-card')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.firstStep}));
+    fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.lastStep}));
+    expect(screen.getByTestId('replay-finalization-card')).toBeInTheDocument();
+    unmount();
+
+    // Off mode: mid-game omits scoreboard micro-racks
+    const offGame = makeGame('none', 50_000);
+    render(
+      <MemoryRouter initialEntries={['/replay']}>
+        <Routes>
+          <Route path="/replay" element={<ReplayScreen initialGame={offGame} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('replay-rack-p1')).not.toBeInTheDocument();
   });
 });

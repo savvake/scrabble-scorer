@@ -1,10 +1,11 @@
-# Scrabble Score Keeper: Specification (v1.7)
+# Scrabble Score Keeper: Specification (v1.8)
 
 > **Source of truth:** Defines product behavior, engine invariants, protocol contracts, persistence, and UI rules across `gameType: 'single'` and `gameType: 'multi'` in `distributionMode: 'off'` (optional `trackTiles: true`) and `'auto'`.
 > **Related docs:** `AGENTS.md` (engineering rules), `DECISIONS.md` (decision log), `SPEC.v1.0.md` (v1.0 baseline), `PLAN.md` (milestone order), `PROGRESS.md` (completed work).
 > **Normative terms:** `MUST`, `MUST NOT`, `SHOULD`, `MAY`. Exact TypeScript/protocol identifiers are shown in backticks.
 
 **Recent Changelog:**
+- **v1.8 (Patch v1.8):** Replay UX enhancement — miniature scoreboard rack strip revealing all players' racks (via unredacted finished-game snapshots/exports across `auto` and `trackTiles: true` / `manual` modes, and leftovers in `off` ending/finalized steps), static non-live turn/match timer log in the replay banner and timeline, Board-area Finalization Breakdown Card with `"Peek Board"` toggle for `ENDGAME_ADJUSTMENTS`/`FINALIZE`, and Who/What/How clarity on challenge & endgame replay events.
 - **v1.7 (Patch 1.0):** Added configurable automatic overtime forfeiture (`maxOvertimeSeconds`, `ABANDON` with `forfeit: true`, forfeit ranking tier, immediate auto-finalize when `<= 1` active non-abandoned player remains) and per-word challenges (`wordIndices`, per-rule `*PerWord` delta multipliers with mixed valid/invalid summing, and Host manual per-word `wordValids` toggles).
 - **v1.5:** Removed board action bar (`Pass`/`Submit`/`Crown`/`Flag` consolidated into one state-changing button, §6.5); phone log drawer slides from left edge (§9.4); separate tap/double-tap/chooser gestures (§9.1–§9.3).
 
@@ -87,9 +88,10 @@ Distribution mode NEVER alters role permissions.
 
 | Viewer | Proxy Player Rack | Logged-in Player Rack | Bag Order / `nextBagOrder` |
 |---|---|---|---|
-| Owning device | Full rack | Full rack | Redacted (counts only) |
-| Host (non-owning) | Full rack (if host owns/controls) or counts | Counts only (never symbols) | Redacted (counts only) |
-| Spectator | Visible in `SpectatorRackPanel` (`allRacks`) | Visible in `SpectatorRackPanel` (`allRacks`) | Redacted (counts only) |
+| Owning device (active play) | Full rack | Full rack | Redacted (counts only) |
+| Host (non-owning, active play) | Full rack (if host owns/controls) or counts | Counts only (never symbols) | Redacted (counts only) |
+| Spectator (active play) | Visible in `SpectatorRackPanel` (`allRacks`) | Visible in `SpectatorRackPanel` (`allRacks`) | Redacted (counts only) |
+| Finished match (`status === 'finished'`) | Full rack & history revealed (`allRacks`, unredacted events) | Full rack & history revealed (`allRacks`, unredacted events) | Unredacted for replay & export |
 
 ---
 
@@ -300,7 +302,13 @@ Single priority-ordered button beside `MovePreview`:
   1. **Tier 1 (Non-forfeited players):** Ranked first by descending `finalScore`, then fewest leftover tiles, then tie-sharing (`1, 1, 3`).
   2. **Tier 2 (Forfeited players):** Always rank below ALL non-forfeited players regardless of score; ranked within Tier 2 by descending `finalScore`, then fewest leftover tiles (`forfeited: true` on `PlayerRanking`).
   - Endgame scoring subtracts leftover points (and overtime penalties via `ENDGAME_ADJUSTMENTS`) and awards sum of non-forfeited/remaining players' leftovers to `finisherId` when declared.
-- **ResultsView & Exports:** Ranking table (with `Forfeited` badges and per-player remaining/overtime time), word breakdown, full audit log, JSON export (secrets stripped in `auto`), Host `Rematch` / `Back to Lobby`, and `Replay Game` (`/replay`, plus 15-game `scrabble.gameHistory.v1` browser archive). CSV export is deprecated and removed.
+- **ResultsView & Exports:** Ranking table (with `Forfeited` badges and per-player remaining/overtime time), word breakdown, full audit log, JSON export (strictly redacted only while unfinished; unredacted once `status === 'finished'` so replays recover full rack history), Host `Rematch` / `Back to Lobby`, and `Replay Game` (`/replay`, plus 15-game `scrabble.gameHistory.v1` browser archive). CSV export is deprecated and removed.
+- **History Replayer (`/replay`, v1.8):**
+  - **Scroll-free `100dvh` arena:** Scoreboard strip, flexible middle Board/Breakdown stage, fixed-height event banner (`112px` on mobile), and bottom transport dock (`First`, `Prev`, `Play`/`Pause`, `Next`, `Last`, `1x`/`2x`, scrubber, mobile timeline drawer).
+  - **Scoreboard Micro-Rack Strip:** Renders a compact single-row `rackSize`-column miniature tile strip inside each player's standings card whenever racks are tracked (`auto` or `manual`/`trackTiles: true`), and displays entered `ending.leftovers` in `off` mode once `ending`/`finished` is reached.
+  - **Static Time Log:** Computes non-live per-step time telemetry (`matchElapsedSeconds`, `turnElapsedSeconds` when timed, and frozen active player remaining/overtime snapshot at `ev.atMs`). Rendered exclusively inside the event banner metadata row and chronological timeline rows—never as live ticking intervals or scoreboard clutter.
+  - **Finalization Breakdown Card (`ENDGAME_ADJUSTMENTS` & `FINALIZE`):** Replaces the middle board stage with a responsive up-to-4-player grid/ledger card detailing per-player rank, base score, leftover tile chips + deduction, finisher bonus, overtime penalty + time summary, net adjustment, and final score (with legacy reconstruction fallback if `ENDGAME_ADJUSTMENTS` is absent). Includes a header `"Peek Board"` / `"View Breakdown"` toggle that automatically resets when stepping away from finalization steps.
+  - **Challenge & Endgame Clarity:** Event banners and timeline entries surface explicit Who (challenger/challenged/actor/finisher), What (challenged words & per-word verdicts, move retraction vs standing, leftover tiles, forfeit vs voluntary leave), and How (Auto Dictionary vs Host Manual Ruling, score swings, turn burns, Out of Tiles vs Early Ending, overtime forfeiture ranking).
 - **Accessibility:** Logical CSS (`ms-`, `me-`, `ps-`, `pe-`), `<bdi>` around user/tile text, explicit `dir`, non-hue-only status badges/text, Latin digits (`tabular-nums`), centralized strings in `src/web/strings.ts`.
 
 ---
@@ -333,9 +341,9 @@ Key updated/critical schemas:
 
 ## 11. Verification Matrix
 
-- **Engine (`tests/engine/`):** golden scoring E1/E3/E4/E6/E7/E9/E12/E14 + multipliers + RTL parity; timer math & `hasHitOvertimeDeadline`; reducer turns/undo/adjustments/`ABANDON`/forfeit replay; endgame ranking tiers with ties; challenge `wordIndices` validation, mixed valid/invalid per-word deltas, and `wordValids` manual rulings; lobby preset scoping & per-word rule toggles.
-- **Server (`tests/server/`):** multi-client permissions, privacy projection (`myRacks`, redacted `bagOrder`/`nextBagOrder`), SQLite restart persistence, dictionary REST API & `strictReject`, `wordIndices`/`wordValids` challenge flows, `checkOvertimeForfeits` auto-finalize.
-- **Web (`tests/web/`):** `Board` gestures/zoom, `ChallengeControls` word picker & Host manual per-word toggles, `NoticeSlot` 8-tier waterfall, `LobbyScreen` presets & `maxOvertimeSeconds`/per-word toggles, `SessionTrapGuard`, `ReplayScreen`.
+- **Engine (`tests/engine/`):** golden scoring E1/E3/E4/E6/E7/E9/E12/E14 + multipliers + RTL parity; timer math & `hasHitOvertimeDeadline`; reducer turns/undo/adjustments/`ABANDON`/forfeit replay; endgame ranking tiers with ties; challenge `wordIndices` validation, mixed valid/invalid per-word deltas, and `wordValids` manual rulings; lobby preset scoping & per-word rule toggles; replay full-rack reveal, static `timeLog`, `finalizationBreakdown` (including legacy fallback), and challenge/endgame Who/What/How descriptors.
+- **Server (`tests/server/`):** multi-client permissions, active-play privacy projection (`myRacks`, redacted `bagOrder`/`nextBagOrder`) vs unredacted `finished` projection, SQLite restart persistence, dictionary REST API & `strictReject`, `wordIndices`/`wordValids` challenge flows, `checkOvertimeForfeits` auto-finalize.
+- **Web (`tests/web/`):** `Board` gestures/zoom, `ChallengeControls` word picker & Host manual per-word toggles, `NoticeSlot` 8-tier waterfall, `LobbyScreen` presets & `maxOvertimeSeconds`/per-word toggles, `SessionTrapGuard`, `ReplayScreen` (scoreboard micro-racks, static time logs, Finalization Breakdown Card + Peek Board toggle, challenge/endgame banner clarity).
 
 ---
 
@@ -364,4 +372,5 @@ Key updated/critical schemas:
 | D24 | Privacy handoff curtain covers shared devices between turns only. |
 | D25 | Automatic overtime forfeiture occurs when single-turn overtime reaches `maxOvertimeSeconds` (default `300s`, `0` disables), emitting non-undoable `ABANDON { forfeit: true }`. Forfeited players rank strictly below all non-forfeited players regardless of score; when `<= 1` active player remains, the game auto-finalizes immediately. |
 | CHAL-3 | Challenges select `>= 1` word via `wordIndices`; any invalid selected word voids the whole move (`succeeded = true`). Point clauses use per-rule `*PerWord` toggles and sum `valid*validCount + invalid*invalidCount` for mixed verdicts without multiplying turn burns; Host manual ruling modal provides per-word `Valid`/`Invalid` toggles (`wordValids`). |
+| REPLAY-2 | Replay screen displays miniature scoreboard racks (`auto` & `trackTiles: true` across all turns; `off` leftovers in ending/finalized steps) using unredacted `finished` game histories (keeping `bagOrder`/`nextBagOrder`/opponent draws strictly redacted only while `status !== 'finished'`), renders static non-live timer logs in banner/timeline rows only, replaces the middle board stage on `ENDGAME_ADJUSTMENTS`/`FINALIZE` with a 4-player Finalization Breakdown Card + `"Peek Board"` toggle, and expands Who/What/How clarity for challenge and endgame events. |
 | G1–G4 | Single state-changing primary board button (§6.5); floating direction chooser (§9.1); double-tap 350ms zoom + explicit deselect (§9.2–§9.3); left-edge swipe phone log drawer disabled while zoomed (§9.4). |

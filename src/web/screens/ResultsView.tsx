@@ -40,7 +40,7 @@ const ResultsReplayLink: React.FC<{game: GameState}> = ({game}) => {
       onClick={() =>
         navigate('/replay', {
           state: {
-            game: stripBagSecretsFromGame(game),
+            game: game.status === 'finished' ? game : stripBagSecretsFromGame(game),
             returnTo: location.pathname,
             lobbyPath: location.pathname.startsWith('/r/') ? location.pathname : '/local/lobby',
           },
@@ -129,9 +129,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   );
 
   const handleExportJson = () => {
+    const exported = game.status === 'finished' ? game : stripBagSecretsFromGame(game);
     downloadBlob(
       `scrabble-results-${Date.now()}.json`,
-      JSON.stringify(stripBagSecretsFromGame(game), null, 2),
+      JSON.stringify(exported, null, 2),
       'application/json;charset=utf-8',
     );
   };

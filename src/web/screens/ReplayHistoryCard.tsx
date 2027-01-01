@@ -54,7 +54,7 @@ export const ReplayHistoryCard: React.FC = () => {
   const handleLaunchReplay = (game: GameState) => {
     navigate('/replay', {
       state: {
-        game: stripBagSecretsFromGame(game),
+        game: game.status === 'finished' ? game : stripBagSecretsFromGame(game),
         returnTo: '/?card=replay',
       },
     });
@@ -86,8 +86,9 @@ export const ReplayHistoryCard: React.FC = () => {
   const handleExportJson = (entry: ArchivedReplayEntry) => {
     const cleanId = entry.id.replace(/[^a-zA-Z0-9_-]/g, '_');
     const filename = `scrabble-replay-${cleanId}.json`;
-    const sanitized = stripBagSecretsFromGame(entry.game);
-    downloadBlob(filename, JSON.stringify(sanitized, null, 2), 'application/json;charset=utf-8');
+    const exported =
+      entry.game.status === 'finished' ? entry.game : stripBagSecretsFromGame(entry.game);
+    downloadBlob(filename, JSON.stringify(exported, null, 2), 'application/json;charset=utf-8');
   };
 
   const handleDelete = (id: string) => {

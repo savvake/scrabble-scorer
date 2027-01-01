@@ -43,7 +43,7 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
       {visibleEvents.length === 0 ? (
         <p className="px-4 py-6 text-sm text-slate-500 text-center">{STRINGS.history.empty}</p>
       ) : (
-        <ul className={`divide-y divide-slate-100 overflow-y-auto ${maxHeightClass}`}>
+        <ul className={`divide-y divide-slate-100 overflow-y-auto touch-pan-y ${maxHeightClass}`}>
           {visibleEvents.map((ev) => {
             const isUndone = undoneSet.has(ev.seq);
             const isRetracted = ev.type === 'MOVE' && retractedSet.has(ev.seq);

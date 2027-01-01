@@ -1129,4 +1129,69 @@ describe('Milestone 1: Rack Ledger, Manual Pool Accounting & Privacy Projection'
       'K',
     ]);
   });
+
+  it('Patch v1.8: reveals full event history (bagOrder, draws, rack edits) and allRacks once status === finished', () => {
+    const autoSettings: GameSettings = {
+      ...MANUAL_SETTINGS,
+      distributionMode: 'auto',
+    };
+    const deck = [
+      'H', 'E', 'L', 'L', 'O', 'X', 'Y',
+      'A', 'A', 'E', 'E', 'I', 'O', 'U',
+      'R', 'S', 'T', 'N', 'D',
+    ];
+    const startEv: GameEvent = {
+      ...createStartEvent(autoSettings, PLAYERS, 0, 1000),
+      bagOrder: deck,
+    } as GameEvent;
+    let state = foldEvents([startEv])!;
+
+    const m1 = playMoveCommand(
+      state,
+      'p1',
+      [
+        {r: 7, c: 3, symbol: 'H', blank: false},
+        {r: 7, c: 4, symbol: 'E', blank: false},
+        {r: 7, c: 5, symbol: 'L', blank: false},
+        {r: 7, c: 6, symbol: 'L', blank: false},
+        {r: 7, c: 7, symbol: 'O', blank: false},
+      ],
+      'p1',
+      2000,
+    );
+    expect(m1.ok).toBe(true);
+    if (!m1.ok) return;
+    state = foldEvents([...state.events, m1.event])!;
+
+    // While active, p2 sees neither bagOrder nor p1 drawn tiles nor allRacks
+    const activeP2 = projectGameStateForViewer(state, 'player', 'p2');
+    expect(activeP2.allRacks).toBeUndefined();
+    expect(JSON.stringify(activeP2.events)).not.toMatch(/bagOrder/);
+
+    const endRes = beginEndingCommand(state, undefined, 'p1', 3000);
+    expect(endRes.ok).toBe(true);
+    if (!endRes.ok) return;
+    state = foldEvents([...state.events, endRes.event])!;
+
+    // Still redacted during ending phase before FINALIZE
+    const endingP2 = projectGameStateForViewer(state, 'player', 'p2');
+    expect(endingP2.allRacks).toBeUndefined();
+
+    const finRes = finalizeCommand(state, 'p1', 4000);
+    expect(finRes.ok).toBe(true);
+    if (!finRes.ok) return;
+    const finished = foldEvents([...state.events, ...finRes.events])!;
+
+    // Once finished, both player and spectator receive unredacted events and allRacks
+    const finishedP2 = projectGameStateForViewer(finished, 'player', 'p2');
+    const finishedSpec = projectGameStateForViewer(finished, 'spectator');
+    expect((finishedP2.events[0] as {bagOrder?: string[]}).bagOrder).toEqual(deck);
+    expect(finishedP2.allRacks).toEqual({
+      p1: ['X', 'Y', 'R', 'S', 'T', 'N', 'D'],
+      p2: ['A', 'A', 'E', 'E', 'I', 'O', 'U'],
+    });
+    expect(finishedP2.myRack).toEqual(['A', 'A', 'E', 'E', 'I', 'O', 'U']);
+    expect((finishedSpec.events[0] as {bagOrder?: string[]}).bagOrder).toEqual(deck);
+    expect(finishedSpec.allRacks).toEqual(finishedP2.allRacks);
+  });
 });

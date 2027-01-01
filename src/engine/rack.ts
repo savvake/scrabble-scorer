@@ -354,6 +354,35 @@ export function projectGameStateForViewer(
   const bagCounts = computeBagCounts(game.settings.tileSet, game.board, racks);
   const bagTotal = getBagTotal(bagCounts);
   const ownedList = normalizeViewerIds(viewerPlayerIds);
+
+  if (game.status === 'finished') {
+    const allRacks: Record<PlayerId, string[]> = {};
+    for (const p of game.players) {
+      allRacks[p.id] = [...(racks[p.id] ?? [])];
+    }
+    const ownedSet = new Set(ownedList);
+    const myRacks: Record<PlayerId, string[]> = {};
+    for (const p of game.players) {
+      if (ownedSet.has(p.id)) {
+        myRacks[p.id] = [...(racks[p.id] ?? [])];
+      }
+    }
+    const activePlayer = game.players[game.turnIndex];
+    const primaryId =
+      activePlayer && ownedSet.has(activePlayer.id) ? activePlayer.id : ownedList[0];
+    const myRack = primaryId ? [...(racks[primaryId] ?? [])] : undefined;
+
+    return {
+      ...base,
+      events: game.events,
+      allRacks,
+      rackCounts,
+      bagCounts,
+      bagTotal,
+      ...(ownedList.length > 0 ? {myRack, myRacks} : {}),
+    };
+  }
+
   const projectedEvents = redactEventsForViewer(game.events, viewerRole, ownedList);
 
   if (viewerRole === 'spectator' && ownedList.length === 0) {

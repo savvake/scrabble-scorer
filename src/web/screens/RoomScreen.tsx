@@ -1,15 +1,15 @@
 import React, {useEffect, useState} from 'react';
-import {useParams} from 'react-router-dom';
+import {useNavigate, useParams} from 'react-router-dom';
 import {isStrictRackMode} from '../../engine/index.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {EndingView} from './EndingView.tsx';
 import {GameWorkspace} from './GameWorkspace.tsx';
-import {HomeScreen} from './HomeScreen.tsx';
 import {LobbyScreen} from './LobbyScreen.tsx';
 import {ResultsView} from './ResultsView.tsx';
 
 export const RoomScreen: React.FC = () => {
   const {code = ''} = useParams<{code: string}>();
+  const navigate = useNavigate();
   const {
     room,
     clockOffsetMs,
@@ -19,10 +19,14 @@ export const RoomScreen: React.FC = () => {
     clearActionError,
     clearKickedReason,
     resumeStoredSession,
+    joinRoom,
     sendIntent,
   } = useAppStore();
 
   const [settledCode, setSettledCode] = useState<string | null>(null);
+  const [joinName, setJoinName] = useState('');
+  const [joinRole, setJoinRole] = useState<'player' | 'spectator'>('player');
+  const [joining, setJoining] = useState(false);
   const [unlockedTurnRef, setUnlockedTurnRef] = useState<{
     startSeq: number | undefined;
     startAtMs: number | undefined;
@@ -43,6 +47,15 @@ export const RoomScreen: React.FC = () => {
       cancelled = true;
     };
   }, [code, normalizedCode, matchesRoom, resumeStoredSession]);
+
+  const handleJoinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinName.trim()) return;
+    setJoining(true);
+    clearActionError();
+    await joinRoom(code.toUpperCase(), joinName.trim(), joinRole);
+    setJoining(false);
+  };
 
   if (kickedReason) {
     return (
@@ -71,7 +84,104 @@ export const RoomScreen: React.FC = () => {
   }
 
   if (!room || room.roomCode.toUpperCase() !== code.toUpperCase()) {
-    return <HomeScreen prefillCode={code} />;
+    return (
+      <main className="h-dvh w-dvh flex items-center justify-center bg-amber-950 p-4 select-none overflow-y-auto">
+        <div 
+          data-testid="pre-join-modal"
+          className="w-full max-w-md rounded-2xl bg-[#382518] border-2 border-[#bfa27a] p-6 text-[#f4ebd0] shadow-2xl"
+        >
+          <div className="flex items-center gap-3 mb-4">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f3e4c0] text-[#24170f] font-display font-black text-lg border-2 border-[#bfa27a]">
+              🚪
+            </div>
+            <div>
+              <h1 className="font-display text-xl font-bold tracking-wide text-white">
+                Join Scrabble Room
+              </h1>
+              <p className="text-xs font-mono text-amber-300/90">
+                Code: {code.toUpperCase()}
+              </p>
+            </div>
+          </div>
+
+          <p className="text-sm text-amber-100/90 mb-5 leading-relaxed">
+            You have been invited to join this online Scrabble match. Enter your display name and choose your access role below to connect securely.
+          </p>
+
+          {actionError && (
+            <div className="mb-4 rounded-xl border border-red-500/50 bg-red-950/80 p-3 text-xs text-red-200">
+              {actionError}
+            </div>
+          )}
+
+          <form onSubmit={handleJoinSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="join-name-input" className="block text-xs font-bold uppercase tracking-wider text-amber-200/80 mb-1">
+                Your Display Name
+              </label>
+              <input
+                id="join-name-input"
+                type="text"
+                required
+                maxLength={24}
+                value={joinName}
+                onChange={(e) => setJoinName(e.target.value)}
+                placeholder="e.g. WordMaster"
+                autoFocus
+                className="w-full rounded-xl bg-[#24170f] border-2 border-[#bfa27a]/60 px-3.5 py-2.5 text-sm font-semibold text-white placeholder-amber-400/30 focus:outline-none focus:border-amber-300"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-amber-200/80 mb-1.5">
+                Join Role
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setJoinRole('player')}
+                  className={`min-h-[40px] rounded-xl px-3 py-2 text-xs font-bold border transition cursor-pointer ${
+                    joinRole === 'player'
+                      ? 'bg-emerald-800 border-emerald-500 text-white shadow-sm'
+                      : 'bg-[#24170f] border-[#bfa27a]/40 text-amber-200/70 hover:border-amber-300'
+                  }`}
+                >
+                  Player (Seated)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJoinRole('spectator')}
+                  className={`min-h-[40px] rounded-xl px-3 py-2 text-xs font-bold border transition cursor-pointer ${
+                    joinRole === 'spectator'
+                      ? 'bg-emerald-800 border-emerald-500 text-white shadow-sm'
+                      : 'bg-[#24170f] border-[#bfa27a]/40 text-amber-200/70 hover:border-amber-300'
+                  }`}
+                >
+                  Spectator
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center gap-3">
+              <button
+                type="submit"
+                disabled={joining || !joinName.trim()}
+                className="flex-1 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 px-4 py-2.5 text-sm font-bold text-white shadow-md cursor-pointer transition"
+              >
+                {joining ? 'Connecting…' : 'Join Room'}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="min-h-[44px] rounded-xl bg-[#24170f] border border-[#bfa27a]/40 px-4 py-2.5 text-sm font-bold text-amber-200 hover:bg-[#24170f]/80 cursor-pointer transition"
+              >
+                Back to Home
+              </button>
+            </div>
+          </form>
+        </div>
+      </main>
+    );
   }
 
   if (!room.game) {

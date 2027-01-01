@@ -15,6 +15,7 @@ import {
   Gamepad2,
   Hourglass,
   Layers,
+  Minus,
   Plus,
   QrCode,
   RotateCcw,
@@ -130,6 +131,7 @@ type LobbyModalId = 'tileset' | 'dictionary' | 'timer' | 'rules' | 'members' | '
 
 // ---------- Options and labels ----------
 
+const DEFAULT_PENALTY_PER_MINUTE = 10;
 const TIMER_MODES = ['none', 'chess', 'fixed'] as const;
 const RULES_MODES = ['free', 'valid_only', 'challenge'] as const;
 const SCOPES = ['next_player', 'any_opponent'] as const;
@@ -394,6 +396,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [tileSetError, setTileSetError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [lastNonZeroPenalty, setLastNonZeroPenalty] = useState<number | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState('');
   const [addingLocal, setAddingLocal] = useState(false);
@@ -437,6 +441,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       cancelled = true;
     };
   }, [resolvedMode]);
+
+  const currentPenaltyPerMinute = resolvedAdapter?.lobbySettings.timer.penaltyPerMinute ?? 0;
+  if (currentPenaltyPerMinute > 0 && lastNonZeroPenalty !== currentPenaltyPerMinute) {
+    setLastNonZeroPenalty(currentPenaltyPerMinute);
+  }
 
   const tileSetOptions = useMemo(() => {
     const byId = new Map<string, TileSetSummary>();
@@ -574,7 +583,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
   const cycleTimerMode = () => {
     const idx = TIMER_MODES.indexOf(lobbySettings.timer.mode);
     const next = TIMER_MODES[(idx + 1) % TIMER_MODES.length]!;
-    commit({timer: setTimerMode(lobbySettings.timer, next)});
+    let nextTimer = setTimerMode(lobbySettings.timer, next);
+    const currentPenalty = lobbySettings.timer.penaltyPerMinute;
+    if (next === 'none') {
+      if (currentPenalty > 0) {
+        setLastNonZeroPenalty(currentPenalty);
+        nextTimer = setPenalty(nextTimer, '0');
+      }
+    } else if (lobbySettings.timer.mode === 'none') {
+      const restore = lastNonZeroPenalty ?? DEFAULT_PENALTY_PER_MINUTE;
+      nextTimer = setPenalty(nextTimer, String(restore));
+    }
+    commit({timer: nextTimer});
   };
 
   const cycleRulesMode = () => {
@@ -586,6 +606,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
 
   const toggleTurnBurn = () => {
     commit({challenge: toggleChallengeTurnBurn(currentChallenge)});
+  };
+
+  const togglePenalty = () => {
+    const current = lobbySettings.timer.penaltyPerMinute;
+    if (current > 0) {
+      setLastNonZeroPenalty(current);
+      commit({timer: setPenalty(lobbySettings.timer, '0')});
+    } else {
+      const restore = lastNonZeroPenalty ?? DEFAULT_PENALTY_PER_MINUTE;
+      commit({timer: setPenalty(lobbySettings.timer, String(restore))});
+    }
   };
 
   // ---------- Players ----------
@@ -622,6 +653,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
       await navigator.clipboard.writeText(joinUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard can be blocked; the code is still visible.
+    }
+  };
+
+  const copyRoomCode = async () => {
+    if (!roomCode) return;
+    try {
+      await navigator.clipboard.writeText(roomCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
     } catch {
       // Clipboard can be blocked; the code is still visible.
     }
@@ -672,9 +714,24 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
             <span className="block text-[10px] font-semibold text-slate-500">
               {STRINGS.lobby.roomCodeLabel}
             </span>
-            <span className="font-mono text-xl font-bold tracking-[0.18em] text-slate-950">
-              {roomCode}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-xl font-bold tracking-[0.18em] text-slate-950">
+                {roomCode}
+              </span>
+              <button
+                type="button"
+                onClick={copyRoomCode}
+                aria-label={copiedCode ? STRINGS.lobby.codeCopied : STRINGS.lobby.copyCode}
+                title={copiedCode ? STRINGS.lobby.codeCopied : STRINGS.lobby.copyCode}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                {copiedCode ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
         <button type="button" onClick={copyJoinLink} className={BUTTON}>
@@ -1064,13 +1121,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               onText: () => setActiveModal('timer'),
             })}
 
-            {/* Overtime penalty: whole cell opens the timer modal */}
+            {/* Overtime penalty: icon toggles 0 <-> lastValue/default, text opens the timer modal */}
             {presetCell({
               off: lobbySettings.timer.penaltyPerMinute === 0,
               icon: <Ban className="h-5 w-5" aria-hidden="true" />,
               className: 'rounded-l-none mr-1',
-              iconLabel: 'Overtime penalty',
-              onIcon: () => setActiveModal('timer'),
+              iconLabel: `Toggle overtime penalty: ${
+                lobbySettings.timer.penaltyPerMinute > 0
+                  ? `${lobbySettings.timer.penaltyPerMinute} pts/m`
+                  : 'off'
+              }`,
+              onIcon: togglePenalty,
               top: penaltyPaletteTop,
               desc: `Calculated from the end total`,
               onText: () => setActiveModal('timer'),
@@ -1125,15 +1186,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                     {currentChallenge.rules.validChallengerPerWord ? '/w' : ''}
                   </span>
                   <br />
-                    Def:{' '}
-                  <span className={currentChallenge.rules.validChallengedPts !== 0 ? 'text-green-600' : ''}>
-                    {currentChallenge.rules.validChallengedPts > 0 ? '+' : ''}{currentChallenge.rules.validChallengedPts}
-                    {currentChallenge.rules.validChallengedPerWord ? '/w' : ''}
-                  </span>
-                  /
+                  Def:{' '}
                   <span className={currentChallenge.rules.invalidChallengedPts !== 0 ? 'text-red-500' : ''}>
                     {currentChallenge.rules.invalidChallengedPts}
                     {currentChallenge.rules.invalidChallengedPerWord ? '/w' : ''}
+                  </span>
+                  /
+                  <span className={currentChallenge.rules.validChallengedPts !== 0 ? 'text-green-600' : ''}>
+                    {currentChallenge.rules.validChallengedPts > 0 ? '+' : ''}{currentChallenge.rules.validChallengedPts}
+                    {currentChallenge.rules.validChallengedPerWord ? '/w' : ''}
                   </span>
                 </>
               ),
@@ -1156,11 +1217,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
               </span>
               <button
                 type="button"
-                onClick={copyJoinLink}
-                aria-label={copied ? STRINGS.lobby.copied : STRINGS.lobby.copyLink}
+                onClick={copyRoomCode}
+                aria-label={copiedCode ? STRINGS.lobby.codeCopied : STRINGS.lobby.copyCode}
+                title={copiedCode ? STRINGS.lobby.codeCopied : STRINGS.lobby.copyCode}
                 className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
-                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               </button>
             </div>
             <button type="button" onClick={() => setActiveModal('members')} className={BUTTON}>
@@ -1465,7 +1527,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                         ? STRINGS.lobby.timerChessShort
                         : STRINGS.lobby.timerFixedShort,
                 }))}
-                onChange={(m) => commit({timer: setTimerMode(lobbySettings.timer, m)})}
+                onChange={(m) => {
+                  let nextTimer = setTimerMode(lobbySettings.timer, m);
+                  const currentPenalty = lobbySettings.timer.penaltyPerMinute;
+                  if (m === 'none') {
+                    if (currentPenalty > 0) {
+                      setLastNonZeroPenalty(currentPenalty);
+                      nextTimer = setPenalty(nextTimer, '0');
+                    }
+                  } else if (lobbySettings.timer.mode === 'none') {
+                    const restore = lastNonZeroPenalty ?? DEFAULT_PENALTY_PER_MINUTE;
+                    nextTimer = setPenalty(nextTimer, String(restore));
+                  }
+                  commit({timer: nextTimer});
+                }}
               />
             </Field>
 
@@ -1541,84 +1616,197 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({snapshot, adapter}) => 
                 <h2 className="text-sm font-bold text-slate-900">
                   Challenge point adjustment
                 </h2>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-[auto_1fr_1fr] gap-x-1.5 gap-y-3 sm:gap-x-2.5 items-start">
                   <div />
-                  <div className="text-center text-emerald-700 font-semibold">WIN</div>
-                  <div className="text-center text-red-700 font-semibold">LOSE</div>
+                  <div className="text-center text-xs sm:text-sm font-semibold text-emerald-700">
+                    Successful
+                  </div>
+                  <div className="text-center text-xs sm:text-sm font-semibold text-red-700">
+                    Failed
+                  </div>
 
                   {([
-                    [
-                      'Challenger',
-                      ['invalidChallengerPts', 'invalidChallengerPerWord'],
-                      ['validChallengerPts', 'validChallengerPerWord'],
-                    ],
-                    [
-                      'Challenged',
-                      ['validChallengedPts', 'validChallengedPerWord'],
-                      ['invalidChallengedPts', 'invalidChallengedPerWord'],
-                    ],
-                  ] as const).map(([rowLabel, [winKey, winPerWordKey], [loseKey, losePerWordKey]]) => (
+                    {
+                      rowLabel: 'Challenger',
+                      cells: [
+                        {
+                          key: 'invalidChallengerPts',
+                          perWordKey: 'invalidChallengerPerWord',
+                          colLabel: 'successful',
+                          isPositive: true,
+                          burnMode: 'none' as const,
+                        },
+                        {
+                          key: 'validChallengerPts',
+                          perWordKey: 'validChallengerPerWord',
+                          colLabel: 'failed',
+                          isPositive: false,
+                          burnMode: 'toggle' as const,
+                        },
+                      ],
+                    },
+                    {
+                      rowLabel: 'Challenged',
+                      cells: [
+                        {
+                          key: 'invalidChallengedPts',
+                          perWordKey: 'invalidChallengedPerWord',
+                          colLabel: 'successful',
+                          isPositive: false,
+                          burnMode: 'locked_on' as const,
+                        },
+                        {
+                          key: 'validChallengedPts',
+                          perWordKey: 'validChallengedPerWord',
+                          colLabel: 'failed',
+                          isPositive: true,
+                          burnMode: 'none' as const,
+                        },
+                      ],
+                    },
+                  ] as const).map(({rowLabel, cells}) => (
                     <React.Fragment key={rowLabel}>
-                      <div className="flex items-center text-sm">
+                      <div className="mt-5 flex h-9 items-center pe-0.5 text-xs sm:text-sm font-medium text-slate-800">
                         {rowLabel}:
                       </div>
 
-                      {[
-                        {key: winKey, perWordKey: winPerWordKey, isWinner: true},
-                        {key: loseKey, perWordKey: losePerWordKey, isWinner: false},
-                      ].map(({key, perWordKey, isWinner}) => {
-                        const label = `${rowLabel} ${isWinner ? 'win' : 'lose'}`;
+                      {cells.map(({key, perWordKey, colLabel, isPositive, burnMode}) => {
+                        const label = `${rowLabel} ${colLabel}`;
                         const perWord = Boolean(currentChallenge.rules[perWordKey]);
+                        const absVal = Math.abs(currentChallenge.rules[key]);
+                        const isNonZero = absVal > 0;
+                        const atMin = readOnly || absVal <= 0;
+                        const atMax = readOnly || absVal >= LIMITS.challengePoints.max;
+                        const updateAbsVal = (nextAbs: number) => {
+                          const clamped = Math.max(0, Math.min(LIMITS.challengePoints.max, nextAbs));
+                          commit({
+                            challenge: patchChallenge(currentChallenge, {
+                              rules: {
+                                ...currentChallenge.rules,
+                                [key]: isPositive ? clamped : clamped === 0 ? 0 : -clamped,
+                              },
+                            }),
+                          });
+                        };
+
+                        const groupTone = !isNonZero
+                          ? 'border-slate-300 bg-white focus-within:border-slate-500 focus-within:ring-2 focus-within:ring-slate-400/20'
+                          : isPositive
+                            ? 'border-emerald-300 bg-emerald-50/40 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20'
+                            : 'border-red-300 bg-red-50/40 focus-within:border-red-500 focus-within:ring-2 focus-within:ring-red-500/20';
+
+                        const btnTone = !isNonZero
+                          ? 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 active:bg-slate-200'
+                          : isPositive
+                            ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100 active:bg-emerald-200'
+                            : 'border-red-200 bg-red-50/80 text-red-800 hover:bg-red-100 active:bg-red-200';
+
+                        const valueTone = !isNonZero
+                          ? 'text-slate-500'
+                          : isPositive
+                            ? 'text-emerald-700'
+                            : 'text-red-700';
+
+                        const badgeTone = isPositive
+                          ? isNonZero
+                            ? 'border-emerald-200 bg-emerald-100 text-emerald-800'
+                            : 'border-emerald-200/70 bg-emerald-50/60 text-emerald-700/70'
+                          : isNonZero
+                            ? 'border-red-200 bg-red-100 text-red-800'
+                            : 'border-red-200/70 bg-red-50/60 text-red-700/70';
 
                         return (
-                          <div key={key} className="flex flex-col gap-1">
-                            <Field label="">
-                              <div className="relative">
-                                <span
-                                  className={`absolute left-3 top-1/4 -translate-y-1/5 font-semibold ${!isWinner ? 'text-red-600' : 'text-emerald-600'}`}
-                                >
-                                  {isWinner ? '+' : '-'}
-                                </span>
+                          <div key={key} className="flex min-w-0 flex-col gap-1">
+                            <div className="flex h-4 items-center">
+                              <span
+                                className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold leading-none tracking-wide ${badgeTone}`}
+                              >
+                                {isPositive ? '+ Bonus' : '− Penalty'}
+                              </span>
+                            </div>
 
-                                <DraftInput
-                                  type="number"
-                                  min={0}
-                                  aria-label={label}
-                                  className={`${FIELD} tabular-nums pl-7 ${isWinner ? 'text-emerald-700' : 'text-red-600'} font-semibold`}
-                                  value={String(Math.abs(currentChallenge.rules[key]))}
-                                  disabled={readOnly}
-                                  onCommit={(d) => {
-                                    if (d.trim() === '') return;
+                            <div
+                              className={`flex h-9 items-stretch overflow-hidden rounded-lg border shadow-2xs transition-colors ${groupTone}`}
+                            >
+                              <button
+                                type="button"
+                                aria-label={`Decrease ${label}`}
+                                disabled={atMin}
+                                onClick={() => updateAbsVal(absVal - 1)}
+                                className={`inline-flex w-7 sm:w-8 shrink-0 items-center justify-center border-e transition-colors disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 disabled:opacity-40 cursor-pointer ${btnTone}`}
+                              >
+                                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
 
-                                    const points = Number(d);
-                                    if (!Number.isSafeInteger(points) || points < 0) return;
-
-                                    commit({
-                                      challenge: patchChallenge(currentChallenge, {
-                                        rules: {
-                                          ...currentChallenge.rules,
-                                          [key]: isWinner ? points : -points,
-                                        },
-                                      }),
-                                    });
-                                  }}
-                                />
-                              </div>
-                            </Field>
-                            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={perWord}
+                              <DraftInput
+                                type="number"
+                                min={0}
+                                max={LIMITS.challengePoints.max}
+                                aria-label={label}
+                                className={`min-w-0 flex-1 bg-transparent px-1 text-center text-sm font-bold tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${valueTone}`}
+                                value={String(absVal)}
                                 disabled={readOnly}
-                                aria-label={`${label} ${STRINGS.lobby.perWordLabel}`}
-                                onChange={() =>
-                                  commit({
-                                    challenge: toggleRulePerWord(currentChallenge, perWordKey),
-                                  })
-                                }
+                                onCommit={(d) => {
+                                  if (d.trim() === '') return;
+
+                                  const points = Number(d);
+                                  if (!Number.isSafeInteger(points) || points < 0) return;
+
+                                  updateAbsVal(points);
+                                }}
                               />
-                              <span>{STRINGS.lobby.perWordLabel}</span>
-                            </label>
+
+                              <button
+                                type="button"
+                                aria-label={`Increase ${label}`}
+                                disabled={atMax}
+                                onClick={() => updateAbsVal(absVal + 1)}
+                                className={`inline-flex w-7 sm:w-8 shrink-0 items-center justify-center border-s transition-colors disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 disabled:opacity-40 cursor-pointer ${btnTone}`}
+                              >
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+
+                            <div className="flex flex-col gap-0.5">
+                              <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={perWord}
+                                  disabled={readOnly}
+                                  aria-label={`${label} ${STRINGS.lobby.perWordLabel}`}
+                                  onChange={() =>
+                                    commit({
+                                      challenge: toggleRulePerWord(currentChallenge, perWordKey),
+                                    })
+                                  }
+                                />
+                                <span>{STRINGS.lobby.perWordLabel}</span>
+                              </label>
+                              {burnMode === 'toggle' && (
+                                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer select-none">
+                                  <input
+                                    type="checkbox"
+                                    checked={currentChallenge.rules.validChallengerBurn}
+                                    disabled={readOnly}
+                                    aria-label={`${label} ${STRINGS.lobby.matrixTurnBurnLabel}`}
+                                    onChange={toggleTurnBurn}
+                                  />
+                                  <span>{STRINGS.lobby.matrixTurnBurnLabel}</span>
+                                </label>
+                              )}
+                              {burnMode === 'locked_on' && (
+                                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 select-none">
+                                  <input
+                                    type="checkbox"
+                                    checked={true}
+                                    disabled={true}
+                                    readOnly
+                                    aria-label={`${label} ${STRINGS.lobby.matrixTurnBurnLabel}`}
+                                  />
+                                  <span>{STRINGS.lobby.matrixTurnBurnLabel}</span>
+                                </label>
+                              )}
+                            </div>
                           </div>
                         );
                       })}

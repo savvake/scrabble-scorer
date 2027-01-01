@@ -2,10 +2,12 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Link, Navigate, useLocation} from 'react-router-dom';
 import {
   ArrowLeft,
+  BarChart3,
   ChevronLeft,
   ChevronRight,
   Clock,
   DoorOpen,
+  Eye,
   Flag,
   Home,
   Layers,
@@ -60,6 +62,13 @@ const BADGE_STYLES: Record<ReplayBannerSeverity, string> = {
   challenge: 'bg-indigo-200/80 text-indigo-950',
 };
 
+function formatReplayClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 function renderCategoryIcon(category: ReplayBannerCategory) {
   const cls = 'w-4 h-4 shrink-0';
   switch (category) {
@@ -75,6 +84,7 @@ function renderCategoryIcon(category: ReplayBannerCategory) {
       return <SkipForward className={cls} aria-hidden="true" />;
     case 'adjust':
     case 'adjust_move':
+    case 'endgame_adjustments':
       return <Sliders className={cls} aria-hidden="true" />;
     case 'adjust_time':
       return <Clock className={cls} aria-hidden="true" />;
@@ -126,6 +136,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2>(1);
   const [logDrawerOpen, setLogDrawerOpen] = useState(false);
+  const [peekStepIndex, setPeekStepIndex] = useState<number | null>(null);
 
   const activeRowRef = useRef<HTMLButtonElement | null>(null);
 
@@ -136,10 +147,16 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
 
   const effectivePlaying = isPlaying && totalSteps > 1 && clampedStepIndex < totalSteps - 1;
 
+  const navigateToStep = (next: number | ((prev: number) => number)) => {
+    setPeekStepIndex(null);
+    setCurrentStep(next);
+  };
+
   useEffect(() => {
     if (!effectivePlaying) return;
     const intervalMs = speedMultiplier === 2 ? 600 : 1200;
     const id = window.setInterval(() => {
+      setPeekStepIndex(null);
       setCurrentStep((prev) => {
         if (prev >= totalSteps - 1) {
           setIsPlaying(false);
@@ -179,24 +196,24 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         setIsPlaying(false);
-        setCurrentStep((prev) => Math.max(0, prev - 1));
+        navigateToStep((prev) => Math.max(0, prev - 1));
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         setIsPlaying(false);
-        setCurrentStep((prev) => Math.min(totalSteps - 1, prev + 1));
+        navigateToStep((prev) => Math.min(totalSteps - 1, prev + 1));
       } else if (e.key === 'Home') {
         e.preventDefault();
         setIsPlaying(false);
-        setCurrentStep(0);
+        navigateToStep(0);
       } else if (e.key === 'End') {
         e.preventDefault();
         setIsPlaying(false);
-        setCurrentStep(totalSteps - 1);
+        navigateToStep(totalSteps - 1);
       } else if (e.key === ' ') {
         e.preventDefault();
         setIsPlaying((playing) => {
           if (!playing && clampedStepIndex >= totalSteps - 1) {
-            setCurrentStep(0);
+            navigateToStep(0);
           }
           return !playing;
         });
@@ -209,7 +226,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
   const handleTogglePlay = () => {
     if (totalSteps <= 1) return;
     if (!effectivePlaying && clampedStepIndex >= totalSteps - 1) {
-      setCurrentStep(0);
+      navigateToStep(0);
       setIsPlaying(true);
       return;
     }
@@ -236,11 +253,17 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
     return g.players;
   }, [activeStep]);
 
+  const hasBreakdown = Boolean(
+    activeStep?.finalizationBreakdown && activeStep.finalizationBreakdown.length > 0,
+  );
+  const isPeekingBoard = hasBreakdown && peekStepIndex === clampedStepIndex;
+
   const renderTimelineEvents = (onSelectStep?: () => void) => (
     <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
       {steps.map((s) => {
         const isActive = s.index === clampedStepIndex;
         const dimmed = s.banner.isUndoneLater || s.banner.isRetractedLater;
+        const tl = s.timeLog;
         return (
           <button
             key={`${s.seq}-${s.index}`}
@@ -248,7 +271,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
             type="button"
             onClick={() => {
               setIsPlaying(false);
-              setCurrentStep(s.index);
+              navigateToStep(s.index);
               onSelectStep?.();
             }}
             aria-current={isActive ? 'step' : undefined}
@@ -256,10 +279,21 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
               isActive ? 'bg-emerald-50 ring-1 ring-inset ring-emerald-700' : 'hover:bg-slate-50'
             } ${dimmed && !isActive ? 'opacity-65' : ''}`}
           >
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                 <span className="font-mono tabular-nums text-slate-500">#{s.seq}</span>
                 <span className="font-bold text-slate-900">{s.banner.badge}</span>
+                <span className="font-mono text-[11px] tabular-nums text-slate-500">
+                  @{formatReplayClock(tl.matchElapsedSeconds)}
+                  {tl.turnElapsedSeconds !== undefined
+                    ? ` (${formatReplayClock(tl.turnElapsedSeconds)})`
+                    : ''}
+                </span>
+                {tl.activeOvertimeSeconds !== undefined && tl.activeOvertimeSeconds > 0 && (
+                  <span className="font-mono text-[10px] font-bold tabular-nums text-rose-700">
+                    {STRINGS.replay.overtimeShortLabel} -{formatReplayClock(tl.activeOvertimeSeconds)}
+                  </span>
+                )}
               </div>
               <div
                 className={`mt-0.5 text-xs text-slate-700 truncate ${dimmed ? 'line-through' : ''}`}
@@ -276,6 +310,11 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                   </span>
                 )}
               </div>
+              {s.banner.howSummary && (
+                <div className="mt-0.5 text-[11px] text-slate-500 truncate">
+                  {s.banner.howSummary}
+                </div>
+              )}
             </div>
             {s.banner.scoreDelta !== undefined && s.banner.scoreDelta !== 0 && (
               <span
@@ -297,6 +336,8 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
     const game = activeStep.game;
     const activeTurnPlayer = game.players[game.turnIndex];
     const isLive = game.status === 'in_progress' || game.status === 'paused';
+    const racksSnapshot = activeStep.racksSnapshot;
+    const dir = game.settings.tileSet.direction;
     // One thin row for up to 4 players; 5+ players wrap into further rows of 4.
     const columns = Math.min(Math.max(standingsPlayers.length, 1), 4);
 
@@ -312,6 +353,10 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
           const isAbandoned = (game.abandonedPlayerIds ?? []).includes(p.id);
           const isNextTurn = isLive && activeTurnPlayer?.id === p.id && !isAbandoned;
           const rank = game.result?.ranking.find((r) => r.playerId === p.id)?.rank;
+          const rackTiles = racksSnapshot ? (racksSnapshot[p.id] ?? []) : null;
+          const slotCount = rackTiles
+            ? Math.max(game.settings.tileSet.rackSize, rackTiles.length, 1)
+            : 0;
 
           return (
             <div
@@ -349,7 +394,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 )}
               </div>
               <div className="mt-0.5 flex items-baseline gap-1 min-w-0">
-                <span className="font-mono tabular-nums text-xl font-extrabold leading-none text-slate-950">
+                <span className="font-mono tabular-nums text-lg sm:text-xl font-extrabold leading-none text-slate-950">
                   {score}
                 </span>
                 {delta !== 0 && (
@@ -367,6 +412,36 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                   </span>
                 )}
               </div>
+              {rackTiles && (
+                <div
+                  data-testid={`replay-rack-${p.id}`}
+                  dir={dir}
+                  className="mt-1 grid gap-[1.5px] min-w-0"
+                  style={{gridTemplateColumns: `repeat(${slotCount}, minmax(0, 1fr))`}}
+                >
+                  {Array.from({length: slotCount}, (_, idx) => {
+                    const sym = rackTiles[idx];
+                    const isBlank = sym === '?';
+                    return (
+                      <span
+                        key={idx}
+                        title={isBlank ? STRINGS.replay.tileBlankLabel : sym}
+                        className={
+                          sym
+                            ? `h-[18px] min-w-0 flex items-center justify-center rounded-[3px] border text-[10px] font-bold leading-none shadow-[0_1px_0_rgba(0,0,0,0.08)] ${
+                                isBlank
+                                  ? 'border-amber-400/80 bg-[#F5ECCD] text-amber-800 italic'
+                                  : 'border-[#D9C79E] bg-[#FEF9E7] text-slate-900'
+                              }`
+                            : 'h-[18px] min-w-0 rounded-[3px] border border-dashed border-slate-300/70 bg-slate-100/60'
+                        }
+                      >
+                        {sym ? <bdi>{isBlank ? '?' : sym}</bdi> : null}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}
@@ -374,11 +449,185 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
     );
   };
 
+  const renderFinalizationBreakdownCard = () => {
+    if (!activeStep?.finalizationBreakdown) return null;
+    const rows = activeStep.finalizationBreakdown;
+    const game = activeStep.game;
+    const dir = game.settings.tileSet.direction;
+    const playerMap = new Map(game.players.map((p) => [p.id, p]));
+    const gridColsClass =
+      rows.length <= 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2';
+
+    return (
+      <section
+        data-testid="replay-finalization-card"
+        aria-label={STRINGS.replay.finalizationTitle}
+        className="h-full w-full rounded-xl border border-slate-200 bg-white shadow-xs flex flex-col overflow-hidden p-2 sm:p-3"
+      >
+        <div className="shrink-0 flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Trophy className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+            <h2 className="font-display text-xs sm:text-sm font-bold text-slate-950 truncate">
+              {STRINGS.replay.finalizationTitle}
+            </h2>
+            <span className="hidden sm:inline font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+              @{formatReplayClock(activeStep.timeLog.matchElapsedSeconds)}
+            </span>
+          </div>
+          <button
+            type="button"
+            data-testid="replay-peek-board-btn"
+            onClick={() => setPeekStepIndex(clampedStepIndex)}
+            className="inline-flex items-center gap-1 rounded-lg border border-emerald-700 bg-emerald-800 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer shrink-0"
+          >
+            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{STRINGS.replay.peekBoard}</span>
+          </button>
+        </div>
+
+        <div className={`flex-1 min-h-0 mt-2 grid ${gridColsClass} gap-1.5 sm:gap-2.5 overflow-y-auto`}>
+          {rows.map((row) => {
+            const p = playerMap.get(row.playerId);
+            const playerName = p?.name ?? 'Player';
+            const playerColor = p?.color ?? '#0F5132';
+
+            return (
+              <div
+                key={row.playerId}
+                data-testid={`finalization-row-${row.playerId}`}
+                className={`rounded-lg border p-2 flex flex-col justify-between gap-1.5 min-w-0 ${
+                  row.isForfeited
+                    ? 'border-rose-200 bg-rose-50/50'
+                    : row.rank === 1
+                      ? 'border-amber-200 bg-amber-50/40'
+                      : 'border-slate-200 bg-slate-50/50'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-1.5 min-w-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span className="font-mono tabular-nums text-xs font-bold text-slate-500 shrink-0">
+                        #{row.rank}
+                      </span>
+                      <span
+                        className="w-2.5 h-2.5 rounded-xs shrink-0"
+                        style={{backgroundColor: playerColor}}
+                        aria-hidden="true"
+                      />
+                      <span className="font-bold text-xs sm:text-sm text-slate-950 truncate">
+                        <bdi>{playerName}</bdi>
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                      {row.isFinisher && (
+                        <span className="rounded bg-emerald-100 border border-emerald-300 px-1 py-0.5 text-[10px] font-semibold leading-none text-emerald-900">
+                          {STRINGS.replay.finisherBadge}
+                        </span>
+                      )}
+                      {row.isForfeited && (
+                        <span className="rounded bg-rose-100 border border-rose-300 px-1 py-0.5 text-[10px] font-semibold leading-none text-rose-900">
+                          {STRINGS.replay.forfeitedTag}
+                        </span>
+                      )}
+                      {!row.isForfeited && row.isAbandoned && (
+                        <span className="rounded bg-slate-200 px-1 py-0.5 text-[10px] font-semibold leading-none text-slate-700">
+                          {STRINGS.replay.abandonedTag}
+                        </span>
+                      )}
+                      {row.overtimeSeconds !== undefined && row.overtimeSeconds > 0 ? (
+                        <span className="font-mono text-[10px] font-semibold tabular-nums text-rose-700">
+                          {STRINGS.replay.overtimeShortLabel} -{formatReplayClock(row.overtimeSeconds)}
+                        </span>
+                      ) : row.remainingSeconds !== undefined ? (
+                        <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                          {formatReplayClock(row.remainingSeconds)} {STRINGS.replay.timeLeftShort}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="text-end shrink-0">
+                    <div className="text-[9px] uppercase tracking-wide font-semibold text-slate-500 leading-none">
+                      {STRINGS.replay.breakdownColFinal}
+                    </div>
+                    <div className="font-mono text-lg sm:text-xl font-extrabold tabular-nums text-emerald-950 leading-tight">
+                      {row.finalScore}
+                    </div>
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums border-t border-slate-200/70 pt-1">
+                  <div className="flex items-center justify-between gap-1 text-slate-700">
+                    <dt className="font-sans text-slate-500">{STRINGS.replay.breakdownColBase}</dt>
+                    <dd className="font-semibold">{row.baseScore}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-1 text-slate-700">
+                    <dt className="font-sans text-slate-500">
+                      {STRINGS.replay.breakdownColLeftovers}
+                    </dt>
+                    <dd
+                      className={`font-semibold ${
+                        row.leftoverDeduction > 0 ? 'text-rose-700' : 'text-slate-500'
+                      }`}
+                    >
+                      {row.leftoverDeduction > 0 ? `-${row.leftoverDeduction}` : '0'}
+                    </dd>
+                  </div>
+                  {(row.finisherBonus > 0 || row.isFinisher) && (
+                    <div className="flex items-center justify-between gap-1 text-emerald-800">
+                      <dt className="font-sans text-slate-500">
+                        {STRINGS.replay.breakdownColBonus}
+                      </dt>
+                      <dd className="font-bold">+{row.finisherBonus}</dd>
+                    </div>
+                  )}
+                  {row.overtimePenalty > 0 && (
+                    <div className="flex items-center justify-between gap-1 text-rose-700">
+                      <dt className="font-sans text-slate-500">
+                        {STRINGS.replay.breakdownColOvertime}
+                      </dt>
+                      <dd className="font-bold">-{row.overtimePenalty}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                <div className="flex items-center gap-1 min-w-0 pt-0.5">
+                  {row.leftoverTiles.length > 0 ? (
+                    <div dir={dir} className="flex flex-wrap gap-[2px] min-w-0">
+                      {row.leftoverTiles.map((sym, idx) => (
+                        <span
+                          key={idx}
+                          className={`inline-flex h-4 min-w-4 px-1 items-center justify-center rounded-[2px] border text-[10px] font-bold leading-none ${
+                            sym === '?'
+                              ? 'border-amber-400/80 bg-[#F5ECCD] text-amber-800 italic'
+                              : 'border-[#D9C79E] bg-[#FEF9E7] text-slate-900'
+                          }`}
+                        >
+                          <bdi>{sym}</bdi>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-[10px] font-medium text-slate-400">
+                      {STRINGS.replay.noLeftoverTiles}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
   const renderMoveCard = () => {
     if (!activeStep) return null;
-    const {banner} = activeStep;
+    const {banner, timeLog} = activeStep;
     const delta = banner.scoreDelta ?? 0;
     const words = banner.words ?? [];
+    const subjectPlayerName = timeLog.activePlayerId
+      ? activeStep.game.players.find((p) => p.id === timeLog.activePlayerId)?.name
+      : undefined;
 
     return (
       <section
@@ -417,9 +666,39 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
               </span>
             )}
           </div>
-          <span className="font-mono text-[11px] tabular-nums opacity-70 shrink-0">
-            #{activeStep.seq} · {STRINGS.replay.turnLabel(activeStep.game.turnNumber)}
-          </span>
+          <div
+            data-testid="replay-banner-timelog"
+            className="flex flex-wrap items-center justify-end gap-x-1.5 font-mono text-[11px] tabular-nums shrink-0"
+          >
+            <span className="opacity-70">
+              #{activeStep.seq} · {STRINGS.replay.turnLabel(activeStep.game.turnNumber)}
+            </span>
+            <span className="opacity-80">@{formatReplayClock(timeLog.matchElapsedSeconds)}</span>
+            {timeLog.turnElapsedSeconds !== undefined && (
+              <span className="opacity-85">
+                · {STRINGS.replay.turnTimeLabel} {formatReplayClock(timeLog.turnElapsedSeconds)}
+              </span>
+            )}
+            {timeLog.activePlayerId !== undefined && timeLog.activeRemainingSeconds !== undefined && (
+              <span
+                className={
+                  timeLog.activeOvertimeSeconds && timeLog.activeOvertimeSeconds > 0
+                    ? 'font-bold text-rose-700'
+                    : 'opacity-85'
+                }
+              >
+                ·{' '}
+                {subjectPlayerName ? (
+                  <>
+                    <bdi>{subjectPlayerName}</bdi>{' '}
+                  </>
+                ) : null}
+                {timeLog.activeOvertimeSeconds && timeLog.activeOvertimeSeconds > 0
+                  ? `${STRINGS.replay.overtimeShortLabel} -${formatReplayClock(timeLog.activeOvertimeSeconds)}`
+                  : formatReplayClock(timeLog.activeRemainingSeconds)}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="mt-1 flex items-start gap-2">
@@ -432,6 +711,12 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
               )}
               <span>{banner.headline}</span>
             </p>
+
+            {banner.howSummary && (
+              <p className="mt-0.5 text-[11px] font-semibold opacity-85 line-clamp-1">
+                <bdi>{banner.howSummary}</bdi>
+              </p>
+            )}
 
             {words.length > 0 && (
               <div dir={activeStep.game.settings.tileSet.direction} className="mt-1 flex flex-wrap gap-1">
@@ -543,27 +828,43 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
       </header>
 
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:gap-4">
-        {/* Arena: scoreboard, board, current move, transport */}
+        {/* Arena: scoreboard, board (or finalization breakdown card), current move, transport */}
         <section className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden lg:col-span-8">
           {renderStandingsStrip()}
 
-          {/* Board slot takes all leftover height. The board is absolutely placed inside
-              so it always measures a definite box and fits it entirely. */}
+          {/* Stage slot takes all leftover height. */}
           <div className="relative flex-1 min-h-0 pb-1 w-full">
-            <div className="absolute inset-0">
-              <Board
-                game={activeStep.game}
-                draftTiles={[]}
-                cursor={null}
-                interactive={false}
-                fitStage
-              />
-            </div>
+            {hasBreakdown && !isPeekingBoard ? (
+              renderFinalizationBreakdownCard()
+            ) : (
+              <>
+                <div className="absolute inset-0">
+                  <Board
+                    game={activeStep.game}
+                    draftTiles={[]}
+                    cursor={null}
+                    interactive={false}
+                    fitStage
+                  />
+                </div>
+                {hasBreakdown && isPeekingBoard && (
+                  <button
+                    type="button"
+                    data-testid="replay-view-breakdown-btn"
+                    onClick={() => setPeekStepIndex(null)}
+                    className="absolute top-1.5 end-1.5 z-10 inline-flex items-center gap-1 rounded-lg border border-emerald-700 bg-emerald-900/95 px-2.5 py-1 text-xs font-semibold text-white shadow-md hover:bg-emerald-700 cursor-pointer"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{STRINGS.replay.viewBreakdown}</span>
+                  </button>
+                )}
+              </>
+            )}
           </div>
 
           {renderMoveCard()}
 
-          {/* Transport dock: scrubber row + one row of 44px-tall controls */}
+          {/* Transport dock: scrubber row + playback controls */}
           <div
             data-testid="replay-transport"
             className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 shadow-xs flex flex-col gap-1.5"
@@ -577,7 +878,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 aria-label={STRINGS.replay.scrubberLabel}
                 onChange={(e) => {
                   setIsPlaying(false);
-                  setCurrentStep(Number(e.target.value));
+                  navigateToStep(Number(e.target.value));
                 }}
                 className="flex-1 accent-emerald-800 cursor-pointer h-6"
               />
@@ -603,7 +904,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 disabled={clampedStepIndex === 0}
                 onClick={() => {
                   setIsPlaying(false);
-                  setCurrentStep(0);
+                  navigateToStep(0);
                 }}
                 className={NAV_BTN}
               >
@@ -616,7 +917,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 disabled={clampedStepIndex === 0}
                 onClick={() => {
                   setIsPlaying(false);
-                  setCurrentStep((prev) => Math.max(0, prev - 1));
+                  navigateToStep((prev) => Math.max(0, prev - 1));
                 }}
                 className={NAV_BTN}
               >
@@ -643,7 +944,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 disabled={clampedStepIndex >= totalSteps - 1}
                 onClick={() => {
                   setIsPlaying(false);
-                  setCurrentStep((prev) => Math.min(totalSteps - 1, prev + 1));
+                  navigateToStep((prev) => Math.min(totalSteps - 1, prev + 1));
                 }}
                 className={NAV_BTN}
               >
@@ -656,7 +957,7 @@ export const ReplayScreen: React.FC<ReplayScreenProps> = ({initialGame}) => {
                 disabled={clampedStepIndex >= totalSteps - 1}
                 onClick={() => {
                   setIsPlaying(false);
-                  setCurrentStep(totalSteps - 1);
+                  navigateToStep(totalSteps - 1);
                 }}
                 className={NAV_BTN}
               >

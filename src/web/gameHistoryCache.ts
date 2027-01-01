@@ -27,7 +27,7 @@ function buildReplayFingerprint(game: GameState): string {
 }
 
 export function buildArchiveEntry(game: GameState, savedAtMs = Date.now()): ArchivedReplayEntry {
-  const cleanGame = stripBagSecretsFromGame(game);
+  const cleanGame = game.status === 'finished' ? game : stripBagSecretsFromGame(game);
   const ranking = cleanGame.result?.ranking ?? [];
   const top = ranking[0];
   const tied = ranking.filter((r) => top && r.rank === top.rank);

@@ -240,7 +240,7 @@ export const Board: React.FC<BoardProps> = ({
               ? fitStage && fittedSize !== null
                 ? 'overflow-auto'
                 : 'overflow-auto max-h-[60vh]'
-              : 'overflow-hidden'
+              : 'overflow-hidden touch-pan-y'
           }`}
         >
           {interactive && (

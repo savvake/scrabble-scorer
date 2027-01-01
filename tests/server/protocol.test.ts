@@ -944,18 +944,26 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
     const startJson = JSON.parse(dbEvents[0].json) as {bagOrder?: string[]};
     expect(startJson.bagOrder?.length).toBe(100);
 
-    // 11. PRIVACY CHECK (SPEC 15.7): NO socket payload emitted to spectator or players ever contains bagOrder, nextBagOrder, or .bag
+    // 11. PRIVACY CHECK (SPEC 3 / 15.7 + Patch v1.8): NO active socket payload emitted to spectator or players ever contains bagOrder, nextBagOrder, or .bag; finished payload reveals replay history
     for (const payload of [...specPayloads, ...p1Payloads, ...p2Payloads]) {
-      const raw = JSON.stringify(payload);
-      expect(raw).not.toContain('"bagOrder"');
-      expect(raw).not.toContain('"nextBagOrder"');
       expect((payload.game as unknown as {bag?: unknown} | null)?.bag).toBeUndefined();
+      if (payload.game && payload.game.status !== 'finished') {
+        const raw = JSON.stringify(payload);
+        expect(raw).not.toContain('"bagOrder"');
+        expect(raw).not.toContain('"nextBagOrder"');
+      }
     }
     for (const payload of [...p1Payloads, ...p2Payloads]) {
-      const raw = JSON.stringify(payload);
-      expect(raw).not.toContain('"allRacks"');
-      expect(raw).not.toContain('"bagCounts"');
+      if (payload.game && payload.game.status !== 'finished') {
+        const raw = JSON.stringify(payload);
+        expect(raw).not.toContain('"allRacks"');
+        expect(raw).not.toContain('"bagCounts"');
+      }
     }
+    const finishedSpecPayload = specPayloads.find((p) => p.game?.status === 'finished');
+    expect(finishedSpecPayload).toBeDefined();
+    expect((finishedSpecPayload?.game?.events[0] as {bagOrder?: string[]} | undefined)?.bagOrder?.length).toBe(100);
+    expect(finishedSpecPayload?.game?.allRacks).toBeDefined();
   });
 
   it('Milestone 3 (SPEC 15.4): rejects EXCHANGE over socket when bag has fewer than rackSize tiles', async () => {

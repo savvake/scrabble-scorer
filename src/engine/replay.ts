@@ -1,6 +1,23 @@
-import type {Coord, GameEvent, GameState, PlayerId, PlayerInfo} from './types.ts';
+import type {
+  Coord,
+  GameEvent,
+  GameState,
+  PlayerId,
+  PlayerInfo,
+  ScoredWord,
+} from './types.ts';
+import {sumLeftoverPoints} from './endgame.ts';
 import {foldEvents} from './reducer.ts';
-import {stripBagSecretsFromGame} from './rack.ts';
+import {
+  effectiveTrackTiles,
+  getDistributionMode,
+  stripBagSecretsFromGame,
+} from './rack.ts';
+import {
+  computePenaltyFromOvertime,
+  getAllowedSeconds,
+  getPlayerRemainingSeconds,
+} from './timer.ts';
 
 export type ReplayBannerSeverity = 'info' | 'success' | 'warning' | 'danger' | 'challenge';
 
@@ -39,12 +56,39 @@ export interface ReplayEventBanner {
   actorName?: string;
   secondaryActorName?: string;
   headline: string;
+  howSummary?: string;
   detail?: string;
   words?: ReplayBannerWord[];
   scoreDelta?: number;
   isHostOverride?: boolean;
   isUndoneLater?: boolean;
   isRetractedLater?: boolean;
+}
+
+export interface ReplayTimeLog {
+  matchElapsedSeconds: number;
+  turnElapsedSeconds?: number;
+  activePlayerId?: PlayerId;
+  activeRemainingSeconds?: number;
+  activeOvertimeSeconds?: number;
+  activePenalty?: number;
+}
+
+export interface ReplayFinalizationRow {
+  playerId: PlayerId;
+  rank: number;
+  baseScore: number;
+  leftoverTiles: string[];
+  leftoverDeduction: number;
+  finisherBonus: number;
+  overtimePenalty: number;
+  netAdjustment: number;
+  finalScore: number;
+  remainingSeconds?: number;
+  overtimeSeconds?: number;
+  isFinisher: boolean;
+  isForfeited: boolean;
+  isAbandoned: boolean;
 }
 
 export interface ReplayStep {
@@ -56,6 +100,9 @@ export interface ReplayStep {
   scoreDeltas: Record<PlayerId, number>;
   highlightedCells: Coord[];
   banner: ReplayEventBanner;
+  timeLog: ReplayTimeLog;
+  racksSnapshot?: Record<PlayerId, string[]>;
+  finalizationBreakdown?: ReplayFinalizationRow[];
 }
 
 export interface ReplayTimeline {
@@ -204,7 +251,10 @@ export function parseExportedGameJson(
         }
       : folded;
 
-  return {ok: true, game: stripBagSecretsFromGame(patchedFolded)};
+  return {
+    ok: true,
+    game: patchedFolded.status === 'finished' ? patchedFolded : stripBagSecretsFromGame(patchedFolded),
+  };
 }
 
 function summarizeUndoTarget(
@@ -240,6 +290,281 @@ function summarizeUndoTarget(
     default:
       return `#${target.seq}`;
   }
+}
+
+function buildTimeLogForStep(
+  ev: GameEvent,
+  stepGame: GameState,
+  prevStepGame: GameState | null,
+  startAtMs: number,
+): ReplayTimeLog {
+  const matchElapsedSeconds = Math.max(0, Math.round((ev.atMs - startAtMs) / 1000));
+  const turnElapsedSeconds =
+    'elapsedSeconds' in ev && typeof ev.elapsedSeconds === 'number'
+      ? Math.max(0, Math.round(ev.elapsedSeconds))
+      : undefined;
+
+  const {timer} = stepGame.settings;
+  if (timer.mode === 'none') {
+    return {
+      matchElapsedSeconds,
+      ...(turnElapsedSeconds !== undefined ? {turnElapsedSeconds} : {}),
+    };
+  }
+
+  if (ev.type === 'ENDGAME_ADJUSTMENTS' || ev.type === 'FINALIZE') {
+    return {
+      matchElapsedSeconds,
+      ...(turnElapsedSeconds !== undefined ? {turnElapsedSeconds} : {}),
+    };
+  }
+
+  if (ev.type === 'MOVE' || ev.type === 'PASS' || ev.type === 'EXCHANGE' || ev.type === 'SKIP_TURN') {
+    const subjectId = ev.playerId;
+    const cumOt = stepGame.clock.cumulativeOvertime?.[subjectId] ?? 0;
+    let activeRemainingSeconds: number;
+    let activeOvertimeSeconds = 0;
+
+    if (timer.mode === 'chess') {
+      activeRemainingSeconds = Math.max(0, Math.round(stepGame.clock.banks[subjectId] ?? 0));
+      activeOvertimeSeconds = cumOt > 0 ? Math.round(cumOt) : 0;
+    } else {
+      const allowed = prevStepGame
+        ? getAllowedSeconds(prevStepGame.clock, subjectId, timer)
+        : timer.seconds;
+      const rem = allowed - ev.elapsedSeconds;
+      if (rem < 0) {
+        activeRemainingSeconds = 0;
+        activeOvertimeSeconds = Math.round(Math.abs(rem));
+      } else {
+        activeRemainingSeconds = Math.round(rem);
+      }
+    }
+
+    const activePenalty =
+      timer.penaltyPerMinute > 0 ? computePenaltyFromOvertime(cumOt, timer.penaltyPerMinute) : 0;
+
+    return {
+      matchElapsedSeconds,
+      ...(turnElapsedSeconds !== undefined ? {turnElapsedSeconds} : {}),
+      activePlayerId: subjectId,
+      activeRemainingSeconds,
+      activeOvertimeSeconds,
+      ...(activePenalty > 0 ? {activePenalty} : {}),
+    };
+  }
+
+  if (ev.type === 'ADJUST_TIME') {
+    const subjectId = ev.playerId;
+    const cumOt = stepGame.clock.cumulativeOvertime?.[subjectId] ?? 0;
+    const activePenalty =
+      timer.penaltyPerMinute > 0 ? computePenaltyFromOvertime(cumOt, timer.penaltyPerMinute) : 0;
+    return {
+      matchElapsedSeconds,
+      activePlayerId: subjectId,
+      activeRemainingSeconds: Math.max(0, Math.round(ev.remainingSeconds)),
+      activeOvertimeSeconds: cumOt > 0 ? Math.round(cumOt) : 0,
+      ...(activePenalty > 0 ? {activePenalty} : {}),
+    };
+  }
+
+  const activePlayerId = stepGame.players[stepGame.turnIndex]?.id;
+  if (!activePlayerId) {
+    return {
+      matchElapsedSeconds,
+      ...(turnElapsedSeconds !== undefined ? {turnElapsedSeconds} : {}),
+    };
+  }
+
+  const rawRem = getPlayerRemainingSeconds(
+    stepGame.clock,
+    activePlayerId,
+    activePlayerId,
+    timer,
+    ev.atMs,
+    stepGame.status !== 'in_progress',
+  );
+  const cumOt = stepGame.clock.cumulativeOvertime?.[activePlayerId] ?? 0;
+
+  let activeRemainingSeconds: number;
+  let activeOvertimeSeconds = 0;
+  let effectiveOvertime = cumOt;
+
+  if (rawRem < 0) {
+    activeRemainingSeconds = 0;
+    effectiveOvertime = cumOt + Math.abs(rawRem);
+    activeOvertimeSeconds = Math.round(effectiveOvertime);
+  } else {
+    activeRemainingSeconds = Math.round(rawRem);
+    if (cumOt > 0 && timer.mode === 'chess') {
+      activeOvertimeSeconds = Math.round(cumOt);
+    }
+  }
+
+  const activePenalty =
+    timer.penaltyPerMinute > 0
+      ? computePenaltyFromOvertime(effectiveOvertime, timer.penaltyPerMinute)
+      : 0;
+
+  return {
+    matchElapsedSeconds,
+    ...(turnElapsedSeconds !== undefined ? {turnElapsedSeconds} : {}),
+    activePlayerId,
+    activeRemainingSeconds,
+    activeOvertimeSeconds,
+    ...(activePenalty > 0 ? {activePenalty} : {}),
+  };
+}
+
+function buildRacksSnapshotForStep(
+  stepGame: GameState,
+  startHasBag: boolean,
+): Record<PlayerId, string[]> | undefined {
+  const mode = getDistributionMode(stepGame.settings);
+  const isTracked = effectiveTrackTiles(stepGame.settings);
+  const isEndingOrFinished = stepGame.status === 'ending' || stepGame.status === 'finished';
+
+  if (isTracked) {
+    if (mode === 'auto' && !startHasBag && !isEndingOrFinished) {
+      return undefined;
+    }
+    const snapshot: Record<PlayerId, string[]> = {};
+    for (const p of stepGame.players) {
+      if (isEndingOrFinished && stepGame.ending?.leftovers[p.id] !== undefined) {
+        snapshot[p.id] = [...stepGame.ending.leftovers[p.id]!];
+      } else {
+        snapshot[p.id] = [...(stepGame.racks?.[p.id] ?? [])];
+      }
+    }
+    return snapshot;
+  }
+
+  if (stepGame.ending?.leftovers) {
+    const snapshot: Record<PlayerId, string[]> = {};
+    for (const p of stepGame.players) {
+      snapshot[p.id] = [...(stepGame.ending.leftovers[p.id] ?? [])];
+    }
+    return snapshot;
+  }
+
+  return undefined;
+}
+
+function getFrozenPlayerClock(
+  stepGame: GameState,
+  playerId: PlayerId,
+  atMs: number,
+): {remainingSeconds?: number; overtimeSeconds?: number} {
+  const {timer} = stepGame.settings;
+  if (timer.mode === 'none') return {};
+
+  const activePlayerId = stepGame.players[stepGame.turnIndex]?.id;
+  const isActive = activePlayerId === playerId;
+  const rawRem = getPlayerRemainingSeconds(
+    stepGame.clock,
+    activePlayerId,
+    playerId,
+    timer,
+    atMs,
+    true,
+  );
+  const cumOt = stepGame.clock.cumulativeOvertime?.[playerId] ?? 0;
+
+  if (rawRem < 0) {
+    return {
+      remainingSeconds: 0,
+      overtimeSeconds: Math.round(cumOt + Math.abs(rawRem)),
+    };
+  }
+  if (cumOt > 0 && (timer.mode === 'chess' || !isActive)) {
+    return {
+      remainingSeconds: Math.round(rawRem),
+      overtimeSeconds: Math.round(cumOt),
+    };
+  }
+  if (timer.mode === 'fixed' && !isActive) {
+    return {};
+  }
+  return {
+    remainingSeconds: Math.round(rawRem),
+    overtimeSeconds: 0,
+  };
+}
+
+function buildFinalizationBreakdownForStep(
+  ev: GameEvent,
+  stepGame: GameState,
+  prevStepGame: GameState | null,
+  priorEndgameAdjustments: Extract<GameEvent, {type: 'ENDGAME_ADJUSTMENTS'}> | null,
+): ReplayFinalizationRow[] | undefined {
+  if (ev.type !== 'ENDGAME_ADJUSTMENTS' && ev.type !== 'FINALIZE') {
+    return undefined;
+  }
+
+  const adjEvent = ev.type === 'ENDGAME_ADJUSTMENTS' ? ev : priorEndgameAdjustments;
+  const ranking = ev.type === 'ENDGAME_ADJUSTMENTS' ? ev.ranking : (stepGame.result?.ranking ?? []);
+  const adjByPlayer = new Map((adjEvent?.adjustments ?? []).map((a) => [a.playerId, a]));
+  const rankByPlayer = new Map(ranking.map((r) => [r.playerId, r]));
+  const finisherId = stepGame.ending?.finisherId;
+  const forfeitedSet = new Set(stepGame.forfeitedPlayerIds ?? []);
+  const abandonedSet = new Set(stepGame.abandonedPlayerIds ?? []);
+
+  const rows: ReplayFinalizationRow[] = stepGame.players.map((p, index) => {
+    const rankEntry = rankByPlayer.get(p.id);
+    const adj = adjByPlayer.get(p.id);
+    const leftoverTiles = [...(stepGame.ending?.leftovers[p.id] ?? [])];
+    const isFinisher = Boolean(finisherId && finisherId === p.id);
+    const isForfeited = Boolean(rankEntry?.forfeited || forfeitedSet.has(p.id));
+    const isAbandoned = abandonedSet.has(p.id);
+    const finalScore = rankEntry?.score ?? stepGame.scores[p.id] ?? 0;
+
+    let leftoverDeduction: number;
+    let finisherBonus: number;
+    let overtimePenalty: number;
+    let netAdjustment: number;
+    let baseScore: number;
+
+    if (adj) {
+      leftoverDeduction = adj.leftoverDeduction;
+      finisherBonus = adj.finisherBonus;
+      overtimePenalty = adj.overtimePenalty;
+      netAdjustment = adj.netAdjustment;
+      baseScore =
+        ev.type === 'ENDGAME_ADJUSTMENTS' && prevStepGame
+          ? (prevStepGame.scores[p.id] ?? finalScore - netAdjustment)
+          : finalScore - netAdjustment;
+    } else {
+      const legacyTimerPenalty = ev.type === 'FINALIZE' ? (ev.timerPenalties?.[p.id] ?? 0) : 0;
+      const rawLeftoverPts =
+        rankEntry?.leftoverPoints ?? sumLeftoverPoints(leftoverTiles, stepGame.settings.tileSet);
+      leftoverDeduction = isFinisher ? 0 : rawLeftoverPts;
+      finisherBonus = rankEntry?.finisherBonus ?? 0;
+      overtimePenalty = legacyTimerPenalty;
+      baseScore = prevStepGame ? (prevStepGame.scores[p.id] ?? finalScore) : finalScore;
+      netAdjustment = finalScore - baseScore;
+    }
+
+    const clockInfo = getFrozenPlayerClock(stepGame, p.id, ev.atMs);
+
+    return {
+      playerId: p.id,
+      rank: rankEntry?.rank ?? index + 1,
+      baseScore,
+      leftoverTiles,
+      leftoverDeduction,
+      finisherBonus,
+      overtimePenalty,
+      netAdjustment,
+      finalScore,
+      ...clockInfo,
+      isFinisher,
+      isForfeited,
+      isAbandoned,
+    };
+  });
+
+  rows.sort((a, b) => a.rank - b.rank);
+  return rows;
 }
 
 function buildBannerForStep(
@@ -410,6 +735,21 @@ function buildBannerForStep(
     case 'CHALLENGE_RAISED': {
       const challenger = playerName(ev.challengerId);
       const challenged = playerName(ev.challengedPlayerId);
+      const target = eventBySeq.get(ev.targetSeq);
+      let challengedWords: ScoredWord[] = [];
+      if (target?.type === 'MOVE') {
+        challengedWords = ev.wordIndices
+          ? ev.wordIndices
+              .map((idx) => target.words[idx])
+              .filter((w): w is ScoredWord => Boolean(w))
+          : target.words;
+      }
+      const judgeMode = game.settings.challenge?.judgeMode ?? 'manual';
+      const howSummary =
+        judgeMode === 'dictionary'
+          ? 'Dictionary auto-judge requested · Clocks paused'
+          : 'Manual Host ruling requested · Clocks paused';
+      const words = challengedWords.map((w) => ({text: w.text, score: w.score}));
       return {
         category: 'challenge_raised',
         severity: 'challenge',
@@ -417,7 +757,9 @@ function buildBannerForStep(
         actorName: challenger,
         secondaryActorName: challenged,
         headline: `challenged ${challenged}'s move #${ev.targetSeq}`,
-        detail: 'Awaiting Host adjudication',
+        howSummary,
+        words: words.length > 0 ? words : undefined,
+        detail: 'Awaiting adjudication before play resumes',
         isUndoneLater,
       };
     }
@@ -425,18 +767,34 @@ function buildBannerForStep(
     case 'CHALLENGE_RESOLVED': {
       const challenger = playerName(ev.challengerId);
       const challenged = playerName(ev.challengedPlayerId);
+      const target = eventBySeq.get(ev.targetSeq);
       const words = ev.wordResults?.map((w) => ({text: w.text, valid: w.valid}));
+      const howParts: string[] = [
+        ev.mode === 'dictionary' ? 'Auto-judged by dictionary' : 'Ruled by Host',
+      ];
+      if (ev.succeeded) {
+        if (target?.type === 'MOVE' && target.score > 0) {
+          howParts.push(`-${target.score} pts voided & tiles returned to rack`);
+        } else {
+          howParts.push('Tiles returned to rack');
+        }
+      } else if (ev.challengerTurnBurned) {
+        howParts.push(`${challenger} loses next turn`);
+      } else {
+        howParts.push('No turn penalty');
+      }
+
       const swingParts: string[] = [];
       if (ev.challengerDelta !== 0) {
         const sign = ev.challengerDelta > 0 ? `+${ev.challengerDelta}` : `${ev.challengerDelta}`;
-        swingParts.push(`${challenger} ${sign}`);
+        swingParts.push(`${challenger} ${sign} pts`);
       }
       if (ev.challengedDelta !== 0) {
         const sign = ev.challengedDelta > 0 ? `+${ev.challengedDelta}` : `${ev.challengedDelta}`;
-        swingParts.push(`${challenged} ${sign}`);
+        swingParts.push(`${challenged} ${sign} pts`);
       }
       if (!ev.succeeded && ev.challengerTurnBurned) {
-        swingParts.push(`${challenger} loses next turn`);
+        swingParts.push(`${challenger} turn burned`);
       }
       return {
         category: 'challenge_resolved',
@@ -445,8 +803,9 @@ function buildBannerForStep(
         actorName: challenger,
         secondaryActorName: challenged,
         headline: ev.succeeded
-          ? `won challenge against ${challenged} — move retracted`
-          : `lost challenge against ${challenged} — move stands`,
+          ? `won challenge vs ${challenged} — move #${ev.targetSeq} retracted`
+          : `lost challenge vs ${challenged} — move #${ev.targetSeq} stands`,
+        howSummary: howParts.join(' · '),
         detail: swingParts.length > 0 ? swingParts.join(' · ') : undefined,
         words: words && words.length > 0 ? words : undefined,
         isUndoneLater,
@@ -462,7 +821,8 @@ function buildBannerForStep(
           badge: 'Forfeited',
           actorName: names || undefined,
           headline: 'forfeited due to overtime',
-          detail: 'Forfeited players rank below active finishers; turns auto-skip',
+          howSummary: 'Hit max overtime deadline · Ranked below active finishers; turns auto-skip',
+          detail: 'Match continues for remaining players',
         };
       }
       return {
@@ -474,7 +834,7 @@ function buildBannerForStep(
           ev.playerIds.length > 1
             ? 'left room and were marked abandoned'
             : 'left room and was marked abandoned',
-        detail: 'Turns auto-skip without ending the match',
+        howSummary: 'Exited active room · Turns auto-skip without ending the match',
       };
     }
 
@@ -501,14 +861,20 @@ function buildBannerForStep(
 
     case 'BEGIN_ENDING': {
       const finisher = ev.declaredBy ? playerName(ev.declaredBy) : undefined;
+      const mode = getDistributionMode(game.settings);
       return {
         category: 'ending',
         severity: 'warning',
         badge: finisher ? 'Out of Tiles' : 'Early Ending',
         actorName: finisher,
-        headline: finisher ? 'went out of tiles' : 'Early Ending started',
+        headline: finisher ? 'went out of tiles' : 'Host started Early Ending',
+        howSummary: finisher
+          ? mode === 'auto'
+            ? `Auto-collected remaining racks · ${finisher} gains all opponent leftover points`
+            : `Clocks stopped · ${finisher} gains opponent leftover points once tallied`
+          : 'Clocks stopped · No finisher bonus; every player subtracts own leftovers',
         detail: finisher
-          ? `${finisher} receives opponent leftover points`
+          ? `${finisher} keeps own rack & receives opponent leftover points`
           : 'Subtracting remaining rack tiles for all players',
       };
     }
@@ -518,18 +884,31 @@ function buildBannerForStep(
         category: 'cancel_ending',
         severity: 'info',
         badge: 'Ending Canceled',
-        headline: 'Host returned match to active play',
+        headline: 'Host canceled ending phase',
+        howSummary: 'Returned match to active play and resumed turn clocks',
       };
 
     case 'SET_LEFTOVERS': {
       const actor = playerName(ev.playerId);
+      const pts = sumLeftoverPoints(ev.symbols, game.settings.tileSet);
+      const count = ev.symbols.length;
+      const finisherId = game.ending?.finisherId;
+      let howSummary: string;
+      if (finisherId === ev.playerId) {
+        howSummary = `${count} tile${count === 1 ? '' : 's'} (${pts} pts) on finisher rack — not deducted`;
+      } else if (finisherId) {
+        howSummary = `-${pts} pts from ${actor} & +${pts} bonus to ${playerName(finisherId)}`;
+      } else {
+        howSummary = `-${pts} pts deducted from ${actor} (Early Ending)`;
+      }
       const summary = ev.symbols.length > 0 ? ev.symbols.join(' ') : 'No tiles remaining';
       return {
         category: 'leftovers',
         severity: 'info',
         badge: 'Leftovers Set',
         actorName: actor,
-        headline: 'leftover tiles recorded',
+        headline: `leftovers recorded (${count} tile${count === 1 ? '' : 's'}, ${pts} pts)`,
+        howSummary,
         detail: summary,
       };
     }
@@ -537,16 +916,8 @@ function buildBannerForStep(
     case 'ENDGAME_ADJUSTMENTS': {
       const details = ev.adjustments.map((a) => {
         const name = playerName(a.playerId);
-        const parts = [
-          a.leftoverDeduction > 0 ? `leftovers -${a.leftoverDeduction}` : '',
-          a.finisherBonus > 0 ? `finisher bonus +${a.finisherBonus}` : '',
-          a.overtimePenalty > 0 ? `overtime -${a.overtimePenalty}` : '',
-        ].filter(Boolean);
-
-        const net =
-        a.netAdjustment > 0 ? `+${a.netAdjustment}` : `${a.netAdjustment}`;
-
-        return `${name}: ${parts.join(', ') || 'no deductions'} (${net})`;
+        const net = a.netAdjustment > 0 ? `+${a.netAdjustment}` : `${a.netAdjustment}`;
+        return `${name} (${net})`;
       });
 
       return {
@@ -554,6 +925,7 @@ function buildBannerForStep(
         severity: 'info',
         badge: 'Endgame Adjustments',
         headline: 'Final score adjustments applied',
+        howSummary: 'Applied leftover deductions, finisher bonus & overtime penalties',
         detail: details.join(' · '),
       };
     }
@@ -572,21 +944,23 @@ function buildBannerForStep(
         }
       }
 
+      const hasForfeit = ranking.some((r) => r.forfeited) || (game.forfeitedPlayerIds?.length ?? 0) > 0;
+      const endingType = game.ending?.finisherId ? 'Out of Tiles ending' : 'Early Ending';
+      const howSummary = hasForfeit
+        ? `Match finalized after ${endingType} with overtime forfeit ranking`
+        : `Match finalized after ${endingType} · Clocks locked`;
+
       const rankingSummary = ranking
         .map((r) => `#${r.rank} ${playerName(r.playerId)} (${r.score})`)
         .join(' · ');
 
-      const summary = [
-        rankingSummary,
-      ]
-        .filter(Boolean)
-        .join(' | ');
       return {
         category: 'finalize',
         severity: 'success',
         badge: 'Final Results',
         headline,
-        detail: summary || undefined,
+        howSummary,
+        detail: rankingSummary || undefined,
       };
     }
   }
@@ -601,6 +975,7 @@ export function buildReplayTimeline(gameOrEvents: GameState | GameEvent[]): Repl
   }
 
   const startEv = events[0];
+  const startAtMs = startEv?.atMs ?? 0;
   const startHasBag =
     startEv?.type === 'START' && 'bagOrder' in startEv && Array.isArray(startEv.bagOrder);
   const preserveSourceEndgame = Boolean(
@@ -617,6 +992,7 @@ export function buildReplayTimeline(gameOrEvents: GameState | GameEvent[]): Repl
         }
       : fullGame;
 
+  const isFinishedGame = resolvedFullGame.status === 'finished';
   const finalUndoneSet = new Set(resolvedFullGame.undoneSeqs);
   const finalRetractedSet = new Set(resolvedFullGame.retractedMoveSeqs ?? []);
   const eventBySeq = new Map<number, GameEvent>();
@@ -626,6 +1002,8 @@ export function buildReplayTimeline(gameOrEvents: GameState | GameEvent[]): Repl
 
   const steps: ReplayStep[] = [];
   let prevScores: Record<PlayerId, number> = {};
+  let prevStepGame: GameState | null = null;
+  let lastEndgameAdjustments: Extract<GameEvent, {type: 'ENDGAME_ADJUSTMENTS'}> | null = null;
 
   for (let i = 0; i < events.length; i++) {
     const ev = events[i]!;
@@ -649,15 +1027,22 @@ export function buildReplayTimeline(gameOrEvents: GameState | GameEvent[]): Repl
         };
       }
     }
-    const cleanStepGame = stripBagSecretsFromGame(adjustedStep);
+
+    if (ev.type === 'CANCEL_ENDING' || (ev.type === 'CHALLENGE_RESOLVED' && ev.succeeded)) {
+      lastEndgameAdjustments = null;
+    } else if (ev.type === 'ENDGAME_ADJUSTMENTS' && adjustedStep.status === 'ending') {
+      lastEndgameAdjustments = ev;
+    }
+
+    const stepGame = isFinishedGame ? adjustedStep : stripBagSecretsFromGame(adjustedStep);
 
     const scoreDeltas: Record<PlayerId, number> = {};
-    for (const p of cleanStepGame.players) {
-      const cur = cleanStepGame.scores[p.id] ?? 0;
+    for (const p of stepGame.players) {
+      const cur = stepGame.scores[p.id] ?? 0;
       const prev = i === 0 ? 0 : (prevScores[p.id] ?? 0);
       scoreDeltas[p.id] = cur - prev;
     }
-    prevScores = {...cleanStepGame.scores};
+    prevScores = {...stepGame.scores};
 
     let highlightedCells: Coord[] = [];
     if (ev.type === 'MOVE') {
@@ -669,20 +1054,34 @@ export function buildReplayTimeline(gameOrEvents: GameState | GameEvent[]): Repl
       }
     }
 
+    const timeLog = buildTimeLogForStep(ev, stepGame, prevStepGame, startAtMs);
+    const racksSnapshot = buildRacksSnapshotForStep(stepGame, startHasBag);
+    const finalizationBreakdown = buildFinalizationBreakdownForStep(
+      ev,
+      stepGame,
+      prevStepGame,
+      lastEndgameAdjustments,
+    );
+
     steps.push({
       index: i,
       seq: ev.seq,
       atMs: ev.atMs,
       event: ev,
-      game: cleanStepGame,
+      game: stepGame,
       scoreDeltas,
       highlightedCells,
-      banner: buildBannerForStep(ev, cleanStepGame, eventBySeq, finalUndoneSet, finalRetractedSet),
+      banner: buildBannerForStep(ev, stepGame, eventBySeq, finalUndoneSet, finalRetractedSet),
+      timeLog,
+      ...(racksSnapshot ? {racksSnapshot} : {}),
+      ...(finalizationBreakdown ? {finalizationBreakdown} : {}),
     });
+
+    prevStepGame = stepGame;
   }
 
   return {
-    game: stripBagSecretsFromGame(resolvedFullGame),
+    game: isFinishedGame ? resolvedFullGame : stripBagSecretsFromGame(resolvedFullGame),
     steps,
   };
 }

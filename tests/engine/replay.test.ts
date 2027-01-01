@@ -269,4 +269,201 @@ describe('Engine replay timeline & parser', () => {
     expect(finalStep.game.result?.ranking).toEqual(state.result?.ranking);
     expect(finalStep.game.ending?.leftovers).toEqual(state.ending?.leftovers);
   });
+
+  it('Patch v1.8: reconstructs unredacted racks across steps, computes static timeLog, and enriches challenge/endgame banners & breakdown', () => {
+    const players4: PlayerInfo[] = [
+      {id: 'p1', memberId: 'm1', name: 'Alice', color: '#0F5132'},
+      {id: 'p2', memberId: 'm2', name: 'Bob', color: '#1D4ED8'},
+      {id: 'p3', memberId: 'm3', name: 'Cara', color: '#B45309'},
+      {id: 'p4', memberId: 'm4', name: 'Dan', color: '#6D28D9'},
+    ];
+    const autoTimedSettings: GameSettings = {
+      ...SETTINGS,
+      timer: {mode: 'chess', seconds: 300, penaltyPerMinute: 10, maxOvertimeSeconds: 60},
+      distributionMode: 'auto',
+      trackTiles: true,
+    };
+    const deck = [
+      'H', 'E', 'L', 'L', 'O', 'A', 'A',
+      'Q', 'Z', 'A', 'B', 'C', 'D', 'E',
+      'I', 'O', 'U', 'R', 'S', 'T', 'N',
+      'K', 'J', 'X', 'M', 'P', 'F', 'G',
+      'V', 'W', 'Y',
+    ];
+    const t0 = 10_000;
+    const events: GameEvent[] = [createStartEvent(autoTimedSettings, players4, 0, t0, deck)];
+    let state = foldEvents(events)!;
+
+    // p1 plays HELLO at t0 + 12_000 (12s turn -> 288s remaining bank)
+    const m1 = unwrap(
+      playMoveCommand(
+        state,
+        'p1',
+        [
+          {r: 7, c: 3, symbol: 'H', blank: false},
+          {r: 7, c: 4, symbol: 'E', blank: false},
+          {r: 7, c: 5, symbol: 'L', blank: false},
+          {r: 7, c: 6, symbol: 'L', blank: false},
+          {r: 7, c: 7, symbol: 'O', blank: false},
+        ],
+        'm1',
+        t0 + 12_000,
+      ),
+    );
+    events.push(m1.event);
+    state = foldEvents(events)!;
+
+    // p2 plays invalid word at (8,7) Q in 5s
+    const m2 = unwrap(
+      playMoveCommand(
+        state,
+        'p2',
+        [{r: 8, c: 7, symbol: 'Q', blank: false}],
+        'm2',
+        t0 + 17_000,
+      ),
+    );
+    events.push(m2.event);
+    state = foldEvents(events)!;
+
+    // Dictionary challenge directly on state (wordIndices [0])
+    const chRes = unwrap(
+      raiseChallengeCommand(state, 'p3', 'm3', t0 + 20_000, {
+        dictionaryWords: new Set(['HELLO']),
+        wordIndices: [0],
+        rng: () => 0,
+      }),
+    );
+    events.push(chRes.event);
+    state = foldEvents(events)!;
+
+    // p4 forfeits on overtime at t0 + 400_000
+    const forfeitEv = unwrap(abandonCommand(state, ['p4'], 'm1', t0 + 400_000, true));
+    events.push(forfeitEv.event);
+    state = foldEvents(events)!;
+
+    // p1 declares out of tiles at t0 + 405_000, then finalize at t0 + 406_000
+    const endEv = unwrap(beginEndingCommand(state, 'p1', 'm1', t0 + 405_000));
+    events.push(endEv.event);
+    state = foldEvents(events)!;
+
+    const finEv = unwrap(finalizeCommand(state, 'm1', t0 + 406_000));
+    events.push(...finEv.events);
+    const finished = foldEvents(events)!;
+
+    // Exported finished game preserves bagOrder & replays all intermediate racks cleanly
+    const parsed = parseExportedGameJson(JSON.stringify(finished));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect((parsed.game.events[0] as {bagOrder?: string[]}).bagOrder).toEqual(deck);
+
+    const timeline = buildReplayTimeline(parsed.game);
+    // Step 0: START racks dealt for all 4 players
+    expect(timeline.steps[0]!.racksSnapshot).toEqual({
+      p1: ['H', 'E', 'L', 'L', 'O', 'A', 'A'],
+      p2: ['Q', 'Z', 'A', 'B', 'C', 'D', 'E'],
+      p3: ['I', 'O', 'U', 'R', 'S', 'T', 'N'],
+      p4: ['K', 'J', 'X', 'M', 'P', 'F', 'G'],
+    });
+    expect(timeline.steps[0]!.timeLog).toMatchObject({
+      matchElapsedSeconds: 0,
+      activePlayerId: 'p1',
+      activeRemainingSeconds: 300,
+    });
+
+    // Step 1: MOVE HELLO drew 3 remaining tiles ['V', 'W', 'Y'] and shows frozen 12s turn + 288s bank
+    expect(timeline.steps[1]!.racksSnapshot?.p1).toEqual(['A', 'A', 'V', 'W', 'Y']);
+    expect(timeline.steps[1]!.timeLog).toMatchObject({
+      matchElapsedSeconds: 12,
+      turnElapsedSeconds: 12,
+      activePlayerId: 'p1',
+      activeRemainingSeconds: 288,
+      activeOvertimeSeconds: 0,
+    });
+
+    // Step 3: CHALLENGE_RESOLVED banner clarifies Who, What, and How
+    const chStep = timeline.steps[3]!;
+    expect(chStep.banner.actorName).toBe('Cara');
+    expect(chStep.banner.secondaryActorName).toBe('Bob');
+    expect(chStep.banner.howSummary).toMatch(/Auto-judged by dictionary/i);
+    expect(chStep.banner.howSummary).toMatch(/voided/i);
+
+    // Step 4: ABANDON forfeit banner distinguishes overtime forfeit
+    const abStep = timeline.steps[4]!;
+    expect(abStep.banner.badge).toBe('Forfeited');
+    expect(abStep.banner.howSummary).toMatch(/max overtime/i);
+
+    // Step 6 & 7: ENDGAME_ADJUSTMENTS and FINALIZE have full 4-player finalizationBreakdown
+    const adjStep = timeline.steps[timeline.steps.length - 2]!;
+    const finStep = timeline.steps[timeline.steps.length - 1]!;
+    expect(adjStep.finalizationBreakdown).toHaveLength(4);
+    expect(finStep.finalizationBreakdown).toHaveLength(4);
+    expect(finStep.finalizationBreakdown![0]).toMatchObject({
+      playerId: 'p1',
+      rank: 1,
+      isFinisher: true,
+      leftoverDeduction: 0,
+    });
+    expect(finStep.finalizationBreakdown![0]!.finisherBonus).toBeGreaterThan(0);
+    const p4Row = finStep.finalizationBreakdown!.find((r) => r.playerId === 'p4')!;
+    expect(p4Row.isForfeited).toBe(true);
+    expect(p4Row.rank).toBe(4);
+    expect(p4Row.leftoverTiles).toEqual(['K', 'J', 'X', 'M', 'P', 'F', 'G']);
+  });
+
+  it('Patch v1.8: omits mid-game racksSnapshot in off mode and reconstructs finalizationBreakdown on legacy pre-adjustments FINALIZE', () => {
+    const startEv = createStartEvent(SETTINGS, PLAYERS, 0, 1000);
+    const legacyEvents: GameEvent[] = [
+      startEv,
+      {
+        seq: 2,
+        atMs: 2000,
+        type: 'MOVE',
+        playerId: 'p1',
+        tiles: [
+          {r: 7, c: 7, symbol: 'C', blank: false},
+          {r: 7, c: 8, symbol: 'A', blank: false},
+          {r: 7, c: 9, symbol: 'T', blank: false},
+        ],
+        words: [{text: 'CAT', cells: [{r: 7, c: 7}, {r: 7, c: 8}, {r: 7, c: 9}], score: 10}],
+        score: 10,
+        bingo: false,
+        elapsedSeconds: 1,
+        byMemberId: 'm1',
+      },
+      {seq: 3, atMs: 3000, type: 'BEGIN_ENDING', declaredBy: 'p1', byMemberId: 'm1'},
+      {seq: 4, atMs: 4000, type: 'SET_LEFTOVERS', playerId: 'p2', symbols: ['Q'], byMemberId: 'm2'},
+      {seq: 5, atMs: 5000, type: 'FINALIZE', timerPenalties: {p2: 10}, byMemberId: 'm1'},
+    ];
+    const timeline = buildReplayTimeline(legacyEvents);
+    expect(timeline.steps[0]!.racksSnapshot).toBeUndefined();
+    expect(timeline.steps[1]!.racksSnapshot).toBeUndefined();
+    // Ending step has leftovers populated
+    expect(timeline.steps[3]!.racksSnapshot).toEqual({p1: [], p2: ['Q']});
+    expect(timeline.steps[3]!.banner.howSummary).toMatch(/-10 pts from Bob/i);
+
+    const finStep = timeline.steps[4]!;
+    expect(finStep.finalizationBreakdown).toEqual([
+      expect.objectContaining({
+        playerId: 'p1',
+        rank: 1,
+        baseScore: 10,
+        leftoverDeduction: 0,
+        finisherBonus: 10,
+        overtimePenalty: 0,
+        finalScore: 20,
+        isFinisher: true,
+      }),
+      expect.objectContaining({
+        playerId: 'p2',
+        rank: 2,
+        baseScore: 0,
+        leftoverDeduction: 10,
+        finisherBonus: 0,
+        overtimePenalty: 10,
+        finalScore: -20,
+        isFinisher: false,
+      }),
+    ]);
+  });
 });

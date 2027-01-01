@@ -36,7 +36,7 @@ export function LogDrawer({
           data-testid="log-drawer-backdrop"
           aria-hidden="true"
           onClick={onClose}
-          className="fixed inset-0 z-30 bg-slate-950/20 lg:hidden"
+          className="fixed inset-0 z-30 touch-pan-y bg-slate-950/20 lg:hidden"
         />
       )}
       {!open && (
@@ -51,6 +51,7 @@ export function LogDrawer({
       )}
       <div
         role="region"
+        data-log-drawer="true"
         aria-label="Scores and action log"
         aria-hidden={!open}
         style={{transform: open ? 'translateX(0)' : 'translateX(calc(-100% + 10px))',}}
@@ -149,7 +150,7 @@ export function LogDrawer({
 
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
           <div className="text-xs font-semibold text-slate-500">{STRINGS.play.actionLogTitle}</div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto touch-pan-y">
             <MoveHistory
               game={game}
               members={members}

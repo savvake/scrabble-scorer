@@ -7,6 +7,45 @@
 
 ## Session log
 
+### 2027-01-01 Timer Mode Penalty Auto-Sync
+
+- Done:
+  - `src/web/screens/LobbyScreen.tsx`: updated both `cycleTimerMode` and the timer modal `Segmented` change handler so that toggling the timer mode to `'none'` (No Timer) automatically zeroes out `penaltyPerMinute` while remembering its last non-zero value, and toggling back to an active timer mode (`'chess'` or `'fixed'`) automatically restores the penalty value (matching the penalty palette toggle button behavior).
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 232 tests) all passed.
+- Deviations: None.
+
+### 2027-01-01 LobbyScreen Challenge Points Stepper Polish
+
+- Done:
+  - `src/web/screens/LobbyScreen.tsx`: removed the empty `<Field label="">` wrapper and overlapping `+`/`-` input overlay in the 2×2 challenge point adjustment grid; merged `-`, numeric input (native spin buttons hidden), and `+` into a single gapless bordered container visible on all viewports; kept `-`/`+` strictly disabled at `0` and `99` (`LIMITS.challengePoints.max`); replaced the overlay character with a compact `+ Bonus` / `− Penalty` badge above each stepper; and colored positive non-zero values green, negative non-zero values red, and zero neutral slate.
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 232 tests) all passed.
+- Deviations: None.
+
+### 2026-12-31 / 2027-01-01 Join-with-Link Pre-Join Modal
+
+- Done:
+  - `src/web/screens/RoomScreen.tsx`: replaced the fallback redirect with an informative, authoritative **Pre-Join Modal** (`data-testid="pre-join-modal"`) whenever users visit `/r/:code` without an active session token. It prompts for display name and role (Player vs Spectator) with real-time error handling and a direct join action that securely initializes the room session.
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 232 tests) all passed.
+- Deviations: None.
+
+### 2026-12-31 LobbyScreen & GameWorkspace UI Refinements
+
+- Done:
+  - `src/web/screens/LobbyScreen.tsx` & `src/web/strings.ts`: rearranged the challenge point adjustment grid to **Successful / Failed** (swapping the Challenged row fields in both the Rules modal and the Challenge Verdict palette cell), added mobile `-` / `+` stepper buttons (`sm:hidden`) on all four point fields, added Turn burn tick boxes below both negative fields in the Rules modal (Challenger failed wired to `validChallengerBurn`; Challenged successful locked `checked` and `disabled`), made the Penalty palette icon toggle `penaltyPerMinute` between `0` and its last non-zero value (default `10`), and separated **Copy Code** (copies `roomCode` only) from **Copy Join Link** (keeps full URL).
+  - `src/web/screens/GameWorkspace.tsx`, `src/web/components/LogDrawer.tsx`, `src/web/components/MoveHistory.tsx`, `src/web/components/Board.tsx`: updated horizontal swipe handling with capture-phase pointer + touch fallback and explicit `touch-pan-y` scroll containers so swiping works across both the non-zoomed board and `LogDrawer` (including its scrollable log list and backdrop) without interfering with vertical scroll or zoomed-board panning; expanded the collapsible `hud-lobby-settings` banner to display full tile set, timer/forfeit, overtime warning, scoreless turn limit, and word/challenge rule details.
+- Tests: `compile_applet` (`vite build`), `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 232 tests) all passed.
+- Deviations: None. Join with link (`/r/:code`) held pending follow-up discussion.
+
+### 2026-12-31 Patch v1.8: Replay UX Enhancement (`REPLAY-2`)
+
+- Done:
+  - `SPEC.md`, `DECISIONS.md` (`REPLAY-2`), & `patch.v1.8.md`: specified finished-game full replay reveal (unredacted `bagOrder`, `nextBagOrder`, draws, and rack edits once `game.status === 'finished'` while keeping active/unfinished games redacted), minimal scoreboard micro-racks, static non-live timer logs in the event banner and timeline, Board-area Finalization Breakdown Card with `"Peek Board"` toggle, and Who/What/How clarity for challenge & endgame events.
+  - `src/engine/` (`rack.ts`, `replay.ts`): updated `projectGameStateForViewer` and `parseExportedGameJson` / `buildReplayTimeline` to preserve full event secrets and `allRacks` for finished games; added `ReplayTimeLog`, `racksSnapshot`, `finalizationBreakdown` (with legacy pre-`ENDGAME_ADJUSTMENTS` fallback reconstruction), and enriched `howSummary` banners for challenge and endgame events.
+  - `src/web/` (`gameHistoryCache.ts`, `ResultsView.tsx`, `ReplayHistoryCard.tsx`, `strings.ts`, `ReplayScreen.tsx`): preserved unredacted finished matches on archive, export, and replay launch; added single-row scoreboard micro-racks (`<bdi>`, `dir`-aware), frozen match/turn/bank timer logs in banner and timeline rows, Who/What/How challenge & endgame summaries, and a 2–4 player Finalization Breakdown Card in the Board stage with `"Peek Board"` / `"View Breakdown"` toggle that auto-resets on step navigation.
+  - `tests/` (`tests/engine/rack.test.ts`, `tests/engine/replay.test.ts`, `tests/server/protocol.test.ts`, `tests/web/components.test.tsx`): verified active-game redaction vs finished-game replay reveal, unredacted `auto` & `manual` racks across steps, static time logs, legacy & modern 4-player finalization breakdowns, Peek Board toggles, and challenge/endgame banner clarity.
+- Tests: `npm run lint` (`tsc --noEmit && eslint .`), `npm test` (21 files, 232 tests), and `npm run build` (`vite build`) all passed.
+- Deviations: None.
+
 ### 2026-12-30 Full Audit Remediation, Lobby Presets & UI Alignment (`AUDIT-1`)
 
 - Done:

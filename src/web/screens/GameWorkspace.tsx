@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {STANDARD_LAYOUT} from '../../engine/layout.ts';
 import {scoreMove} from '../../engine/scoring.ts';
+import {getTileSetTotals} from '../../engine/tileset.ts';
 import {getOvertimeSeconds} from '../../engine/timer.ts';
 import type {GameEvent, GameState, Member, PlacedTile, PlayerId} from '../../engine/types.ts';
 import {isStrictRackMode, normalizeChallengeSettings} from '../../engine/index.ts';
@@ -156,7 +157,13 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [boardZoomed, setBoardZoomed] = useState(false);
-  const swipeStart = useRef<{x: number; y: number} | null>(null);
+  const swipeStart = useRef<{
+    x: number;
+    y: number;
+    source: 'pointer' | 'touch';
+    pointerId?: number;
+    triggered?: boolean;
+  } | null>(null);
   const swipeRegionRef = useRef<HTMLElement>(null);
   const [dismissedOutModalSeq, setDismissedOutModalSeq] = useState<number | null>(null);
   const [manualOutModalOpen, setManualOutModalOpen] = useState(false);
@@ -423,52 +430,154 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     onSubmitMove,
   ]);
 
-  // Hswipe around board region reveals LogDrawer
+  // Hswipe around board region and LogDrawer (including scrollable log entries) toggles LogDrawer
   useEffect(() => {
-    const handleSwipeStart = (e: PointerEvent) => {
-      if (boardZoomed || !e.isPrimary) return;
-
+    const canStartFromTarget = (target: EventTarget | null, clientY: number): boolean => {
+      if (boardZoomed) return false;
+      const el = target instanceof Element ? target : null;
+      if (el) {
+        if (el.closest('[role="dialog"], [aria-modal="true"], input, textarea, select')) {
+          return false;
+        }
+        if (el.closest('[data-log-drawer], [data-testid="log-drawer-backdrop"]')) {
+          return true;
+        }
+      }
       const region = swipeRegionRef.current;
-      if (!region) return;
-
+      if (!region) return false;
       const rect = region.getBoundingClientRect();
-
-      // Only accept gestures within the main play area.
-      if (e.clientY < rect.top || e.clientY > rect.bottom) return;
-
-      swipeStart.current = {x: e.clientX, y: e.clientY};
+      return clientY >= rect.top && clientY <= rect.bottom;
     };
 
-    const handleSwipeEnd = (e: PointerEvent) => {
-      const start = swipeStart.current;
-      swipeStart.current = null;
-
-      if (!start || boardZoomed) return;
-
-      const dx = e.clientX - start.x;
-      const dy = e.clientY - start.y;
-
-      if (Math.abs(dx) < 60 || Math.abs(dy) > 50) return;
-
+    const tryTriggerSwipe = (dx: number, dy: number, requireDominant: boolean): boolean => {
+      if (Math.abs(dx) < 60 || Math.abs(dy) > 50) return false;
+      if (requireDominant && Math.abs(dx) < Math.abs(dy) * 1.25) return false;
       if (!logOpen && dx > 0) {
         setLogOpen(true);
-      } else if (logOpen && dx < 0) {
+        return true;
+      }
+      if (logOpen && dx < 0) {
         setLogOpen(false);
+        return true;
+      }
+      return false;
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (!canStartFromTarget(e.target, e.clientY)) return;
+      swipeStart.current = {
+        x: e.clientX,
+        y: e.clientY,
+        source: 'pointer',
+        pointerId: e.pointerId,
+        triggered: false,
+      };
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const start = swipeStart.current;
+      if (!start || start.source !== 'pointer' || start.pointerId !== e.pointerId || start.triggered) {
+        return;
+      }
+      if (boardZoomed) {
+        swipeStart.current = null;
+        return;
+      }
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
+        swipeStart.current = null;
+        return;
+      }
+      if (tryTriggerSwipe(dx, dy, true)) {
+        start.triggered = true;
+        swipeStart.current = null;
       }
     };
 
-    const cancel = () => {
+    const handlePointerUp = (e: PointerEvent) => {
+      const start = swipeStart.current;
+      if (!start || start.source !== 'pointer' || start.pointerId !== e.pointerId) return;
       swipeStart.current = null;
+      if (start.triggered || boardZoomed) return;
+      tryTriggerSwipe(e.clientX - start.x, e.clientY - start.y, false);
     };
 
-    document.addEventListener('pointerdown', handleSwipeStart, true);
-    document.addEventListener('pointerup', handleSwipeEnd, true);
-    document.addEventListener('pointercancel', cancel, true);
+    const handlePointerCancel = (e: PointerEvent) => {
+      const start = swipeStart.current;
+      if (start && start.source === 'pointer' && start.pointerId === e.pointerId) {
+        swipeStart.current = null;
+      }
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (swipeStart.current || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (!t || !canStartFromTarget(e.target, t.clientY)) return;
+      swipeStart.current = {
+        x: t.clientX,
+        y: t.clientY,
+        source: 'touch',
+        triggered: false,
+      };
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const start = swipeStart.current;
+      if (!start || start.source !== 'touch' || start.triggered || e.touches.length !== 1) return;
+      if (boardZoomed) {
+        swipeStart.current = null;
+        return;
+      }
+      const t = e.touches[0];
+      if (!t) return;
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
+        swipeStart.current = null;
+        return;
+      }
+      if (tryTriggerSwipe(dx, dy, true)) {
+        start.triggered = true;
+        swipeStart.current = null;
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      const start = swipeStart.current;
+      if (!start || start.source !== 'touch') return;
+      swipeStart.current = null;
+      if (start.triggered || boardZoomed) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      tryTriggerSwipe(t.clientX - start.x, t.clientY - start.y, false);
+    };
+
+    const handleTouchCancel = () => {
+      if (swipeStart.current?.source === 'touch') {
+        swipeStart.current = null;
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('pointermove', handlePointerMove, true);
+    document.addEventListener('pointerup', handlePointerUp, true);
+    document.addEventListener('pointercancel', handlePointerCancel, true);
+    document.addEventListener('touchstart', handleTouchStart, {capture: true, passive: true});
+    document.addEventListener('touchmove', handleTouchMove, {capture: true, passive: true});
+    document.addEventListener('touchend', handleTouchEnd, {capture: true, passive: true});
+    document.addEventListener('touchcancel', handleTouchCancel, {capture: true, passive: true});
 
     return () => {
-      document.removeEventListener('pointerdown', handleSwipeStart, true);
-      document.removeEventListener('pointerup', handleSwipeEnd, true);
-      document.removeEventListener('pointercancel', cancel, true);
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('pointermove', handlePointerMove, true);
+      document.removeEventListener('pointerup', handlePointerUp, true);
+      document.removeEventListener('pointercancel', handlePointerCancel, true);
+      document.removeEventListener('touchstart', handleTouchStart, true);
+      document.removeEventListener('touchmove', handleTouchMove, true);
+      document.removeEventListener('touchend', handleTouchEnd, true);
+      document.removeEventListener('touchcancel', handleTouchCancel, true);
     };
   }, [boardZoomed, logOpen]);
 
@@ -666,6 +775,10 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
     [game.settings.challenge],
   );
   const sSum = STRINGS.play.settingsSummary;
+  const tileSetTotals = useMemo(
+    () => getTileSetTotals(game.settings.tileSet),
+    [game.settings.tileSet],
+  );
   const timerSummaryText = useMemo(() => {
     const t = game.settings.timer;
     if (t.mode === 'none') return STRINGS.lobby.timerNone;
@@ -675,8 +788,19 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
         : `${sSum.fixedShort} ${formatClockSeconds(t.seconds)}${sSum.perTurn}`;
     const penalty =
       t.penaltyPerMinute > 0 ? `+${t.penaltyPerMinute} ${sSum.perMinPenalty}` : sSum.noPenalty;
-    return `${base} (${penalty})`;
+    const forfeit =
+      (t.maxOvertimeSeconds ?? 0) > 0
+        ? ` · Forfeit ${formatClockSeconds(t.maxOvertimeSeconds)}`
+        : ' · No forfeit';
+    return `${base} (${penalty})${forfeit}`;
   }, [game.settings.timer, sSum]);
+
+  const overtimeWarningSummaryText = useMemo(() => {
+    const mode = game.settings.overtimeWarning ?? 'none';
+    if (mode === 'anyone') return STRINGS.lobby.overtimeWarningAnyone;
+    if (mode === 'everyone') return STRINGS.lobby.overtimeWarningEveryone;
+    return STRINGS.lobby.overtimeWarningNone;
+  }, [game.settings.overtimeWarning]);
 
   const scorelessSummaryText =
     game.settings.scorelessTurnLimit > 0
@@ -687,12 +811,16 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
 
   const rulesSummaryText = useMemo(() => {
     const ch = normalizedChallenge;
+    const dictWordCount = ch.dictionaryMeta?.wordCount
+      ? ` · ${ch.dictionaryMeta.wordCount.toLocaleString()} words`
+      : '';
+    const dictLocale = ch.dictionaryMeta?.locale ? `, ${ch.dictionaryMeta.locale}` : '';
     const dictLabel = ch.dictionaryMeta?.name
-      ? `${sSum.dictionaryPrefix} (${ch.dictionaryMeta.name})`
+      ? `${sSum.dictionaryPrefix} (${ch.dictionaryMeta.name}${dictLocale}${dictWordCount})`
       : sSum.dictionaryPrefix;
     if (ch.strictReject) {
       return ch.dictionaryMeta?.name
-        ? `${STRINGS.lobby.rulesValidOnly} · ${ch.dictionaryMeta.name}`
+        ? `${STRINGS.lobby.rulesValidOnly} · ${ch.dictionaryMeta.name}${dictLocale}${dictWordCount}`
         : STRINGS.lobby.rulesValidOnly;
     }
     if (!ch.enabled) {
@@ -704,15 +832,16 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
       ch.windowMode === 'countdown'
         ? `${sSum.countdownWindow} (${ch.windowSeconds}s)`
         : sSum.actionWindow;
-    const outcomeLabel =
-      ch.preset === 'double'
-        ? sSum.turnBurn
-        : ch.preset === 'single'
-          ? sSum.voidOnly
-          : ch.preset === 'penalty_5'
-            ? sSum.penalty5
-            : sSum.customOutcome;
-    return `${STRINGS.lobby.rulesChallenge} · ${judgeLabel} · ${scopeLabel} · ${windowLabel} · ${outcomeLabel}`;
+    const fmtDelta = (pts: number, perWord?: boolean) =>
+      `${pts > 0 ? `+${pts}` : String(pts)}${perWord ? '/word' : ''}`;
+    const r = ch.rules;
+    const outcomeDetail =
+      `Successful: Challenger ${fmtDelta(r.invalidChallengerPts, r.invalidChallengerPerWord)} / ` +
+      `Challenged ${fmtDelta(r.invalidChallengedPts, r.invalidChallengedPerWord)} (move void, turn lost)` +
+      ` · Failed: Challenger ${fmtDelta(r.validChallengerPts, r.validChallengerPerWord)}` +
+      `${r.validChallengerBurn ? ' + Turn burn' : ''} / ` +
+      `Challenged ${fmtDelta(r.validChallengedPts, r.validChallengedPerWord)}`;
+    return `${STRINGS.lobby.rulesChallenge} · ${judgeLabel} · ${scopeLabel} · ${windowLabel} · ${outcomeDetail}`;
   }, [normalizedChallenge, sSum]);
 
   const hud = (
@@ -936,14 +1065,22 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
               <dt className="font-medium text-slate-500">{sSum.tileSetLabel}:</dt>
               <dd className="font-semibold text-slate-900">
                 <bdi>{game.settings.tileSet.name}</bdi>{' '}
-                <span className="font-normal text-slate-600">
-                  ({game.settings.tileSet.locale} · {game.settings.tileSet.direction.toUpperCase()})
+                <span className="font-normal text-slate-600 tabular-nums">
+                  ({game.settings.tileSet.locale} · {game.settings.tileSet.direction.toUpperCase()}{' '}
+                  · {tileSetTotals.tileCount} tiles · {tileSetTotals.totalPoints} pts ·{' '}
+                  {game.settings.tileSet.blanks}{' '}
+                  {game.settings.tileSet.blanks === 1 ? 'blank' : 'blanks'} · rack{' '}
+                  {game.settings.tileSet.rackSize} · bingo +{game.settings.tileSet.bingoBonus})
                 </span>
               </dd>
             </div>
             <div className="inline-flex flex-wrap items-baseline gap-1">
               <dt className="font-medium text-slate-500">{sSum.timerLabel}:</dt>
               <dd className="font-semibold text-slate-900 tabular-nums">{timerSummaryText}</dd>
+            </div>
+            <div className="inline-flex flex-wrap items-baseline gap-1">
+              <dt className="font-medium text-slate-500">{STRINGS.lobby.overtimeWarningLabel}:</dt>
+              <dd className="font-semibold text-slate-900">{overtimeWarningSummaryText}</dd>
             </div>
             <div className="inline-flex flex-wrap items-baseline gap-1">
               <dt className="font-medium text-slate-500">{sSum.scorelessLimitLabel}:</dt>
