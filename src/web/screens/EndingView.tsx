@@ -13,6 +13,12 @@ import {
   getPlayerRemainingSeconds,
   getOvertimeSeconds,
 } from '../../engine/timer.ts';
+import {
+  AdjustmentBar,
+  LeftoverTileGrid,
+  PlayerStatusBadges,
+  formatClockCompact,
+} from '../components/EndgamePrimitives.tsx';
 import {STRINGS} from '../strings.ts';
 
 interface EndingViewProps {
@@ -110,15 +116,15 @@ export const EndingView: React.FC<EndingViewProps> = ({
     game.forfeitedPlayerIds,
   );
 
-  function formatTime(seconds: number): string {
-    const total = Math.ceil(Math.max(0, seconds));
-    const minutes = Math.floor(total / 60);
-    const secs = total % 60;
-    return `${minutes}:${String(secs).padStart(2, '0')}`;
-  }
+  const maxScoreScale = Math.max(
+    1,
+    ...game.players.map((p) =>
+      Math.max(Math.abs(game.scores[p.id] ?? 0), Math.abs(preview.finalScores[p.id] ?? 0)),
+    ),
+  );
 
   return (
-    <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 flex flex-col gap-6">
+  <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 flex flex-col gap-6">
       {actionError && (
         <div
           role="alert"
@@ -237,82 +243,116 @@ export const EndingView: React.FC<EndingViewProps> = ({
             const isForfeited = (game.forfeitedPlayerIds ?? []).includes(p.id);
             const isAbandoned = (game.abandonedPlayerIds ?? []).includes(p.id);
 
+            const baseScore = game.scores[p.id] ?? 0;
+            const finalScore = preview.finalScores[p.id] ?? 0;
+            const netAdjustment = finalScore - baseScore;
+            const netLabel = netAdjustment > 0 ? `+${netAdjustment}` : `${netAdjustment}`;
+
             return (
               <div
                 key={p.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col gap-3"
+                className={`rounded-xl border p-4 flex flex-col gap-3 ${
+                  isForfeited
+                    ? 'border-rose-200 bg-rose-50/35'
+                    : isFinisher
+                      ? 'border-emerald-200 bg-emerald-50/25'
+                      : 'border-slate-200 bg-white'
+                }`}
               >
-                {/* Header: player + final score */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                {/* Header: player + status badges + net badge + projected final score */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span
                       className="w-3 h-3 rounded-xs shrink-0"
-                      style={{ backgroundColor: p.color }}
+                      style={{backgroundColor: p.color}}
                       aria-hidden="true"
                     />
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-slate-950">
                       <bdi>{p.name}</bdi>
                     </span>
-                    {isFinisher && (
-                      <span className="text-xs font-semibold text-emerald-800">· Finisher</span>
-                    )}
-                    {isForfeited ? (
-                      <span className="rounded border border-red-300 bg-red-50 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">
-                        {STRINGS.play.forfeitedBadge}
-                      </span>
-                    ) : (
-                      isAbandoned && (
-                        <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                          {STRINGS.play.abandonedBadge}
-                        </span>
-                      )
-                    )}
+                    <PlayerStatusBadges
+                      isFinisher={isFinisher}
+                      isForfeited={isForfeited}
+                      isAbandoned={isAbandoned}
+                    />
                   </div>
-                  <span className="font-mono tabular-nums text-lg font-bold text-red-800 shrink-0">
-                    {preview.finalScores[p.id] ?? 0} pts
-                  </span>
-                </div>
-
-                {/* Leftover tiles + leftover pts in the same row */}
-                <div className="flex items-start justify-between gap-3">
-                  <div
-                    dir={tileSet.direction}
-                    className="flex flex-wrap items-center gap-1.5 min-h-[36px] flex-1"
-                  >
-                    {syms.length === 0 ? (
-                      <span className="text-xs text-slate-400">No leftover tiles</span>
-                    ) : (
-                      syms.map((s, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          disabled={!canEditPlayer}
-                          onClick={() => onSetLeftovers(p.id, syms.filter((_, i) => i !== idx))}
-                          title={canEditPlayer ? 'Tap to remove' : undefined}
-                          className="min-h-[36px] min-w-[36px] px-2 rounded border border-amber-300 bg-[#FEF9E7] text-sm font-bold text-slate-900 cursor-pointer disabled:cursor-default"
-                        >
-                          {s}
-                        </button>
-                      ))
-                    )}
-                    {canEditPlayer && syms.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onSetLeftovers(p.id, syms.slice(0, -1))}
-                        aria-label={`Remove last leftover for ${p.name}`}
-                        className="min-h-[36px] px-2.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  <div className="flex items-center gap-2 shrink-0">
+                    {netAdjustment !== 0 && (
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 font-mono text-xs font-extrabold tabular-nums border ${
+                          netAdjustment > 0
+                            ? 'border-emerald-300 bg-emerald-100 text-emerald-900'
+                            : 'border-rose-300 bg-rose-100 text-rose-900'
+                        }`}
                       >
-                        <Delete className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
+                        {netLabel}
+                      </span>
+                    )}
+                    <span
+                      className={`font-mono tabular-nums text-lg font-extrabold ${
+                        finalScore < 0 ? 'text-rose-700' : 'text-slate-950'
+                      }`}
+                    >
+                      {finalScore} pts
+                    </span>
+                  </div>
+                </div>
+
+                {/* Leftover tiles (touch-editable when allowed, compact read-only grid otherwise) */}
+                {canEditPlayer ? (
+                  <div className="flex items-start justify-between gap-3">
+                    <div
+                      dir={tileSet.direction}
+                      className="flex flex-wrap items-center gap-1.5 min-h-[36px] flex-1"
+                    >
+                      {syms.length === 0 ? (
+                        <span className="text-xs text-slate-400">No leftover tiles</span>
+                      ) : (
+                        syms.map((s, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => onSetLeftovers(p.id, syms.filter((_, i) => i !== idx))}
+                            title="Tap to remove"
+                            className="min-h-[36px] min-w-[36px] px-2 rounded border border-amber-300 bg-[#FEF9E7] text-sm font-bold text-slate-900 cursor-pointer"
+                          >
+                            {s}
+                          </button>
+                        ))
+                      )}
+                      {syms.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onSetLeftovers(p.id, syms.slice(0, -1))}
+                          aria-label={`Remove last leftover for ${p.name}`}
+                          className="min-h-[36px] px-2.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <Delete className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+
+                    {leftoverDeduction > 0 && (
+                      <span className="font-mono tabular-nums text-sm font-bold text-rose-700 shrink-0 min-h-[36px] flex items-center">
+                        −{leftoverDeduction} pts
+                      </span>
                     )}
                   </div>
-
-                  {leftoverDeduction > 0 && (
-                    <span className="font-mono tabular-nums text-sm font-bold text-red-700 shrink-0 min-h-[36px] flex items-center">
-                      -{leftoverDeduction} pts
-                    </span>
-                  )}
-                </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <LeftoverTileGrid
+                      tiles={syms}
+                      dir={tileSet.direction}
+                      isFinisher={isFinisher}
+                      emptyLabel="No leftover tiles"
+                    />
+                    {leftoverDeduction > 0 && (
+                      <span className="font-mono tabular-nums text-sm font-bold text-rose-700 shrink-0">
+                        −{leftoverDeduction} pts
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Tile picker */}
                 {showPicker && (
@@ -340,35 +380,49 @@ export const EndingView: React.FC<EndingViewProps> = ({
                   </div>
                 )}
 
-                {/* Time + score breakdown */}
-                {(timer.mode !== 'none' || finisherBonus !== 0 || overtimePenalty !== 0) && (
-                  <div className="flex flex-col gap-1 pt-2 border-t border-slate-100 text-sm font-mono tabular-nums">
-                    {timer.mode !== 'none' && (
-                      <>
-                        <div className="flex justify-between text-slate-600">
-                          <span>Time left</span>
-                          <span className={remaining > 0 ? 'text-emerald-400' : ''}>{formatTime(remaining)}</span>
-                        </div>
-                        <div className="flex justify-between text-slate-600">
-                          <span>Overtime</span>
-                          <span className={overtime > 0 ? 'rounded shrink-0 px-1 bg-slate-900 text-red-400' : 'text-slate-300'}>{formatTime(overtime)}</span>
-                        </div>
-                      </>
+                {/* Ledger equation + live clock */}
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-slate-200/70 text-xs font-mono tabular-nums text-slate-700">
+                  <div className="flex flex-wrap items-center gap-x-1.5">
+                    <span>
+                      <span className="font-sans text-slate-500">
+                        {STRINGS.replay.breakdownColBase}
+                      </span>{' '}
+                      <strong className="text-slate-900">{baseScore}</strong>
+                    </span>
+                    {leftoverDeduction > 0 && (
+                      <span className="text-rose-700 font-semibold">−{leftoverDeduction}</span>
                     )}
-                    {finisherBonus !== 0 && (
-                      <div className="flex justify-between text-slate-600">
-                        <span>Finisher bonus</span>
-                        <span>+{finisherBonus}</span>
-                      </div>
+                    {finisherBonus > 0 && (
+                      <span className="text-emerald-800 font-semibold">+{finisherBonus}</span>
                     )}
-                    {overtimePenalty !== 0 && (
-                      <div className="flex justify-between text-red-700">
-                        <span>Overtime penalty</span>
-                        <span>-{overtimePenalty}</span>
-                      </div>
+                    {overtimePenalty > 0 && (
+                      <span className="text-rose-700 font-semibold">
+                        −{overtimePenalty} {STRINGS.replay.overtimeShortLabel}
+                      </span>
                     )}
+                    <span className="text-slate-400">→</span>
+                    <span className="font-extrabold text-slate-950">{finalScore}</span>
                   </div>
-                )}
+                  {timer.mode !== 'none' &&
+                    (overtime > 0 ? (
+                      <span className="text-xs font-semibold text-rose-700">
+                        {STRINGS.replay.overtimeShortLabel} -{formatClockCompact(overtime)}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        {formatClockCompact(Math.ceil(Math.max(0, remaining)))}{' '}
+                        {STRINGS.replay.timeLeftShort}
+                      </span>
+                    ))}
+                </div>
+
+                {/* Single stacked Base + Projected Adjustment bar */}
+                <AdjustmentBar
+                  baseScore={baseScore}
+                  finalScore={finalScore}
+                  netAdjustment={netAdjustment}
+                  maxScoreScale={maxScoreScale}
+                />
               </div>
             );
           })}

@@ -94,3 +94,43 @@
     animation: none;
   }
 }
+
+@keyframes challenge-draw {
+  from {
+    stroke-dashoffset: 140;
+    opacity: 0.2;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes challenge-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.animate-challenge-draw {
+  stroke-dasharray: 140;
+  stroke-dashoffset: 0;
+  animation: challenge-draw 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-challenge-pop {
+  animation: challenge-pop 280ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-challenge-draw,
+  .animate-challenge-pop {
+    animation: none;
+  }
+}
+

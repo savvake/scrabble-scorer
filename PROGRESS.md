@@ -7,6 +7,58 @@
 
 ## Session log
 
+### 2027-01-02 `GameSidePanel` Layering & `HostBubbles` Alignment Fix
+
+- Done:
+  - `src/web/screens/GameWorkspace.tsx`: lowered the top banner from `z-60` to `z-40` (when `!cursor`) so it sits below `z-50` workspace modals and `GameSidePanel`'s `z-60` drawer/backdrop and `z-70` menu button; updated end padding to `pe-12 sm:pe-14 lg:pe-14` after `lg:px-3.5` so desktop preserves room beside `HostBubbles`.
+  - `src/web/components/GameSidePanel.tsx`: matched `STRIP_BTN` sizing to `HostBubbles` (`h-9 w-9 sm:h-10 sm:w-10`) and aligned the toolbar wrapper at `end-1.5 top-1.5 lg:end-9 lg:top-5` when closed (tucked at `end-3 top-2.5` inside the drawer header when open).
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 235 tests) all passed.
+- Deviations: None.
+
+### 2027-01-02 Shared `FinalResultsCard` & `EndgamePrimitives` Unification
+
+- Done:
+  - `src/engine/replay.ts`: exported pure `buildMatchSummary(game)` (`ReplayMatchSummary`) reusing `buildFinalizationBreakdownForStep()` and `buildMatchStats()` so `ResultsView` shares the exact same engine math without building a full replay timeline (and cleanly reconstructs `baseScore`/`netAdjustment` for legacy games without `ENDGAME_ADJUSTMENTS`).
+  - `src/web/components/EndgamePrimitives.tsx`: extracted pure display primitives (`PlayerStatusBadges`, read-only `LeftoverTileGrid`, stacked `AdjustmentBar`, and `formatClockCompact`).
+  - `src/web/components/FinalResultsCard.tsx`: extracted the unified read-only Final Results report (with `headerAction`, `scrollable`, and `clockFormat` props, preserving player-colored proportional standings bars, Bingos card, per-player merged words, and bottom Match Activity strip).
+  - `src/web/screens/ReplayScreen.tsx`: replaced inline `renderFinalResultsCard()` and duplicated helpers with `<FinalResultsCard />` and `<EndgamePrimitives />`.
+  - `src/web/screens/ResultsView.tsx`: removed duplicated inline ranking/bestMove/wordList/time calculations and wrapped `<FinalResultsCard scrollable={false} clockFormat="detailed" />` inside a `lg:col-span-7` / `lg:col-span-5` layout beside `Board` and `MoveHistory` (preserving host actions, export/replay links, and exact `MM:SS time left` / `(-MM:SS) overtime` text).
+  - `src/web/screens/EndingView.tsx`: kept live editing/timers/challenge modals separate and aligned its card visual language with Replay's ledger using `<PlayerStatusBadges />`, `<AdjustmentBar />`, read-only `<LeftoverTileGrid />` when non-editable, equation row, and fixed semantic score/timer colors (replacing unconditional `text-red-800` scores and dark-style timer remnants).
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 235 tests) all passed.
+- Deviations: None.
+
+### 2027-01-01 ReplayScreen Detail Cards Polish (Adjustments & Final Results)
+
+- Done:
+  - `src/engine/replay.ts`: fixed `matchStats.bagRemaining` (previously always `0` because `foldEvents()` populates `game.bag`, not `game.bagTotal`) by reading `game.bag.length`, falling back to `game.bagTotal` or `getBagTotal(computeBagCounts(...))`; added `bingoMoves: ReplayMoveHighlight[]` to `ReplayMatchStats` capturing all non-undone, non-retracted bingos.
+  - `src/web/screens/ReplayScreen.tsx` & `src/web/strings.ts`:
+    - **Endgame Adjustments (`data-view="adjustments"`)**: merged the separate `Base`/`Final` bars into one stacked bar (`adj-bar-*`) with a grey base segment and emerald (gain) or rose (loss) tip; moved each player's gapless leftover tile grid (`adj-leftovers-*`) inline beside their name before the net adjustment badge and moved the frozen clock to the equation row.
+    - **Final Results (`data-view="results"`)**: added a dedicated scrollable **Bingos** card (`replay-bingos-card`) in Match Highlights listing every bingo (word, player, points, or `"No bingos played"`), dropped **Match Activity** (`replay-match-activity`) to a compact bottom strip, removed the standalone `replay-all-words` section, and merged each player's words (`replay-player-words-*`) directly into their Player Stats card.
+  - `tests/engine/replay.test.ts` & `tests/web/components.test.tsx`: added assertions for `bagRemaining` (auto `0`, legacy/off `96`), `bingoMoves`, `adj-leftovers-p4`, `adj-bar-p1`, `replay-bingos-card`, `replay-match-activity`, and `replay-player-words-p1` (verifying `replay-all-words` is removed).
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 235 tests) all passed.
+- Deviations: None.
+
+### 2027-01-01 ReplayScreen Distinct Endgame Adjustments Ledger & Final Results Report
+
+- Done:
+  - `src/engine/replay.ts`: added pure `buildMatchStats()` exporting `matchStats` (`ReplayMatchStats`, `ReplayPlayerStats`, `ReplayMoveHighlight`, `ReplayWordHighlight`, `ReplayAuditCounts`) on `ReplayTimeline` — computes best move, highest-scoring word, longest word, ordered `allWords`, per-player stats (moves, tiles, avg, best, bingos, passes, exchanges, skips, thinking time, challenge record/net pts/burned turns), and audit counts (score/time/move/rack edits, undos, pauses) while excluding undone and retracted moves.
+  - `src/web/screens/ReplayScreen.tsx` & `src/web/strings.ts`: split the shared breakdown card into two distinct scrollable views with pinned headers (`flex-1 min-h-0 overflow-y-auto overscroll-contain`):
+    - **`ENDGAME_ADJUSTMENTS` (`data-view="adjustments"`)**: Adjustment Ledger with match-wide leftover/bonus/OT/bag summary strip, per-player equation cards (`Base → −leftovers / +bonus / −OT → Adjusted`), before→after proportional shift bars, gapless leftover tile grids, and audit summary strip when edits/undos/pauses occurred.
+    - **`FINALIZE` (`data-view="results"`)**: Final Results Match Report with winner/tie hero banner (margin, duration, turns), ranked standings bars (plus legacy leftover chip if no prior `ENDGAME_ADJUSTMENTS` step exists), Match Highlights (Best Move, Top Word, Longest Word, Match Activity), per-player performance grid, and `dir`-aware Words Played chip list.
+    - Hid both `replay-standings` and `replay-event-banner` while either detail card is open (both return on **Peek Board**).
+  - `tests/engine/replay.test.ts` & `tests/web/components.test.tsx`: added `matchStats` unit test (including undone/retracted exclusion and audit counts), updated `REPLAY-1` final-step check, and expanded `REPLAY-3` to verify both distinct views, hidden scoreboard & banner (restored on **Peek Board**), best move, and words played.
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 235 tests) all passed.
+- Deviations: None.
+
+### 2027-01-01 ReplayScreen Scoreboard Refinements
+
+- Done:
+  - `src/web/screens/ReplayScreen.tsx`: converted per-player micro-racks into a gapless single-border grid (`gap-0`, logical `border-e last:border-e-0` for LTR/RTL); moved emerald card highlight to the current event actor (keeping it on the latest non-undone `MOVE`/`PASS`/`EXCHANGE`/`SKIP_TURN` player during `CHALLENGE_RAISED`/`CHALLENGE_RESOLVED` via `getCurrentActorId`, falling back to `challengedPlayerId`) and changed the next-turn dot to amber (`bg-amber-500`) with accessible `sr-only` labels; added a minimalist floating challenge arc + badge overlay (`replay-challenge-overlay`) from challenger to defender on `CHALLENGE_RAISED` / `CHALLENGE_RESOLVED` with no ring classes added to scoreboard cards; hid `replay-standings` while the Finalization Breakdown Card is displayed (restored when clicking **Peek Board**).
+  - `src/index.css` & `src/web/strings.ts`: added `challenge-draw` / `challenge-pop` animations with `prefers-reduced-motion: reduce` support and `currentTurnTag` / challenge overlay labels.
+  - `tests/web/components.test.tsx`: extended `REPLAY-3 Patch v1.8` to verify gapless grid racks, current-turn highlight vs amber next-turn dot, floating challenge overlay targeting challenger → defender while keeping the emerald highlight on the latest turn player (`p2`) with no card ring on challenger (`p3`), and hiding/showing the scoreboard with the breakdown card & Peek Board toggle.
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 234 tests) all passed.
+- Deviations: None.
+
 ### 2027-01-01 Join-with-Link Pre-Join Room Check (`JOIN-CHECK-1`)
 
 - Done:

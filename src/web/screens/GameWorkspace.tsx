@@ -937,7 +937,7 @@ export const GameWorkspace: React.FC<GameWorkspaceProps> = ({
   const hud = (
     <section
       aria-label="Turn, timer, and signed-in player details"
-      className={`relative shrink-0 flex items-center justify-between gap-2 min-h-11 py-1.5 shadow-sm pe-12 rounded-none border-x-0 border-t-0 border-b-2 px-3 sm:-mx-6 sm:-mt-3 sm:px-6 sm:pe-12 lg:mx-0 lg:mt-0 lg:rounded-xl lg:border-2 lg:px-3.5 ${bannerTone} ${cursor ? 'z-20' : 'z-60'}`}
+      className={`relative shrink-0 flex items-center justify-between gap-2 min-h-11 py-1.5 shadow-sm rounded-none border-x-0 border-t-0 border-b-2 px-3 pe-12 sm:-mx-6 sm:-mt-3 sm:px-6 sm:pe-14 lg:mx-0 lg:mt-0 lg:rounded-xl lg:border-2 lg:px-3.5 lg:pe-14 ${bannerTone} ${cursor ? 'z-20' : 'z-40'}`}
     >
       <div className="min-w-0 flex flex-1 items-center gap-2 text-xs text-slate-700">
         <span className="inline-flex min-w-0 items-center gap-1.5">

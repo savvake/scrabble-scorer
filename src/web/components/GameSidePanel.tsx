@@ -16,7 +16,8 @@ import {STRINGS} from '../strings.ts';
 import {useAppStore} from '../store/appStore.ts';
 import {ConfirmDialog} from './ConfirmDialog.tsx';
 
-const STRIP_BTN = 'flex h-9 w-9 items-center justify-center rounded-xl transition-colors cursor-pointer';
+const STRIP_BTN =
+  'flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl transition-colors cursor-pointer';
 const STRIP_IDLE = 'text-slate-700 hover:bg-slate-900/10';
 const STRIP_ON = 'bg-emerald-800 text-white hover:bg-emerald-700 shadow-xs';
 
@@ -95,7 +96,13 @@ export const GameSidePanel: React.FC = () => {
     <>
       {inRouter && <RouterSafeHooks onRouteState={handleRouteState} />}
 
-      <div role="toolbar" aria-label="Game controls" className="fixed end-1.5 top-1 z-70">
+      <div
+        role="toolbar"
+        aria-label="Game controls"
+        className={`fixed z-70 ${
+          panelOpen ? 'end-3 top-2.5' : 'end-1.5 top-1.5 lg:end-9 lg:top-5'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setPanelOpen(!panelOpen)}

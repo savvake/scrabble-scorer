@@ -4795,7 +4795,8 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
 
     // Last & First transport buttons + scrubber
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.lastStep}));
-    expect(banner()).toHaveTextContent('Final');
+    expect(screen.getByTestId('replay-finalization-card')).toHaveAttribute('data-view', 'results');
+    expect(screen.queryByTestId('replay-event-banner')).not.toBeInTheDocument();
     expect(screen.getByText(STRINGS.replay.stepCounter(7, 7))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.prevStep}));
@@ -5162,9 +5163,14 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
       </MemoryRouter>,
     );
 
-    // Step 0 (START): Scoreboard renders micro-racks for all 4 players in auto mode
-    expect(screen.getByTestId('replay-rack-p1')).toHaveTextContent('HELLOAA');
+    // Step 0 (START): Scoreboard renders gapless grid micro-racks for all 4 players in auto mode
+    const p1Rack = screen.getByTestId('replay-rack-p1');
+    expect(p1Rack).toHaveTextContent('HELLOAA');
+    expect(p1Rack.className).toContain('gap-0');
     expect(screen.getByTestId('replay-rack-p2')).toHaveTextContent('QZABCDE');
+
+    // Step 0 (START): No actor yet, so starting player p1 gets the amber next-turn dot
+    expect(screen.getByTestId('replay-next-dot-p1')).toHaveClass('bg-amber-500');
 
     // Static time log in banner does not tick forward over time
     const timeLogEl = () => screen.getByTestId('replay-banner-timelog');
@@ -5175,40 +5181,83 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     expect(timeLogEl()).toHaveTextContent('@0:00');
     vi.useRealTimers();
 
-    // Step 1 (MOVE HELLO): 12s turn + 4:48 bank displayed statically + updated rack
+    // Step 1 (MOVE HELLO by p1): p1 is highlighted as current turn; p2 has the amber next-turn dot
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
     expect(timeLogEl()).toHaveTextContent('@0:12');
     expect(timeLogEl()).toHaveTextContent('Turn 0:12');
     expect(timeLogEl()).toHaveTextContent('4:48');
     expect(screen.getByTestId('replay-rack-p1')).toHaveTextContent('AAVWY');
+    const standingsStep1 = screen.getByTestId('replay-standings');
+    expect(standingsStep1.querySelector('[data-player-id="p1"]')).toHaveAttribute(
+      'data-current-turn',
+      'true',
+    );
+    expect(standingsStep1.querySelector('[data-player-id="p2"]')).not.toHaveAttribute(
+      'data-current-turn',
+    );
+    expect(screen.getByTestId('replay-next-dot-p2')).toHaveClass('bg-amber-500');
+    expect(screen.queryByTestId('replay-next-dot-p1')).not.toBeInTheDocument();
 
-    // Step 3 (CHALLENGE_RESOLVED): Who/What/How clarity visible in banner
+    // Step 3 (CHALLENGE_RESOLVED: p3 vs p2): Who/What/How clarity in banner + floating challenge overlay + no card rings
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.nextStep}));
     expect(screen.getByTestId('replay-event-banner')).toHaveTextContent('Auto-judged by dictionary');
+    const chalOverlay = screen.getByTestId('replay-challenge-overlay');
+    expect(chalOverlay).toHaveAttribute('data-challenger-id', 'p3');
+    expect(chalOverlay).toHaveAttribute('data-defender-id', 'p2');
+    const standingsChal = screen.getByTestId('replay-standings');
+    expect(standingsChal.querySelector('[data-player-id="p2"]')).toHaveAttribute(
+      'data-current-turn',
+      'true',
+    );
+    expect(standingsChal.querySelector('[data-player-id="p3"]')).not.toHaveAttribute(
+      'data-current-turn',
+    );
+    expect(standingsChal.querySelector('[data-player-id="p3"]')?.className).not.toMatch(/ring-/);
 
-    // Jump to Last step (FINALIZE): Finalization Breakdown Card renders for all 4 players
+    // Jump to Last step (FINALIZE): Final Results report renders (distinct from adjustments) and hides scoreboard + event banner
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.lastStep}));
-    const breakdownCard = screen.getByTestId('replay-finalization-card');
-    expect(breakdownCard).toBeInTheDocument();
-    expect(within(breakdownCard).getByTestId('finalization-row-p1')).toBeInTheDocument();
-    expect(within(breakdownCard).getByTestId('finalization-row-p4')).toBeInTheDocument();
+    const resultsCard = screen.getByTestId('replay-finalization-card');
+    expect(resultsCard).toHaveAttribute('data-view', 'results');
+    expect(screen.queryByTestId('replay-standings')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('replay-event-banner')).not.toBeInTheDocument();
+    expect(within(resultsCard).getByTestId('finalization-row-p1')).toBeInTheDocument();
+    expect(within(resultsCard).getByTestId('finalization-row-p4')).toBeInTheDocument();
+    expect(within(resultsCard).getByText(STRINGS.replay.bestMoveLabel)).toBeInTheDocument();
+    expect(within(resultsCard).getByTestId('replay-bingos-card')).toBeInTheDocument();
+    expect(within(resultsCard).getByTestId('replay-match-activity')).toBeInTheDocument();
+    expect(within(resultsCard).getByTestId('replay-player-words-p1')).toHaveTextContent('HELLO');
+    expect(within(resultsCard).queryByTestId('replay-all-words')).not.toBeInTheDocument();
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
 
-    // Peek Board toggle shows board and View Breakdown restores breakdown card
+    // Peek Board toggle restores board + scoreboard + event banner, and View Breakdown hides them again
     fireEvent.click(screen.getByTestId('replay-peek-board-btn'));
     expect(screen.queryByTestId('replay-finalization-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('replay-standings')).toBeInTheDocument();
+    expect(screen.getByTestId('replay-event-banner')).toBeInTheDocument();
     expect(screen.getByRole('grid')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('replay-view-breakdown-btn'));
-    expect(screen.getByTestId('replay-finalization-card')).toBeInTheDocument();
+    expect(screen.getByTestId('replay-finalization-card')).toHaveAttribute('data-view', 'results');
+    expect(screen.queryByTestId('replay-standings')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('replay-event-banner')).not.toBeInTheDocument();
 
-    // Navigating away from finalization resets peek cleanly when returning
+    // Step back to ENDGAME_ADJUSTMENTS: renders the distinct Adjustment Ledger view and hides scoreboard + banner
     fireEvent.click(screen.getByTestId('replay-peek-board-btn'));
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.prevStep})); // ENDGAME_ADJUSTMENTS
-    expect(screen.getByTestId('replay-finalization-card')).toBeInTheDocument();
+    const adjCard = screen.getByTestId('replay-finalization-card');
+    expect(adjCard).toHaveAttribute('data-view', 'adjustments');
+    expect(within(adjCard).getByText(STRINGS.replay.summaryLeftovers)).toBeInTheDocument();
+    expect(within(adjCard).getByTestId('adj-leftovers-p4')).toBeInTheDocument();
+    expect(within(adjCard).getByTestId('adj-bar-p1')).toBeInTheDocument();
+    expect(screen.queryByTestId('replay-standings')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('replay-event-banner')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.firstStep}));
+    expect(screen.getByTestId('replay-standings')).toBeInTheDocument();
+    expect(screen.getByTestId('replay-event-banner')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: STRINGS.replay.lastStep}));
-    expect(screen.getByTestId('replay-finalization-card')).toBeInTheDocument();
+    expect(screen.getByTestId('replay-finalization-card')).toHaveAttribute('data-view', 'results');
+    expect(screen.queryByTestId('replay-standings')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('replay-event-banner')).not.toBeInTheDocument();
     unmount();
 
     // Off mode: mid-game omits scoreboard micro-racks

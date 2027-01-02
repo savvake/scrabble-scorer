@@ -9,7 +9,9 @@ import type {
 import {sumLeftoverPoints} from './endgame.ts';
 import {foldEvents} from './reducer.ts';
 import {
+  computeBagCounts,
   effectiveTrackTiles,
+  getBagTotal,
   getDistributionMode,
   stripBagSecretsFromGame,
 } from './rack.ts';
@@ -105,9 +107,81 @@ export interface ReplayStep {
   finalizationBreakdown?: ReplayFinalizationRow[];
 }
 
+export interface ReplayWordHighlight {
+  text: string;
+  score: number;
+  length: number;
+  playerId: PlayerId;
+  moveSeq: number;
+}
+
+export interface ReplayMoveHighlight {
+  seq: number;
+  playerId: PlayerId;
+  score: number;
+  words: string[];
+  tileCount: number;
+  bingo: boolean;
+  elapsedSeconds: number;
+}
+
+export interface ReplayPlayerStats {
+  playerId: PlayerId;
+  movesPlayed: number;
+  tilesPlaced: number;
+  movePoints: number;
+  avgMoveScore: number;
+  bestMoveScore: number;
+  bingos: number;
+  passes: number;
+  exchanges: number;
+  tilesExchanged: number;
+  skips: number;
+  totalTurnSeconds: number;
+  avgTurnSeconds: number;
+  challengesRaised: number;
+  challengesWon: number;
+  challengesLost: number;
+  challengeNetPoints: number;
+  turnsBurned: number;
+}
+
+export interface ReplayAuditCounts {
+  scoreAdjustments: number;
+  timeAdjustments: number;
+  moveEdits: number;
+  hostRackEdits: number;
+  undos: number;
+  pauses: number;
+}
+
+export interface ReplayMatchStats {
+  durationSeconds: number;
+  totalTurns: number;
+  bagRemaining: number;
+  endingType: 'out_of_tiles' | 'early_ending' | 'none';
+  finisherId?: PlayerId;
+  effectiveMoves: number;
+  totalWordsPlayed: number;
+  totalBingos: number;
+  totalPasses: number;
+  totalExchanges: number;
+  totalChallenges: number;
+  challengesWon: number;
+  challengesLost: number;
+  bestMove: ReplayMoveHighlight | null;
+  bingoMoves: ReplayMoveHighlight[];
+  highestWord: ReplayWordHighlight | null;
+  longestWord: ReplayWordHighlight | null;
+  allWords: ReplayWordHighlight[];
+  playerStats: Record<PlayerId, ReplayPlayerStats>;
+  audit: ReplayAuditCounts;
+}
+
 export interface ReplayTimeline {
   game: GameState;
   steps: ReplayStep[];
+  matchStats: ReplayMatchStats;
 }
 
 const VALID_EVENT_TYPES = new Set<GameEvent['type']>([
@@ -1080,8 +1154,300 @@ export function buildReplayTimeline(gameOrEvents: GameState | GameEvent[]): Repl
     prevStepGame = stepGame;
   }
 
+  const matchStats = buildMatchStats(resolvedFullGame, events, finalUndoneSet, finalRetractedSet);
+
   return {
     game: isFinishedGame ? resolvedFullGame : stripBagSecretsFromGame(resolvedFullGame),
     steps,
+    matchStats,
+  };
+}
+
+export interface ReplayMatchSummary {
+  rows: ReplayFinalizationRow[];
+  matchStats: ReplayMatchStats;
+  hasPriorAdjustments: boolean;
+}
+
+export function buildMatchSummary(game: GameState): ReplayMatchSummary {
+  const events = game.events;
+  const finalUndoneSet = new Set(game.undoneSeqs);
+  const finalRetractedSet = new Set(game.retractedMoveSeqs ?? []);
+
+  let lastEndgameAdjustments: Extract<GameEvent, {type: 'ENDGAME_ADJUSTMENTS'}> | null = null;
+  let lastFinalize: Extract<GameEvent, {type: 'FINALIZE'}> | null = null;
+  let hasPriorAdjustments = false;
+
+  for (const ev of events) {
+    if (ev.type === 'CANCEL_ENDING' || (ev.type === 'CHALLENGE_RESOLVED' && ev.succeeded)) {
+      lastEndgameAdjustments = null;
+    } else if (ev.type === 'ENDGAME_ADJUSTMENTS') {
+      lastEndgameAdjustments = ev;
+      hasPriorAdjustments = true;
+    } else if (ev.type === 'FINALIZE') {
+      lastFinalize = ev;
+    }
+  }
+
+  const targetEv = lastFinalize ?? lastEndgameAdjustments;
+  const rows = targetEv
+    ? (buildFinalizationBreakdownForStep(targetEv, game, null, lastEndgameAdjustments) ?? []).map(
+        (row) => {
+          if (lastEndgameAdjustments) return row;
+          const reconstructedBase =
+            row.finalScore + row.leftoverDeduction - row.finisherBonus + row.overtimePenalty;
+          return {
+            ...row,
+            baseScore: reconstructedBase,
+            netAdjustment: row.finalScore - reconstructedBase,
+          };
+        },
+      )
+    : [];
+
+  const matchStats = buildMatchStats(game, events, finalUndoneSet, finalRetractedSet);
+  return {rows, matchStats, hasPriorAdjustments};
+}
+
+function buildMatchStats(
+  game: GameState,
+  events: GameEvent[],
+  undoneSet: Set<number>,
+  retractedSet: Set<number>,
+): ReplayMatchStats {
+  const startAtMs = events[0]?.atMs ?? 0;
+  const endAtMs = events[events.length - 1]?.atMs ?? startAtMs;
+  const durationSeconds = Math.max(0, Math.round((endAtMs - startAtMs) / 1000));
+
+  const playerStats: Record<PlayerId, ReplayPlayerStats> = {};
+  for (const p of game.players) {
+    playerStats[p.id] = {
+      playerId: p.id,
+      movesPlayed: 0,
+      tilesPlaced: 0,
+      movePoints: 0,
+      avgMoveScore: 0,
+      bestMoveScore: 0,
+      bingos: 0,
+      passes: 0,
+      exchanges: 0,
+      tilesExchanged: 0,
+      skips: 0,
+      totalTurnSeconds: 0,
+      avgTurnSeconds: 0,
+      challengesRaised: 0,
+      challengesWon: 0,
+      challengesLost: 0,
+      challengeNetPoints: 0,
+      turnsBurned: 0,
+    };
+  }
+
+  const audit: ReplayAuditCounts = {
+    scoreAdjustments: 0,
+    timeAdjustments: 0,
+    moveEdits: 0,
+    hostRackEdits: 0,
+    undos: 0,
+    pauses: 0,
+  };
+
+  let bestMove: ReplayMoveHighlight | null = null;
+  const bingoMoves: ReplayMoveHighlight[] = [];
+  let highestWord: ReplayWordHighlight | null = null;
+  let longestWord: ReplayWordHighlight | null = null;
+  const allWords: ReplayWordHighlight[] = [];
+  let effectiveMoves = 0;
+  let totalBingos = 0;
+  let totalPasses = 0;
+  let totalExchanges = 0;
+  let totalChallenges = 0;
+  let challengesWon = 0;
+  let challengesLost = 0;
+
+  for (const ev of events) {
+    if (ev.type === 'UNDO') {
+      audit.undos += 1;
+      continue;
+    }
+    if (ev.type === 'PAUSE') {
+      audit.pauses += 1;
+      continue;
+    }
+    if (ev.type === 'ADJUST_TIME') {
+      audit.timeAdjustments += 1;
+      continue;
+    }
+    if (ev.type === 'ADJUST_MOVE') {
+      audit.moveEdits += 1;
+      continue;
+    }
+    if (ev.type === 'HOST_SET_RACK' && !undoneSet.has(ev.seq)) {
+      audit.hostRackEdits += 1;
+      continue;
+    }
+    if (ev.type === 'ADJUST' && !undoneSet.has(ev.seq)) {
+      audit.scoreAdjustments += 1;
+      continue;
+    }
+
+    if (undoneSet.has(ev.seq)) continue;
+
+    if (ev.type === 'MOVE') {
+      if (retractedSet.has(ev.seq)) continue;
+      const ps = playerStats[ev.playerId];
+      if (ps) {
+        ps.movesPlayed += 1;
+        ps.tilesPlaced += ev.tiles.length;
+        ps.movePoints += ev.score;
+        ps.totalTurnSeconds += Math.max(0, ev.elapsedSeconds);
+        if (ev.bingo) ps.bingos += 1;
+        if (ev.score > ps.bestMoveScore) ps.bestMoveScore = ev.score;
+      }
+      effectiveMoves += 1;
+      if (ev.bingo) {
+        totalBingos += 1;
+        bingoMoves.push({
+          seq: ev.seq,
+          playerId: ev.playerId,
+          score: ev.score,
+          words: ev.words.map((w) => w.text),
+          tileCount: ev.tiles.length,
+          bingo: true,
+          elapsedSeconds: Math.max(0, Math.round(ev.elapsedSeconds)),
+        });
+      }
+
+      if (ev.words.length > 0 && (!bestMove || ev.score > bestMove.score)) {
+        bestMove = {
+          seq: ev.seq,
+          playerId: ev.playerId,
+          score: ev.score,
+          words: ev.words.map((w) => w.text),
+          tileCount: ev.tiles.length,
+          bingo: ev.bingo,
+          elapsedSeconds: Math.max(0, Math.round(ev.elapsedSeconds)),
+        };
+      }
+
+      for (const w of ev.words) {
+        const entry: ReplayWordHighlight = {
+          text: w.text,
+          score: w.score,
+          length: Array.from(w.text).length,
+          playerId: ev.playerId,
+          moveSeq: ev.seq,
+        };
+        allWords.push(entry);
+        if (!highestWord || entry.score > highestWord.score) {
+          highestWord = entry;
+        }
+        if (
+          !longestWord ||
+          entry.length > longestWord.length ||
+          (entry.length === longestWord.length && entry.score > longestWord.score)
+        ) {
+          longestWord = entry;
+        }
+      }
+      continue;
+    }
+
+    if (ev.type === 'PASS') {
+      totalPasses += 1;
+      const ps = playerStats[ev.playerId];
+      if (ps) {
+        ps.passes += 1;
+        ps.totalTurnSeconds += Math.max(0, ev.elapsedSeconds);
+      }
+      continue;
+    }
+
+    if (ev.type === 'EXCHANGE') {
+      totalExchanges += 1;
+      const ps = playerStats[ev.playerId];
+      const count = ev.tileCount ?? ev.symbols?.length ?? 0;
+      if (ps) {
+        ps.exchanges += 1;
+        ps.tilesExchanged += count;
+        ps.totalTurnSeconds += Math.max(0, ev.elapsedSeconds);
+      }
+      continue;
+    }
+
+    if (ev.type === 'SKIP_TURN') {
+      const ps = playerStats[ev.playerId];
+      if (ps) {
+        ps.skips += 1;
+        ps.totalTurnSeconds += Math.max(0, ev.elapsedSeconds);
+      }
+      continue;
+    }
+
+    if (ev.type === 'CHALLENGE_RESOLVED') {
+      totalChallenges += 1;
+      if (ev.succeeded) challengesWon += 1;
+      else challengesLost += 1;
+
+      const challenger = playerStats[ev.challengerId];
+      if (challenger) {
+        challenger.challengesRaised += 1;
+        challenger.challengeNetPoints += ev.challengerDelta;
+        if (ev.succeeded) challenger.challengesWon += 1;
+        else challenger.challengesLost += 1;
+        if (ev.challengerTurnBurned) challenger.turnsBurned += 1;
+      }
+      const defender = playerStats[ev.challengedPlayerId];
+      if (defender) {
+        defender.challengeNetPoints += ev.challengedDelta;
+      }
+    }
+  }
+
+  for (const ps of Object.values(playerStats)) {
+    ps.avgMoveScore = ps.movesPlayed > 0 ? Math.round((ps.movePoints / ps.movesPlayed) * 10) / 10 : 0;
+    const timedActions = ps.movesPlayed + ps.passes + ps.exchanges + ps.skips;
+    ps.avgTurnSeconds = timedActions > 0 ? Math.round(ps.totalTurnSeconds / timedActions) : 0;
+  }
+
+  const endingType: ReplayMatchStats['endingType'] = game.ending
+    ? game.ending.finisherId
+      ? 'out_of_tiles'
+      : 'early_ending'
+    : 'none';
+
+  const bagRemaining = Array.isArray(game.bag)
+    ? game.bag.length
+    : typeof game.bagTotal === 'number'
+      ? game.bagTotal
+      : getBagTotal(
+          computeBagCounts(
+            game.settings.tileSet,
+            game.board,
+            game.racks ?? game.ending?.leftovers ?? {},
+          ),
+        );
+
+  return {
+    durationSeconds,
+    totalTurns: game.turnNumber,
+    bagRemaining,
+    endingType,
+    ...(game.ending?.finisherId ? {finisherId: game.ending.finisherId} : {}),
+    effectiveMoves,
+    totalWordsPlayed: allWords.length,
+    totalBingos,
+    totalPasses,
+    totalExchanges,
+    totalChallenges,
+    challengesWon,
+    challengesLost,
+    bestMove,
+    bingoMoves,
+    highestWord,
+    longestWord,
+    allWords,
+    playerStats,
+    audit,
   };
 }

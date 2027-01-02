@@ -409,6 +409,8 @@ describe('Engine replay timeline & parser', () => {
     expect(p4Row.isForfeited).toBe(true);
     expect(p4Row.rank).toBe(4);
     expect(p4Row.leftoverTiles).toEqual(['K', 'J', 'X', 'M', 'P', 'F', 'G']);
+    expect(timeline.matchStats.bagRemaining).toBe(0);
+    expect(timeline.matchStats.bingoMoves).toEqual([]);
   });
 
   it('Patch v1.8: omits mid-game racksSnapshot in off mode and reconstructs finalizationBreakdown on legacy pre-adjustments FINALIZE', () => {
@@ -465,5 +467,132 @@ describe('Engine replay timeline & parser', () => {
         isFinisher: false,
       }),
     ]);
+    // English 100-tile set minus 3 board tiles (CAT) minus 1 leftover (Q)
+    expect(timeline.matchStats.bagRemaining).toBe(96);
+  });
+
+  it('computes matchStats highlights, allWords, per-player stats, and audit counts while excluding undone and retracted moves', () => {
+    const startEv = createStartEvent(SETTINGS, PLAYERS, 0, 1000);
+    const events: GameEvent[] = [
+      startEv,
+      // Move 2: Alice plays HI (10 pts)
+      {
+        seq: 2,
+        atMs: 6000,
+        type: 'MOVE',
+        playerId: 'p1',
+        tiles: [
+          {r: 7, c: 7, symbol: 'H', blank: false},
+          {r: 7, c: 8, symbol: 'I', blank: false},
+        ],
+        words: [{text: 'HI', cells: [{r: 7, c: 7}, {r: 7, c: 8}], score: 10}],
+        score: 10,
+        bingo: false,
+        elapsedSeconds: 5,
+        byMemberId: 'm1',
+      },
+      // Move 3: Bob plays BADWORD (99 pts) -> later retracted by challenge
+      {
+        seq: 3,
+        atMs: 12000,
+        type: 'MOVE',
+        playerId: 'p2',
+        tiles: [{r: 8, c: 7, symbol: 'Z', blank: false}],
+        words: [{text: 'BADWORD', cells: [{r: 8, c: 7}], score: 99}],
+        score: 99,
+        bingo: false,
+        elapsedSeconds: 6,
+        byMemberId: 'm2',
+      },
+      {
+        seq: 4,
+        atMs: 15000,
+        type: 'CHALLENGE_RESOLVED',
+        targetSeq: 3,
+        challengerId: 'p1',
+        challengedPlayerId: 'p2',
+        mode: 'dictionary',
+        succeeded: true,
+        challengerDelta: 10,
+        challengedDelta: -99,
+        challengerTurnBurned: false,
+        byMemberId: 'm1',
+      },
+      // Move 5: Bob plays QUARTZ (70 pts bingo) in 20s
+      {
+        seq: 5,
+        atMs: 35000,
+        type: 'MOVE',
+        playerId: 'p2',
+        tiles: [
+          {r: 6, c: 7, symbol: 'Q', blank: false},
+          {r: 5, c: 7, symbol: 'U', blank: false},
+          {r: 4, c: 7, symbol: 'A', blank: false},
+          {r: 3, c: 7, symbol: 'R', blank: false},
+          {r: 2, c: 7, symbol: 'T', blank: false},
+          {r: 1, c: 7, symbol: 'Z', blank: false},
+          {r: 0, c: 7, symbol: 'S', blank: false},
+        ],
+        words: [{text: 'QUARTZ', cells: [{r: 6, c: 7}], score: 70}],
+        score: 70,
+        bingo: true,
+        elapsedSeconds: 20,
+        byMemberId: 'm2',
+      },
+      // Pass + Undo (audit count) + Pause
+      {seq: 6, atMs: 40000, type: 'PASS', playerId: 'p1', elapsedSeconds: 5, byMemberId: 'm1'},
+      {seq: 7, atMs: 41000, type: 'UNDO', targetSeq: 6, byMemberId: 'm1'},
+      {seq: 8, atMs: 42000, type: 'PAUSE', byMemberId: 'm1'},
+      {seq: 9, atMs: 43000, type: 'RESUME', byMemberId: 'm1'},
+      {seq: 10, atMs: 44000, type: 'ADJUST', playerId: 'p1', delta: 5, reason: 'Bonus', byMemberId: 'm1'},
+    ];
+
+    const timeline = buildReplayTimeline(events);
+    const {matchStats} = timeline;
+
+    expect(matchStats.effectiveMoves).toBe(2);
+    expect(matchStats.totalBingos).toBe(1);
+    expect(matchStats.totalPasses).toBe(0); // seq 6 was undone
+    expect(matchStats.totalChallenges).toBe(1);
+    expect(matchStats.challengesWon).toBe(1);
+    expect(matchStats.challengesLost).toBe(0);
+    expect(matchStats.bestMove).toMatchObject({
+      seq: 5,
+      playerId: 'p2',
+      score: 70,
+      words: ['QUARTZ'],
+      bingo: true,
+      elapsedSeconds: 20,
+    });
+    expect(matchStats.bingoMoves).toEqual([
+      expect.objectContaining({
+        seq: 5,
+        playerId: 'p2',
+        score: 70,
+        words: ['QUARTZ'],
+        bingo: true,
+        elapsedSeconds: 20,
+      }),
+    ]);
+    expect(matchStats.highestWord).toMatchObject({text: 'QUARTZ', score: 70, playerId: 'p2'});
+    expect(matchStats.longestWord).toMatchObject({text: 'QUARTZ', length: 6, playerId: 'p2'});
+    expect(matchStats.allWords.map((w) => w.text)).toEqual(['HI', 'QUARTZ']);
+    expect(matchStats.playerStats.p1).toMatchObject({
+      movesPlayed: 1,
+      challengesRaised: 1,
+      challengesWon: 1,
+      challengeNetPoints: 10,
+    });
+    expect(matchStats.playerStats.p2).toMatchObject({
+      movesPlayed: 1,
+      bingos: 1,
+      challengeNetPoints: -99,
+      avgMoveScore: 70,
+    });
+    expect(matchStats.audit).toMatchObject({
+      scoreAdjustments: 1,
+      undos: 1,
+      pauses: 1,
+    });
   });
 });
