@@ -38,3 +38,15 @@ export interface JoinRoomAckData {
   sessionToken: string;
   memberId: MemberId;
 }
+
+export interface RoomPublicInfo {
+  code: string;
+  phase: 'lobby' | 'in_progress' | 'paused' | 'ending' | 'finished';
+  playerCount: number;
+  maxPlayers: number;
+  spectatorCount: number;
+  maxSpectators: number;
+  canJoinAsPlayer: boolean;
+  canJoinAsSpectator: boolean;
+}
+

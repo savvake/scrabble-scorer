@@ -2228,4 +2228,74 @@ describe('SPEC 3 & 9 Protocol, Permissions, Reconnect & Rate Limits', () => {
       await emitIntent(carolSock, {type: 'RESUME_SESSION', code, sessionToken: aliceToken}),
     ).toMatchObject({ok: false, code: 'ROOM_NOT_FOUND'});
   });
+
+  it('GET /api/rooms/:code returns public room status without leaking private fields and 404s when missing or malformed', async () => {
+    const {url} = await startTestServer();
+
+    // Missing and malformed room codes return 404
+    const missingRes = await fetch(`${url}/api/rooms/ZZZZZ`);
+    expect(missingRes.status).toBe(404);
+    expect(missingRes.headers.get('cache-control')).toBe('no-store');
+
+    const badRes = await fetch(`${url}/api/rooms/${encodeURIComponent('bad!code')}`);
+    expect(badRes.status).toBe(404);
+
+    // Create room with host Alice (playing) and join Bob (playing)
+    const hostSock = await connectClient(url);
+    const bobSock = await connectClient(url);
+    const createRes = await emitIntent<{roomCode: string; sessionToken: string}>(hostSock, {
+      type: 'CREATE_ROOM',
+      name: 'SecretHostName',
+      playing: true,
+    });
+    if (!createRes.ok) throw new Error(createRes.message);
+    const code = createRes.data!.roomCode;
+    const hostToken = createRes.data!.sessionToken;
+
+    // Lobby lookup (lowercase code accepted) returns strictly public metadata
+    const lobbyRes = await fetch(`${url}/api/rooms/${code.toLowerCase()}`);
+    expect(lobbyRes.status).toBe(200);
+    expect(lobbyRes.headers.get('cache-control')).toBe('no-store');
+    const lobbyBody = (await lobbyRes.json()) as Record<string, unknown>;
+    expect(lobbyBody).toEqual({
+      code,
+      phase: 'lobby',
+      playerCount: 1,
+      maxPlayers: 4,
+      spectatorCount: 0,
+      maxSpectators: 20,
+      canJoinAsPlayer: true,
+      canJoinAsSpectator: true,
+    });
+    const rawLobbyText = JSON.stringify(lobbyBody);
+    expect(rawLobbyText).not.toContain('SecretHostName');
+    expect(rawLobbyText).not.toContain(hostToken);
+
+    // Start game with 2 players -> phase becomes in_progress, canJoinAsPlayer is false
+    expect(
+      await emitIntent(bobSock, {type: 'JOIN_ROOM', code, name: 'Bob', role: 'player'}),
+    ).toMatchObject({ok: true});
+    const started = waitForState(hostSock, (s) => s.game?.status === 'in_progress');
+    expect(await emitIntent(hostSock, {type: 'START_GAME'})).toMatchObject({ok: true});
+    await started;
+
+    const liveRes = await fetch(`${url}/api/rooms/${code}`);
+    expect(liveRes.status).toBe(200);
+    expect(await liveRes.json()).toEqual({
+      code,
+      phase: 'in_progress',
+      playerCount: 2,
+      maxPlayers: 4,
+      spectatorCount: 0,
+      maxSpectators: 20,
+      canJoinAsPlayer: false,
+      canJoinAsSpectator: true,
+    });
+
+    // Both leave -> room deleted -> 404 again
+    expect(await emitIntent(bobSock, {type: 'LEAVE_ROOM'})).toMatchObject({ok: true});
+    expect(await emitIntent(hostSock, {type: 'LEAVE_ROOM'})).toMatchObject({ok: true});
+    const goneRes = await fetch(`${url}/api/rooms/${code}`);
+    expect(goneRes.status).toBe(404);
+  });
 });

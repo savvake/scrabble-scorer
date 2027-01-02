@@ -7,6 +7,7 @@ import type {Server as SocketIOServer} from 'socket.io';
 import {openDatabase} from './db.ts';
 import {createDictionariesRouter, DictionaryService} from './dictionaries.ts';
 import {RoomManager} from './rooms.ts';
+import {SlidingWindowLimiter} from './rateLimit.ts';
 import {attachSocketServer} from './socket.ts';
 import {createTileSetsRouter, TileSetService} from './tilesets.ts';
 
@@ -79,6 +80,25 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
 
   app.get('/api/health', (_req, res) => {
     res.json({ok: true, nowMs: Date.now()});
+  });
+
+  const roomLookupLimiter = new SlidingWindowLimiter();
+  app.get('/api/rooms/:code', (req, res) => {
+    if (!options.skipRateLimit) {
+      const ip = req.ip || req.socket.remoteAddress || 'unknown';
+      if (!roomLookupLimiter.check(`room-lookup:${ip}`, 60, 60_000)) {
+        res.status(429).json({error: 'Too many room lookups. Please wait a moment.'});
+        return;
+      }
+    }
+    res.set('Cache-Control', 'no-store');
+    const rawCode = typeof req.params.code === 'string' ? req.params.code : '';
+    const info = roomManager.getRoomPublicInfo(rawCode);
+    if (!info) {
+      res.status(404).json({error: 'Room not found.'});
+      return;
+    }
+    res.json(info);
   });
 
   app.use(

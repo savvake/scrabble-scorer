@@ -45,7 +45,12 @@ import type {
 } from '../engine/types.ts';
 import type {AckResponse, ProtocolErrorCode} from '../protocol/errors.ts';
 import type {ClientIntent} from '../protocol/intents.ts';
-import type {CreateRoomAckData, JoinRoomAckData, RoomStateSnapshot} from '../protocol/state.ts';
+import type {
+  CreateRoomAckData,
+  JoinRoomAckData,
+  RoomPublicInfo,
+  RoomStateSnapshot,
+} from '../protocol/state.ts';
 import {DictionaryService} from './dictionaries.ts';
 import {SlidingWindowLimiter} from './rateLimit.ts';
 import {hashSecret, TileSetService} from './tilesets.ts';
@@ -464,6 +469,28 @@ export class RoomManager {
       game: projectedGame,
       lobbySettings: room.lobbySettings,
       ...(earlyEndingVote ? {earlyEndingVote} : {}),
+    };
+  }
+
+  getRoomPublicInfo(codeRaw: string): RoomPublicInfo | null {
+    const code = codeRaw.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) return null;
+    const room = this.getRoom(code);
+    if (!room) return null;
+    const localPlayers = room.lobbySettings.localPlayers ?? [];
+    const playerCount =
+      room.members.filter((m) => m.role === 'player').length + localPlayers.length;
+    const spectatorCount = room.members.filter((m) => m.role === 'spectator').length;
+    const phase: RoomPublicInfo['phase'] = room.game === null ? 'lobby' : room.game.status;
+    return {
+      code: room.code,
+      phase,
+      playerCount,
+      maxPlayers: MAX_PLAYERS_PER_ROOM,
+      spectatorCount,
+      maxSpectators: MAX_SPECTATORS_PER_ROOM,
+      canJoinAsPlayer: phase === 'lobby' && playerCount < MAX_PLAYERS_PER_ROOM,
+      canJoinAsSpectator: spectatorCount < MAX_SPECTATORS_PER_ROOM,
     };
   }
 

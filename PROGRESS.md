@@ -7,6 +7,17 @@
 
 ## Session log
 
+### 2027-01-01 Join-with-Link Pre-Join Room Check (`JOIN-CHECK-1`)
+
+- Done:
+  - `src/protocol/state.ts`: exported shared `RoomPublicInfo` interface (`code`, `phase`, `playerCount`, `maxPlayers`, `spectatorCount`, `maxSpectators`, `canJoinAsPlayer`, `canJoinAsSpectator`).
+  - `src/server/rooms.ts` & `src/server/app.ts`: added `RoomManager.getRoomPublicInfo(codeRaw)` (strict `^[A-Z0-9]{4,12}$` validation, parameterized lookup, zero private fields returned) and rate-limited `GET /api/rooms/:code` (`60` req/min/IP, `Cache-Control: no-store` on `200`/`404`, `404` when missing or malformed). Kept `JOIN_ROOM` server validation authoritative.
+  - `src/web/screens/RoomScreen.tsx`: cleared stale `actionError` on mount/code change, fetched `GET /api/rooms/:code` after session check, rendered checking state, **Room Not Found** (`room-not-found`), **Unable to Check Room** with **Retry** (`room-lookup-error`), or the **Pre-Join Modal** (`pre-join-modal`) with live phase/player-count context, auto-selecting Spectator and disabling Player when `!canJoinAsPlayer`, disabling Spectator when `!canJoinAsSpectator`, disabling Join Room when completely full, and falling back to `not_found` if `JOIN_ROOM` returns `ROOM_NOT_FOUND`.
+  - `tests/server/protocol.test.ts` & `tests/web/components.test.tsx`: added server test for `GET /api/rooms/:code` (`404` missing/malformed, `200` lobby with privacy checks, `200` in-progress spectator fallback, `404` after deletion) and `RoomScreen` pre-join lookup tests (`404`, lobby, in-progress, completely full, network error + Retry).
+  - `DECISIONS.md`: recorded `JOIN-CHECK-1`.
+- Tests: `compile_applet`, `lint_applet` (`tsc --noEmit && eslint .`), and `npm test` (21 files, 234 tests) all passed.
+- Deviations: None.
+
 ### 2027-01-01 GameWorkspace Top Banner & GameSidePanel Redesign
 
 - Done:

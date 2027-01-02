@@ -5222,4 +5222,138 @@ describe('Web Component UX & Accessibility Regression Suite', () => {
     );
     expect(screen.queryByTestId('replay-rack-p1')).not.toBeInTheDocument();
   });
+
+  it('RoomScreen pre-join lookup handles missing rooms, lobby, in-progress spectator fallback, full rooms, and retry', async () => {
+    const resumeSpy = vi.fn().mockResolvedValue(undefined);
+    const joinSpy = vi.fn().mockResolvedValue({ok: true});
+    const clearErrSpy = vi.fn();
+    useAppStore.setState({
+      room: null,
+      kickedReason: null,
+      actionError: null,
+      resumeStoredSession: resumeSpy,
+      joinRoom: joinSpy,
+      clearActionError: clearErrSpy,
+    } as Partial<ReturnType<typeof useAppStore.getState>>);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const renderRoom = (code: string) =>
+      render(
+        <MemoryRouter initialEntries={[`/r/${code}`]}>
+          <Routes>
+            <Route path="/r/:code" element={<RoomScreen />} />
+            <Route path="/" element={<div data-testid="home-landed">Home</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+    try {
+      // 1. 404 -> shows Room Not Found card and hides pre-join modal
+      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({error: 'Room not found.'}), {status: 404}));
+      const r1 = renderRoom('NOPE9');
+      expect(await screen.findByTestId('room-not-found')).toBeInTheDocument();
+      expect(screen.queryByTestId('pre-join-modal')).not.toBeInTheDocument();
+      expect(clearErrSpy).toHaveBeenCalled();
+      r1.unmount();
+
+      // 2. Lobby 200 -> Player enabled and selected
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: 'LOBBY1',
+            phase: 'lobby',
+            playerCount: 1,
+            maxPlayers: 4,
+            spectatorCount: 0,
+            maxSpectators: 20,
+            canJoinAsPlayer: true,
+            canJoinAsSpectator: true,
+          }),
+          {status: 200, headers: {'Content-Type': 'application/json'}},
+        ),
+      );
+      const r2 = renderRoom('LOBBY1');
+      const lobbyModal = await screen.findByTestId('pre-join-modal');
+      expect(lobbyModal).toHaveTextContent('Lobby (1/4 players)');
+      expect(within(lobbyModal).getByRole('button', {name: /Player \(Seated\)/i})).not.toBeDisabled();
+      expect(within(lobbyModal).getByRole('button', {name: /Spectator/i})).not.toBeDisabled();
+      r2.unmount();
+
+      // 3. In-progress 200 -> Player disabled, Spectator auto-selected on submit
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: 'LIVE1',
+            phase: 'in_progress',
+            playerCount: 2,
+            maxPlayers: 4,
+            spectatorCount: 0,
+            maxSpectators: 20,
+            canJoinAsPlayer: false,
+            canJoinAsSpectator: true,
+          }),
+          {status: 200, headers: {'Content-Type': 'application/json'}},
+        ),
+      );
+      const r3 = renderRoom('LIVE1');
+      const liveModal = await screen.findByTestId('pre-join-modal');
+      expect(liveModal).toHaveTextContent('Game in progress (2/4 players)');
+      expect(within(liveModal).getByRole('button', {name: /Player \(Seated\)/i})).toBeDisabled();
+      fireEvent.change(within(liveModal).getByLabelText(/Your Display Name/i), {
+        target: {value: 'Watcher'},
+      });
+      fireEvent.click(within(liveModal).getByRole('button', {name: /Join Room/i}));
+      expect(joinSpy).toHaveBeenCalledWith('LIVE1', 'Watcher', 'spectator');
+      r3.unmount();
+
+      // 4. Completely full 200 -> Join Room disabled and both roles disabled
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: 'FULL1',
+            phase: 'lobby',
+            playerCount: 4,
+            maxPlayers: 4,
+            spectatorCount: 20,
+            maxSpectators: 20,
+            canJoinAsPlayer: false,
+            canJoinAsSpectator: false,
+          }),
+          {status: 200, headers: {'Content-Type': 'application/json'}},
+        ),
+      );
+      const r4 = renderRoom('FULL1');
+      const fullModal = await screen.findByTestId('pre-join-modal');
+      expect(within(fullModal).getByRole('button', {name: /Player \(Seated\)/i})).toBeDisabled();
+      expect(within(fullModal).getByRole('button', {name: /Spectator/i})).toBeDisabled();
+      expect(within(fullModal).getByRole('button', {name: /Join Room/i})).toBeDisabled();
+      expect(fullModal).toHaveTextContent(/completely full/i);
+      r4.unmount();
+
+      // 5. Network error -> Retry re-checks and opens pre-join modal
+      fetchSpy.mockRejectedValueOnce(new Error('offline'));
+      const r5 = renderRoom('RETRY1');
+      const errCard = await screen.findByTestId('room-lookup-error');
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: 'RETRY1',
+            phase: 'lobby',
+            playerCount: 1,
+            maxPlayers: 4,
+            spectatorCount: 0,
+            maxSpectators: 20,
+            canJoinAsPlayer: true,
+            canJoinAsSpectator: true,
+          }),
+          {status: 200, headers: {'Content-Type': 'application/json'}},
+        ),
+      );
+      fireEvent.click(within(errCard).getByRole('button', {name: /Retry/i}));
+      expect(await screen.findByTestId('pre-join-modal')).toBeInTheDocument();
+      r5.unmount();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
